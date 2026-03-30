@@ -45,6 +45,9 @@ final class FezPost: Model, Searchable, @unchecked Sendable, Debouncable {
 	@OptionalField(key: "idempotency_key") var idempotencyKey: UUID?
 	static let idempotencyKeyKeyPath: IdempotencyKeyKeyPath = \.$idempotencyKey
 
+	/// The child reaction pivots for this post.
+	@Children(for: \.$post) var reactions: [FezPostReaction]
+
 	// MARK: Initialization
 
 	/// Used by Fluent
