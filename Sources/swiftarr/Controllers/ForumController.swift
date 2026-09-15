@@ -1376,11 +1376,11 @@ struct ForumController: APIRouteCollection {
 			await publishForumPost(forumPost, on: req)
 			// return as PostData, with 201 status
 			let response = Response(status: .created)
-			try response.content.encode(PostData(post: forumPost, author: effectiveAuthor.makeHeader()))
+			try response.content.encode(PostData(post: forumPost, author: effectiveAuthor.makeHeader(), reactions: []))
 			return response
 		} catch let error as AlreadyExistsError<ForumPost> {
 			let response = Response(status: .ok)
-			try response.content.encode(PostData(post: error.existing, author: effectiveAuthor.makeHeader()))
+			try response.content.encode(PostData(post: error.existing, author: effectiveAuthor.makeHeader(), reactions: []))
 			return response
 		}
 	}
