@@ -547,6 +547,7 @@ struct SwiftarrConfigurator {
 
 		// Custom Leaf tags
 		app.leaf.tags["addJocomoji"] = AddJocomojiTag()
+		app.leaf.tags["reactionHasUser"] = ReactionHasUserTag()
 		app.leaf.tags["formatPostText"] = FormatPostTextTag(.forumpost)
 		app.leaf.tags["formatFezText"] = FormatPostTextTag(.fez)
 		app.leaf.tags["formatSeamailText"] = FormatPostTextTag(.seamail)
