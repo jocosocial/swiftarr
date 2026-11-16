@@ -34,6 +34,8 @@ struct AddJocomojiTag: UnsafeUnescapedLeafTag {
 		"arr", "back-deck-juice", "buffet", "die-ship", "die", "hottub", "joco", "pirate", "ship-front",
 		"ship", "tropical-drink", "wangwang", "zombie",
 	]
+	/// Easter eggs: these render wherever they are typed, but no picker offers them.
+	static let secretJocomoji = ["mbta"]
 
 	/// The `<img>` tag for a jocomoji by name; shared by `addJocomoji` and `rewriteInline`.
 	static func imgTag(for emojiTag: String) -> String {
@@ -42,7 +44,7 @@ struct AddJocomojiTag: UnsafeUnescapedLeafTag {
 
 	static func process(_ str: String) -> String {
 		var string = str
-		for emojiTag in AddJocomojiTag.jocomoji {
+		for emojiTag in AddJocomojiTag.jocomoji + AddJocomojiTag.secretJocomoji {
 			string = string.replacingOccurrences(
 				of: ":\(emojiTag):",
 				with: AddJocomojiTag.imgTag(for: emojiTag)
