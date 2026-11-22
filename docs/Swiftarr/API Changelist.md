@@ -417,3 +417,9 @@ additive; the existing count fields are unchanged and are now derived from these
 - New Daily Report controller at `/api/v3/admin/dailyreport` (TwitarrTeam and above): list, create (drafts from server data), get, update, regenerate, delete, and a standalone `/html` export. New DTOs `DailyReportCreateData`, `DailyReportUpdateData`, `DailyReportListData`, `DailyReportData`.
 - New `GET /api/v3/admin/auditlog` (TwitarrTeam and above), returning `Paginated<AuditLogEntryData>`; query parameters `since`, `until`, `type`, `start`, `limit`.
 - Admin: `SettingsAdminData` and `SettingsUpdateData` gain `dailyReportEndHour` and `dailyReportEndMinute`, the ship-time cutoff for the default daily report window (default 17:00). Out-of-range values return 400.
+
+## Nov 29, 2026
+
+- User role management is now open to TwitarrTeam and above. `GET /api/v3/admin/userroles/:user_role`, `POST /api/v3/admin/userroles/:user_role/addrole/:user_id`, and `POST /api/v3/admin/userroles/:user_role/removerole/:user_id` previously required THO.
+- `/api/v3/users/userrole/:user_role` (list), `.../addrole/:user_id`, and `.../removerole/:user_id` are now also available to TwitarrTeam and above, in addition to Shutternaut Managers. Still limited to the `shutternaut` role.
+- Role management failures on the `/users/userrole` endpoints now return 403 instead of 400, both for callers who can't manage roles and for roles other than `shutternaut`.
