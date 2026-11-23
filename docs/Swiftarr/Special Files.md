@@ -34,6 +34,7 @@ So I made this.
 - `Dockerfile`: Container image build specification.
 - `generatedocs.sh`: Shell script that uses swift doc to generate documentation files for the API from inline header comments.
 - `instance.sh`: Shell script for staring/stopping/resetting the databases in on a Mac.
+- `worktree.sh`: Like `instance.sh`, but gives each git worktree its own databases and ports. See [Development](development.html).
 
 ## Inside `/Sources/swiftarr/seeds/Private Swiftarr Config`
 

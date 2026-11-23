@@ -54,7 +54,21 @@ Notes for AI coding agents (Claude Code, Codex, etc.) working on swiftarr contri
 
 ## Running tests
 
-Tests need the dedicated test Postgres (port 5433) and Redis (port 6380) from the
+**In a git worktree, use `scripts/worktree.sh`.** It gives this worktree its own
+Postgres/Redis containers (dev and test) and server port, recorded in `Private Swiftarr Config/instance.env`,
+so it never touches the shared stack or other worktrees' databases.
+
+```sh
+scripts/worktree.sh test --filter PhotostreamControllerTests   # starts containers, migrates the test db, runs swift test
+scripts/worktree.sh serve        # migrates and runs the dev server; prints its URL (run in the background)
+scripts/worktree.sh status       # slot, ports, container state
+scripts/worktree.sh teardown     # remove this worktree's containers and volumes
+```
+
+`worktree.sh test` re-runs the testing migration each time, so a failed run's `autoRevert`
+needs no manual cleanup. Orca runs `init`/`teardown` automatically via `orca.yaml`.
+
+**Outside a worktree (the shared stack):** tests need the dedicated test Postgres (port 5433) and Redis (port 6380) from the
 instance compose stack. Use `scripts/instance.sh`, which wraps
 `scripts/docker-compose-instance.yml`. Don't point tests at the dev `postgres`/`redis`
 services (5432/6379), and feel free to stop/start or recreate the test services as often as needed.
