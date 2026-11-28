@@ -230,6 +230,11 @@ struct FezController: APIRouteCollection {
 	/// - Returns: An array of `FezData` containing all the fezzes created by the user.
 	func ownerHandler(_ req: Request) async throws -> FezListData {
 		let urlQuery = try req.query.decode(FezURLQueryStruct.self)
+		return try await getOwnedChats(req, urlQuery: urlQuery)
+	}
+
+	// The bulk of ownerHandler, pulled out so callers can adjust the urlQuery arguments first.
+	func getOwnedChats(_ req: Request, urlQuery: FezURLQueryStruct) async throws -> FezListData {
 		let pagination = urlQuery.pagination
 		let cacheUser = try req.auth.require(UserCacheData.self)
 		let user = try getEffectiveUser(user: cacheUser, req: req)
