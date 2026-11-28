@@ -99,11 +99,11 @@ struct BoardgameController: APIRouteCollection {
 			.all()
 		// Oddly, the list for the games library has at least one expansion for a game not in the library.
 		var baseGameFirst = games
-		if let baseGameIndex = baseGameFirst.firstIndex(where: { $0.expands == nil }) {
+		if let baseGameIndex = baseGameFirst.firstIndex(where: { $0.id == basegameID }) {
 			let baseGame = baseGameFirst.remove(at: baseGameIndex)
 			baseGameFirst.insert(baseGame, at: 0)
 		}
-		let gamesArray = try await buildBoardgameData(for: user, games: games, on: req.db)
+		let gamesArray = try await buildBoardgameData(for: user, games: baseGameFirst, on: req.db)
 		return BoardgameResponseData(gameArray: gamesArray, paginator: Paginator(total: gamesArray.count, start: 0, limit: 50))
 	}
 
