@@ -23,7 +23,7 @@ class LoggedOutUser(FastHttpUser):
 		self.client.get("/boardgames")
 
 	@task
-	def boardgamePage(self):
+	def karaokePage(self):
 		self.client.get("/karaoke")
 
 class ForumAPIUser(FastHttpUser):
