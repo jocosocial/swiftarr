@@ -68,8 +68,10 @@ struct UpdateRedisJobBase: APICollection {
 			if let inbox = overrideInbox {
 				try await cleanupMailInbox(context, userID: userID, inbox: inbox, inboxData: chatsInboxData)
 			}
-			for inbox in MailInbox.userMailInboxes {
-				try await cleanupMailInbox(context, userID: userID, inbox: inbox, inboxData: chatsInboxData)
+			else {
+				for inbox in MailInbox.userMailInboxes {
+					try await cleanupMailInbox(context, userID: userID, inbox: inbox, inboxData: chatsInboxData)
+				}
 			}
 		}
 	}

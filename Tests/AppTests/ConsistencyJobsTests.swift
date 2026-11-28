@@ -83,4 +83,34 @@ class ConsistencyJobsTests: XCTestCase, SwiftarrBaseTest {
 			try await UpdateRedisJobBase().processUser(context, user: user, privilegedUserIDs: [:])
 		}
 	}
+	// A staff user's pass over an empty privileged mailbox must not clear their personal unread badges.
+	func testPrivilegedMailboxCleanupLeavesPersonalInboxAlone() async throws {
+		try await withApp { app in
+			try await app.test(.GET, "/api/v3/fez/types") { (_: XCTHTTPResponse) async throws in }
+			let userID = UUID()
+			let personalChatID = UUID()
+			let staleModChatID = UUID()
+			try await app.redis.setChatUnreadCount(2, chatID: personalChatID, userID: userID, inbox: .seamail)
+			try await app.redis.setChatUnreadCount(1, chatID: staleModChatID, userID: userID, inbox: .moderatorSeamail)
+
+			let context = QueueContext(
+				queueName: .default,
+				configuration: app.queues.configuration,
+				application: app,
+				logger: app.logger,
+				on: app.eventLoopGroup.next()
+			)
+			try await UpdateRedisJobBase().processChatParticipants(
+				context,
+				chatParticipants: [],
+				userID: userID,
+				overrideInbox: .moderatorSeamail
+			)
+
+			let personal = try await app.redis.getUnreadChats(userID: userID, inbox: .seamail)
+			let moderator = try await app.redis.getUnreadChats(userID: userID, inbox: .moderatorSeamail)
+			XCTAssertEqual(personal, [personalChatID])
+			XCTAssertEqual(moderator, [])
+		}
+	}
 }
