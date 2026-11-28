@@ -68,9 +68,13 @@ struct SiteKaraokeController: SiteControllerUtils {
 						//	favoriteBtnURL = searchStr.isEmpty ? "/karaoke?favorite=true" : "/karaoke?search=\(searchStr)&favorite=true"
 						favoriteBtnURL = "/karaoke?favorite=true"
 					}
-					let encodedSearch = searchStr.addingPercentEncoding(withAllowedCharacters: .urlHostAllowed) ?? ""
+					let encodedSearch = searchStr.percentEncodeQueryValue() ?? ""
 					paginator = .init(start: songs.start, total: songs.totalSongs, limit: songs.limit) { pageIndex in
-						"/karaoke?search=\(encodedSearch)&start=\(pageIndex * songs.limit)&limit=\(songs.limit)"
+						var link = "/karaoke?search=\(encodedSearch)&start=\(pageIndex * songs.limit)&limit=\(songs.limit)"
+						if showingFavorites {
+							link.append("&favorite=true")
+						}
+						return link
 					}
 				}
 			}
@@ -90,15 +94,21 @@ struct SiteKaraokeController: SiteControllerUtils {
 				var songs: [KaraokePerformedSongsData]
 				var paginator: PaginatorContext
 
-				init(_ req: Request, latest: KaraokePerformedSongsResult) throws {
+				init(_ req: Request, latest: KaraokePerformedSongsResult, searchHistory: String?) throws {
 					trunk = .init(req, title: "Latest Karaoke Songs", tab: .karaoke)
 					self.songs = latest.songs
 					paginator = .init(start: latest.paginator.start, total: latest.paginator.total, limit: latest.paginator.limit) { pageIndex in
-						"/karaoke?&start=\(pageIndex * latest.paginator.limit)&limit=\(latest.paginator.limit)"
+						var link = "/karaoke?start=\(pageIndex * latest.paginator.limit)&limit=\(latest.paginator.limit)"
+						if let searchHistory = searchHistory?.percentEncodeQueryValue(),
+							!searchHistory.isEmpty
+						{
+							link.append("&searchhistory=\(searchHistory)")
+						}
+						return link
 					}
 				}
 			}
-			let ctx = try LatestSongsContext(req, latest: latestSongs)
+			let ctx = try LatestSongsContext(req, latest: latestSongs, searchHistory: req.query[String.self, at: "searchhistory"])
 			return try await req.view.render("GamesAndSongs/latestSongs", ctx)
 		}
 	}
