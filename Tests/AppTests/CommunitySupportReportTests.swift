@@ -371,6 +371,42 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 		}
 	}
 
+	// Overlapping status changes must log a continuous history: each action's old status is the previous action's new status, ending at the
+	// report's current status. The overlap is not forced, so this only catches the race some of the time.
+	func testConcurrentStatusChangesLogContinuousHistory() async throws {
+		try await withApp { app in
+			let f = try await makeFixture(app)
+			let report = try await fileReport(app, f)
+			let targets: [(headers: HTTPHeaders, status: CommunitySupportReportStatus)] = [
+				(bearer(f.memberToken), .inProgress), (bearer(f.ttToken), .resolved),
+			]
+			let path = "/api/v3/communitysupport/report/\(report.id)/status"
+			try await withThrowingTaskGroup(of: Void.self) { group in
+				for target in targets {
+					group.addTask {
+						try await app.test(
+							.POST,
+							path,
+							headers: target.headers,
+							beforeRequest: { req throws in
+								try req.content.encode(CommunitySupportStatusChangeData(status: target.status, note: nil))
+							},
+							afterResponse: { res async throws in XCTAssertEqual(res.status, .ok) }
+						)
+					}
+				}
+				try await group.waitForAll()
+			}
+			let current = try await CommunitySupportReport.find(report.id, on: app.db)
+			let actions = try await current?.$actions.query(on: app.db).sort(\.$createdAt, .ascending).all()
+				.filter { $0.actionType == .statusChanged } ?? []
+			XCTAssertEqual(actions.count, 2)
+			XCTAssertEqual(actions.first?.oldStatus, .new)
+			XCTAssertEqual(actions.first?.newStatus, actions.last?.oldStatus)
+			XCTAssertEqual(actions.last?.newStatus, current?.status)
+		}
+	}
+
 	func testUnknownOrUnchangedStatusIsRejected() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
