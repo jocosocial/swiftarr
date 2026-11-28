@@ -100,7 +100,9 @@ final class PhotostreamControllerTests: XCTestCase, SwiftarrBaseTest {
 			)
 
 		XCTAssertEqual(response.status, .ok)
-		XCTAssertEqual(response.headers.first(name: "Retry-After"), "900.0")
+		XCTAssertEqual(response.headers.first(name: "Retry-After"), "900")
+		let fractional = try PhotostreamController().makeUploadResponse(photo: photo, rateLimit: 0.5)
+		XCTAssertEqual(fractional.headers.first(name: "Retry-After"), "1")
 		let content = try response.content.decode(PhotostreamImageData.self)
 		XCTAssertEqual(content.postID, 42)
 		XCTAssertEqual(content.createdAt, createdAt)

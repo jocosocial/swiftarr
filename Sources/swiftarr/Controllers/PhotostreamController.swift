@@ -205,7 +205,7 @@ struct PhotostreamController: APIRouteCollection {
 
 	func makeUploadResponse(photo: PhotostreamImageData, rateLimit: TimeInterval) throws -> Response {
 		let response = Response(status: .ok)
-		response.headers.add(name: "Retry-After", value: "\(rateLimit)")
+		response.headers.add(name: "Retry-After", value: "\(Int(max(0, rateLimit).rounded(.up)))")
 		try response.content.encode(photo)
 		return response
 	}
