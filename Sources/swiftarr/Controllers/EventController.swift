@@ -195,9 +195,9 @@ struct EventController: APIRouteCollection {
 							.filter(EventFavorite.self, \.$photographer == true)
 				}
 				else if options.hasPhotographer == false {
-					query.join(EventFavorite.self, on: \Event.$id == \EventFavorite.$event.$id, method: .left)
-							.filter(\.$needsPhotographer == true)
-							.filter(EventFavorite.self, \EventFavorite.$id == .null)
+					let assignedEventIDs = try await EventFavorite.query(on: req.db).filter(\.$photographer == true)
+							.all(\.$event.$id)
+					query.filter(\.$needsPhotographer == true).filter(\.$id !~ assignedEventIDs)
 				}
 			}
 			else if options.needsPhotographer != nil || options.hasPhotographer != nil {
