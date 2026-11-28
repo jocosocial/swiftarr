@@ -61,7 +61,7 @@ struct PruneEventForumsCommand: AsyncCommand {
 
 		// Actually delete them now.
 		try await app.db.transaction { database in
-			await withThrowingTaskGroup(of: Void.self) { group in
+			try await withThrowingTaskGroup(of: Void.self) { group in
 				for forum in deletedEventForums {
 					guard forum.deletedAt == nil else {
 						app.logger.info("Skipping previously deleted forum: \(forum.title)")
@@ -72,17 +72,18 @@ struct PruneEventForumsCommand: AsyncCommand {
 						try await forum.delete(on: database)
 					}
 				}
+				try await group.waitForAll()
 			}
 		}
 	}
 
-	private func updateCategoryCounts(on app: Application) async throws {
+	func updateCategoryCounts(on app: Application) async throws {
 		let categories = try await Category.query(on: app.db)
 			.filter(\.$isEventCategory == true)
 			.with(\.$forums)
 			.all()
 
-		await withThrowingTaskGroup(of: Void.self) { group in
+		try await withThrowingTaskGroup(of: Void.self) { group in
 			categories.forEach { category in
 				group.addTask {
 					let newCount = Int32(category.forums.count)
@@ -93,6 +94,7 @@ struct PruneEventForumsCommand: AsyncCommand {
 					try await category.save(on: app.db)
 				}
 			}
+			try await group.waitForAll()
 		}
 	}
 }
