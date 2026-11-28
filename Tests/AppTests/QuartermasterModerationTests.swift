@@ -99,6 +99,34 @@ final class QuartermasterModerationTests: XCTestCase, SwiftarrBaseTest {
 		}
 	}
 
+	func testModGet_LowercaseUUID_ReturnsReports() async throws {
+		try await withApp { app in
+			let owner = try await makeUser(app, username: "qm-mg-lo-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
+			let reporter = try await makeUser(app, username: "qm-mg-lr-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
+			let moderator = try await makeUser(app, username: "qm-mg-lm-\(UUID().uuidString.prefix(6))", accessLevel: .moderator)
+			let ownerToken = try await makeToken(app, for: owner)
+			let reporterToken = try await makeToken(app, for: reporter)
+			let modToken = try await makeToken(app, for: moderator)
+			try await app.asyncBoot()
+			try await app.initializeUserCache(app)
+
+			let id = try await createItem(app, token: ownerToken, itemName: "Reported item")
+			try await app.test(.POST, "/api/v3/quartermaster/\(id)/report",
+				headers: contentHeaders(reporterToken), body: ByteBuffer(string: #"{"message":"Inappropriate content"}"#)
+			) { res async throws in
+				XCTAssertEqual(res.status, .created)
+			}
+
+			for spelling in [id.uuidString.lowercased(), id.uuidString.uppercased()] {
+				try await app.test(.GET, "/api/v3/mod/quartermaster/\(spelling)", headers: bearer(modToken)) { res async throws in
+					XCTAssertEqual(res.status, .ok, "body=\(String(buffer: res.body))")
+					let modData = try res.content.decode(QuartermasterModerationData.self)
+					XCTAssertEqual(modData.reports.count, 1, "report list should not depend on UUID case (\(spelling))")
+				}
+			}
+		}
+	}
+
 	func testModGet_SeesQuarantinedTextUnmasked() async throws {
 		try await withApp { app in
 			let owner = try await makeUser(app, username: "qm-mq-own-\(UUID().uuidString.prefix(6))", accessLevel: .verified)

@@ -521,7 +521,7 @@ struct ModerationController: APIRouteCollection {
 		}
 		let reports = try await Report.query(on: req.db)
 			.filter(\.$reportType == .quartermasterItem)
-			.filter(\.$reportedID == itemIDString)
+			.filter(\.$reportedID == itemID.uuidString)
 			.sort(\.$createdAt, .descending).all()
 		let edits = try await item.$edits.query(on: req.db).sort(\.$createdAt, .ascending).all()
 		let editData: [QuartermasterEditLogData] = try edits.map { try QuartermasterEditLogData($0, on: req) }
