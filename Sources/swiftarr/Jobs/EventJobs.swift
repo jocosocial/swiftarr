@@ -111,6 +111,15 @@ public struct OnDemandScheduleUpdateJob: AsyncJob, Sendable {
 
 /// Job to push socket notifications of an upcoming event on a "cron" (and by "cron" I mean Vapor Queue).
 public struct UserEventNotificationJob: AsyncScheduledJob {
+	/// The range of start times that should be notified on a tick running at `now`. The job runs once a minute, so this is
+	/// the one-minute slot containing `now + offset`; every start time falls in exactly one tick's slot, whether or not
+	/// the offset is a whole number of minutes.
+	static func startTimeWindow(from now: Date, offsetSeconds: Double) -> Range<Date> {
+		let target = now.addingTimeInterval(offsetSeconds).timeIntervalSinceReferenceDate
+		let slotStart = (target / 60).rounded(.down) * 60
+		return Date(timeIntervalSinceReferenceDate: slotStart)..<Date(timeIntervalSinceReferenceDate: slotStart + 60)
+	}
+
 	func processEvents(_ context: QueueContext) async throws {
 		guard Settings.shared.upcomingEventNotificationSetting != .disabled else {
 			context.logger.info("Upcoming event notifications have been disabled.")
@@ -118,18 +127,14 @@ public struct UserEventNotificationJob: AsyncScheduledJob {
 		}
 
 		let filterDate = Settings.shared.getScheduleReferenceDate(Settings.shared.upcomingEventNotificationSetting)
-		let portCalendar = Settings.shared.getPortCalendar()
-		let filterStartTime = portCalendar.date(
-			byAdding: .second,
-			value: Int(Settings.shared.upcomingEventNotificationSeconds),
-			to: filterDate
-		)!
+		let startWindow = Self.startTimeWindow(from: filterDate, offsetSeconds: Settings.shared.upcomingEventNotificationSeconds)
 
 		let upcomingEvents = try await Event.query(on: context.application.db)
 			.with(\.$favorites)
-			.filter(\.$startTime == filterStartTime)
+			.filter(\.$startTime >= startWindow.lowerBound)
+			.filter(\.$startTime < startWindow.upperBound)
 			.all()
-		context.logger.debug("Found \(upcomingEvents.count) upcoming events starting at \(filterStartTime)")
+		context.logger.debug("Found \(upcomingEvents.count) upcoming events starting in \(startWindow)")
 		for event in upcomingEvents {
 			let eventID = try event.requireID()
 			let favoriteUserIDs = try event.favorites.map { try $0.requireID() }
@@ -159,15 +164,11 @@ public struct UserEventNotificationJob: AsyncScheduledJob {
 		}
 
 		let filterDate = Settings.shared.getScheduleReferenceDate(Settings.shared.upcomingLFGNotificationSetting)
-		let portCalendar = Settings.shared.getPortCalendar()
-		let filterStartTime = portCalendar.date(
-			byAdding: .second,
-			value: Int(Settings.shared.upcomingEventNotificationSeconds),
-			to: filterDate
-		)!
+		let startWindow = Self.startTimeWindow(from: filterDate, offsetSeconds: Settings.shared.upcomingEventNotificationSeconds)
 
 		let upcomingFezzes = try await FriendlyFez.query(on: context.application.db)
-			.filter(\.$startTime == filterStartTime)
+			.filter(\.$startTime >= startWindow.lowerBound)
+			.filter(\.$startTime < startWindow.upperBound)
 			.filter(\.$fezType !~ [.open, .closed])
 			.filter(\.$cancelled == false)
 			.all()
