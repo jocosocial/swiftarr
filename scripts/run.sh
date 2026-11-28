@@ -20,7 +20,10 @@ if [ "${AUTO_MIGRATE}" = true ]; then
     echo "Database already initialized. Running subsequent migration..."
   fi
   # Papa Bless - https://theswiftdev.com/server-side-swift-projects-inside-docker-using-vapor-4/
-  /app/swiftarr migrate --yes --env "${ENVIRONMENT}"
+  if ! /app/swiftarr migrate --yes --env "${ENVIRONMENT}"; then
+    echo "Database migration failed. Not starting the server." >&2
+    exit 1
+  fi
 else
   echo "Automatic database migration was disabled."
 fi
