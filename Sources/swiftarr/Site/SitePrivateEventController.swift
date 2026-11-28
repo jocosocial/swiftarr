@@ -48,15 +48,8 @@ struct PrivateEventListPageContext: Encodable {
 		let searchQuery = try req.query.decode(PrivateEventQueryOptions.self)
 		query = searchQuery
 		queryDescription = query.describeQuery()
-		if query.search != nil {
-			paginator = .init(fezList.paginator) { pageIndex in
-				return searchQuery.buildQuery(baseURL: "/seamail/search", startOffset: pageIndex * limit) ?? "/seamail/search"
-			}
-		}
-		else {
-			paginator = .init(fezList.paginator) { pageIndex in
-				"/seamail?start=\(pageIndex * limit)&limit=\(limit)"
-			}
+		paginator = .init(fezList.paginator) { pageIndex in
+			return searchQuery.buildQuery(baseURL: "/privateevent/list", startOffset: pageIndex * limit) ?? "/privateevent/list"
 		}
 	}
 }
