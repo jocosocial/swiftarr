@@ -408,7 +408,7 @@ protocol StoredSetting {
 }
 
 extension Settings {
-	// Reads settings from Redis
+	// Reads Redis-backed settings. Time zone changes live in Postgres; see `readTimeZoneChanges`.
 	func readStoredSettings(app: Application) async throws {
 		for child in Mirror(reflecting: self).children {
 			guard let storedSetting = child.value as? StoredSetting else {
@@ -416,7 +416,6 @@ extension Settings {
 			}
 			try await storedSetting.readFromRedis(redis: app.redis)
 		}
-		try await readTimeZoneChanges(app)
 	}
 
 	// Stores all settings to Redis
