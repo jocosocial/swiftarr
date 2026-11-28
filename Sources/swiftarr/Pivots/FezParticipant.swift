@@ -39,6 +39,11 @@ final class FezParticipant: Model, @unchecked Sendable {
 	/// The associated `FriendlyFez` the user is a member of.
 	@Parent(key: "friendly_fez") var fez: FriendlyFez
 
+	/// Number of visible posts the user has not yet read. Requires `fez` to be loaded.
+	var unreadCount: Int {
+		return fez.postCount - hiddenCount - readCount
+	}
+
 	// MARK: Initialization
 	// Used by Fluent
 	init() {}
