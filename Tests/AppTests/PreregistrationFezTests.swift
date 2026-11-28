@@ -421,6 +421,52 @@ class PreregistrationFezTests: XCTestCase, SwiftarrBaseTest {
 		}
 	}
 
+	// The site form converts, then invites one user at a time. If an invite fails partway, the retry sees an
+	// already-private event and must add only the invitees that are still missing.
+	func testRetryAfterPartialInvitationsAddsOnlyOutstandingInvitees() async throws {
+		try await withApp { app in
+			let saved = SavedSettings()
+			defer { saved.restore() }
+			setPreregistration(false)
+			let suffix = UUID().uuidString.prefix(8).lowercased()
+			let owner = try await makeUser(app, username: "owner-\(suffix)")
+			let first = try await makeUser(app, username: "first-\(suffix)")
+			let second = try await makeUser(app, username: "second-\(suffix)")
+			let third = try await makeUser(app, username: "third-\(suffix)")
+			let token = try await makeToken(app, for: owner)
+			try await bootCache(app)
+			let invitees = [try first.requireID(), try second.requireID(), try third.requireID()]
+
+			let id = try await createFezID(app, token: token, fezData(type: .personalEvent, title: "Personal"))
+			let convert = try await send(
+				app,
+				.POST,
+				"/api/v3/fez/\(id)/update",
+				token: token,
+				body: fezData(type: .privateEvent, title: "Personal")
+			)
+			XCTAssertEqual(convert.status, .ok, String(buffer: convert.body))
+			// The first invitation succeeds, then the form's request sequence is interrupted.
+			let add = try await send(app, .POST, "/api/v3/fez/\(id)/user/\(invitees[0])/add", token: token)
+			XCTAssertTrue(add.isSuccess, String(buffer: add.body))
+
+			let retryView = try await get(app, "/api/v3/fez/\(id)", token: token)
+			let fez = try retryView.decode(FezData.self)
+			XCTAssertEqual(fez.fezType, .privateEvent)
+			let outstanding = SitePrivateEventController.outstandingInvitees(invitees, in: fez)
+			XCTAssertEqual(outstanding, [invitees[1], invitees[2]])
+			for userID in outstanding {
+				let res = try await send(app, .POST, "/api/v3/fez/\(id)/user/\(userID)/add", token: token)
+				XCTAssertTrue(res.isSuccess, String(buffer: res.body))
+			}
+
+			let final = try await get(app, "/api/v3/fez/\(id)", token: token).decode(FezData.self)
+			let memberIDs = Set((final.members?.participants ?? []).map { $0.userID })
+			XCTAssertEqual(memberIDs, Set(invitees + [try owner.requireID()]))
+			XCTAssertTrue(SitePrivateEventController.outstandingInvitees(invitees, in: final).isEmpty)
+		}
+	}
+
 	func testConversionIsOneWay() async throws {
 		try await withApp { app in
 			let saved = SavedSettings()

@@ -487,10 +487,16 @@ struct SitePrivateEventController: SiteControllerUtils {
 			let fez = try response.content.decode(FezData.self)
 			fezContentData.fezType = fez.fezType
 			// A Personal Event can be converted to a Private Event, once. Update ignores `initialUsers`, so the invitees
-			// get added after the conversion.
-			if fez.fezType == .personalEvent && postStruct.inviteOthers == "on" {
-				fezContentData.fezType = .privateEvent
-				usersToAdd = participants
+			// get added after the conversion. If an earlier submit converted the event but failed partway through the
+			// invitations, the event is already private; a resubmit adds whoever is still missing.
+			if postStruct.inviteOthers == "on" {
+				if fez.fezType == .personalEvent {
+					fezContentData.fezType = .privateEvent
+					usersToAdd = participants
+				}
+				else if fez.fezType == .privateEvent {
+					usersToAdd = Self.outstandingInvitees(participants, in: fez)
+				}
 			}
 		}
 		let apiResponse = try await apiQuery(req, endpoint: path, method: .POST, encodeContent: fezContentData)
@@ -506,6 +512,12 @@ struct SitePrivateEventController: SiteControllerUtils {
 			try response.content.encode(NewFezResponse(fezID: newFez.fezID))
 		}
 		return response
+	}
+
+	/// The requested invitees who aren't already members of the event.
+	static func outstandingInvitees(_ invitees: [UUID], in fez: FezData) -> [UUID] {
+		let existing = Set((fez.members?.participants ?? []).map { $0.userID } + (fez.members?.waitingList ?? []).map { $0.userID })
+		return invitees.filter { !existing.contains($0) }
 	}
 
 	// GET /privateevent/ID
