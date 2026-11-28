@@ -856,18 +856,25 @@ struct ForumController: APIRouteCollection {
 			query.filter(\.$author.$id == cacheUser.userID)
 		}
 
-		let countQuery = query.copy()
-		let rangeQuery = query.copy()
-		let totalPostsFound = try await countQuery.count()
-		let posts = try await rangeQuery.range(pagination.range).all()
-		// The filter() for mentions will include usernames that are prefixes for other usernames and other false positives.
-		// This filters those out after the query.
-		var postFilteredPosts = posts
+		var totalPostsFound = 0
+		var postFilteredPosts: [ForumPost]
 		if let postFilter = postFilterMentions {
-			postFilteredPosts = postFilteredPosts.compactMap { $0.filterForMention(of: postFilter) }
+			// The filter() for mentions will include usernames that are prefixes for other usernames and other false positives.
+			// Those can only be filtered out in memory, so the exact match has to happen before counting and paging.
+			let matchedPosts = try await query.all().compactMap { $0.filterForMention(of: postFilter) }
+			totalPostsFound = matchedPosts.count
+			let pageStart = min(pagination.start, matchedPosts.count)
+			let pageEnd = min(pagination.start + pagination.limit, matchedPosts.count)
+			postFilteredPosts = Array(matchedPosts[pageStart..<pageEnd])
 			if postFilter == "@\(cacheUser.username)" {
 				try await markNotificationViewed(user: cacheUser, type: .forumMention(0), on: req)
 			}
+		}
+		else {
+			let countQuery = query.copy()
+			let rangeQuery = query.copy()
+			totalPostsFound = try await countQuery.count()
+			postFilteredPosts = try await rangeQuery.range(pagination.range).all()
 		}
 		let postData = try await buildPostData(postFilteredPosts, userID: cacheUser.userID, on: req, mutewords: cacheUser.mutewords)
 		return PostSearchData(queryString: req.url.query ?? "", posts: postData,
