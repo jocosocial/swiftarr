@@ -798,6 +798,7 @@ extension SiteControllerUtils {
 	var puzzleIDParam: PathComponent { PathComponent(":puzzle_id") }
 	var eventUIDParam: PathComponent { PathComponent(":event_uid") }
 	var feedbackParam: PathComponent { PathComponent(":event_feedback_id") }
+	var dailyReportParam: PathComponent { PathComponent(":daily_report_id") }
 
 	@discardableResult func apiQuery<EncodableContent: Encodable>(
 		_ req: Request,

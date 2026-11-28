@@ -752,6 +752,9 @@ public struct SettingsAdminData: Content {
 	var maxForumPostImages: Int
 	/// Minimum seconds a user must wait between photostream uploads. `0` disables the limit.
 	var photostreamUploadRateLimit: Int
+	/// Hour (0-23) and minute (0-59), in ship time, at which the daily report's default 24-hour reporting period ends.
+	var dailyReportEndHour: Int
+	var dailyReportEndMinute: Int
 	/// Whether failed logins, password changes, recoveries, username lookups, and registration code attempts are rate limited.
 	var authRateLimitEnabled: Bool
 	/// Failed logins (or password changes) allowed per username, per client IP, in 15 minutes. `0` disables this limit.
@@ -787,6 +790,8 @@ extension SettingsAdminData {
 		self.maxImageSize = settings.maxImageSize
 		self.maxForumPostImages = settings.maxForumPostImages
 		self.photostreamUploadRateLimit = settings.photostreamUploadRateLimit
+		self.dailyReportEndHour = settings.dailyReportEndHour
+		self.dailyReportEndMinute = settings.dailyReportEndMinute
 		self.authRateLimitEnabled = settings.authRateLimitEnabled
 		self.authRateLimitLoginFailures = settings.authRateLimitLoginFailures
 		self.authRateLimitUsernameFailures = settings.authRateLimitUsernameFailures
@@ -827,6 +832,9 @@ public struct SettingsUpdateData: Content {
 	var maxForumPostImages: Int?
 	/// Minimum seconds a user must wait between photostream uploads. `0` disables the limit.
 	var photostreamUploadRateLimit: Int?
+	/// Hour (0-23) and minute (0-59), in ship time, at which the daily report's default reporting period ends. Out-of-range values are rejected with 400.
+	var dailyReportEndHour: Int?
+	var dailyReportEndMinute: Int?
 	var authRateLimitEnabled: Bool?
 	var authRateLimitLoginFailures: Int?
 	var authRateLimitUsernameFailures: Int?
@@ -1004,3 +1012,36 @@ extension UserSaveRestoreData {
 	}
 }
 
+
+/// One entry from the server's audit log. Returned by: `GET /api/v3/admin/auditlog`
+public struct AuditLogEntryData: Content {
+	/// The ID of this log entry.
+	var id: UUID
+	/// What happened.
+	var eventType: AuditEventType
+	/// Human-readable name for `eventType`.
+	var eventLabel: String
+	/// What it happened to, e.g. `settings`, `twarrt:1234`, `role:communitysupport`.
+	var subject: String
+	/// Event-specific details; the keys depend on `eventType`.
+	var details: [String: String]
+	/// When it happened.
+	var timestamp: Date
+	/// The user who did it. Nil for events the server initiated itself, like auto-quarantine (or if the user's account no longer exists).
+	var actor: UserHeader?
+	/// The user the event was about, if any.
+	var targetUser: UserHeader?
+}
+
+extension AuditLogEntryData {
+	init(_ entry: AuditLogEntry, on req: Request) throws {
+		id = try entry.requireID()
+		eventType = entry.eventType
+		eventLabel = entry.eventType.visibleName()
+		subject = entry.subject
+		details = entry.details
+		timestamp = entry.createdAt ?? Date()
+		actor = try entry.$actor.id.map { try req.userCache.getHeader($0) }
+		targetUser = try entry.$targetUser.id.map { try req.userCache.getHeader($0) }
+	}
+}

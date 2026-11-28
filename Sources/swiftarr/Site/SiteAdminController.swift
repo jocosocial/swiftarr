@@ -637,6 +637,8 @@ struct SiteAdminController: SiteControllerUtils {
 			var clientAppNames: [String]
 			var appFeatureNames: [String]
 			var enableFields: Bool
+			/// "HH:mm" for the daily report cutoff's time input.
+			var dailyReportEndTime: String
 
 			init(_ req: Request, settings: SettingsAdminData) throws {
 				trunk = .init(req, title: "Edit Server Settings", tab: .admin)
@@ -644,6 +646,7 @@ struct SiteAdminController: SiteControllerUtils {
 				clientAppNames = SwiftarrClientApp.allCases.compactMap { $0 == .unknown ? nil : $0.rawValue }
 				appFeatureNames = SwiftarrFeature.allCases.compactMap { $0 == .unknown ? nil : $0.rawValue }
 				enableFields = trunk.username == "admin" ? true : false
+				dailyReportEndTime = String(format: "%02d:%02d", settings.dailyReportEndHour, settings.dailyReportEndMinute)
 			}
 		}
 		let ctx = try SettingsViewContext(req, settings: settings)
@@ -665,6 +668,8 @@ struct SiteAdminController: SiteControllerUtils {
 			var maxImageSize: Int
 			var maxForumPostImages: Int
 			var photostreamUploadRateLimit: Int
+			/// "HH:mm", from a time input.
+			var dailyReportEndTime: String
 			var authRateLimitEnabled: String?
 			var authRateLimitLoginFailures: Int
 			var authRateLimitUsernameFailures: Int
@@ -704,6 +709,11 @@ struct SiteAdminController: SiteControllerUtils {
 			}
 		}
 
+		let timeParts = postStruct.dailyReportEndTime.split(separator: ":").compactMap { Int($0) }
+		guard timeParts.count >= 2 else {
+			throw Abort(.badRequest, reason: "Daily report end time must be a time of day, like 17:00.")
+		}
+
 		let apiPostContent = SettingsUpdateData(
 			minUserAccessLevel: postStruct.minAccessLevel,
 			enablePreregistration: postStruct.enablePreregistration == "on",
@@ -714,6 +724,8 @@ struct SiteAdminController: SiteControllerUtils {
 			maxImageSize: postStruct.maxImageSize * 1_048_576,
 			maxForumPostImages: postStruct.maxForumPostImages,
 			photostreamUploadRateLimit: postStruct.photostreamUploadRateLimit,
+			dailyReportEndHour: timeParts[0],
+			dailyReportEndMinute: timeParts[1],
 			authRateLimitEnabled: postStruct.authRateLimitEnabled == "on",
 			authRateLimitLoginFailures: postStruct.authRateLimitLoginFailures,
 			authRateLimitUsernameFailures: postStruct.authRateLimitUsernameFailures,
