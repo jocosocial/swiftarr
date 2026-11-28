@@ -572,6 +572,21 @@ struct SitePrivateEventController: SiteControllerUtils {
 		return try await req.view.render("PrivateEvent/subscribe", ctx)
 	}
 	
+	/// Follows a paginated API endpoint to its final page. `fetchPage` takes the start offset and returns that page's
+	/// items and the overall result total. Stops on an empty page, so a stale total can't cause an endless loop.
+	static func collectAllPages<Item>(_ fetchPage: (_ start: Int) async throws -> (items: [Item], total: Int)) async throws -> [Item] {
+		var results = [Item]()
+		var start = 0
+		while true {
+			let page = try await fetchPage(start)
+			results.append(contentsOf: page.items)
+			start += page.items.count
+			if page.items.isEmpty || start >= page.total {
+				return results
+			}
+		}
+	}
+
 	// GET /dayplanner/:username/jocodayplanner.ics
 	//
 	// Builds and returns an .ics file with the calendar events that appear on the user's Day Planner.
@@ -614,10 +629,18 @@ struct SitePrivateEventController: SiteControllerUtils {
 
 		let eventResponse = try await apiQuery(req, endpoint: "/events", query: [URLQueryItem(name: "dayplanner", value: "true")])
 		let events = try eventResponse.content.decode([EventData].self)
-		let lfgResponse = try await apiQuery(req, endpoint: "/fez/joined", query:
-				[URLQueryItem(name: "excludetype", value: "open"), URLQueryItem(name: "excludetype", value: "closed")], passThroughQuery: false)
-		let lfgs = try lfgResponse.content.decode(FezListData.self)
-		let icsString = ICSHelper.buildICSFile(events: events, lfgs: lfgs.fezzes, username: user.username, contentType: .dayplanner)
+		let lfgs = try await Self.collectAllPages { start in
+			let lfgResponse = try await apiQuery(req, endpoint: "/fez/joined", query: [
+				URLQueryItem(name: "excludetype", value: "open"), URLQueryItem(name: "excludetype", value: "closed"),
+				URLQueryItem(name: "start", value: String(start)),
+			], passThroughQuery: false)
+			let page = try lfgResponse.content.decode(FezListData.self)
+			return (page.fezzes, page.paginator.total)
+		}
+		// Rows can shift between page requests if an LFG updates mid-export; keep one copy of each.
+		var seenIDs = Set<UUID>()
+		let uniqueLfgs = lfgs.filter { seenIDs.insert($0.fezID).inserted }
+		let icsString = ICSHelper.buildICSFile(events: events, lfgs: uniqueLfgs, username: user.username, contentType: .dayplanner)
 		let yearFormatter = DateFormatter()
 		yearFormatter.setLocalizedDateFormatFromTemplate("y")
 		let year = yearFormatter.string(from: Settings.shared.cruiseStartDate())
