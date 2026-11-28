@@ -7,7 +7,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      - ${DATABASE_PORT}:5432
+      - ${DATABASE_HOST_PORT:-5432}:5432
 
   redis:
     image: docker.io/library/redis:7
@@ -18,7 +18,7 @@ services:
     volumes:
       - redisdata:/data
     ports:
-      - ${REDIS_PORT}:6379
+      - ${REDIS_HOST_PORT:-6379}:6379
 
   web:
     image: swiftarr-web:ci-build

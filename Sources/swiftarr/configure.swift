@@ -27,6 +27,7 @@ import Vapor
 ///
 /// * REDIS_URL:
 /// * REDIS_HOSTNAME:
+/// * REDIS_PORT:
 ///
 /// * PORT:
 /// * hostname:
@@ -313,7 +314,7 @@ struct SwiftarrConfigurator {
 			}
 			else {
 				postgresDB = Environment.get("DATABASE_DB") ?? "swiftarr"
-				postgresPort = 5432
+				postgresPort = Int(Environment.get("DATABASE_PORT") ?? "5432")!
 			}
 			postgresConfig = SQLPostgresConfiguration(
 				hostname: postgresHostname,
@@ -359,7 +360,7 @@ struct SwiftarrConfigurator {
 		}
 		else {
 			let redisHostname = Environment.get("REDIS_HOSTNAME") ?? "localhost"
-			let redisPort = (app.environment == .testing) ? Int(Environment.get("REDIS_PORT") ?? "6380")! : 6379
+			let redisPort = Int(Environment.get("REDIS_PORT") ?? (app.environment == .testing ? "6380" : "6379"))!
 			var redisPassword: String? = Environment.get("REDIS_PASSWORD") ?? nil
 			if redisPassword == "" {
 				redisPassword = nil
