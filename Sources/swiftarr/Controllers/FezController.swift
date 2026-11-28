@@ -153,19 +153,17 @@ struct FezController: APIRouteCollection {
 					.fullTextFilter(FriendlyFez.self, \.$info, searchStr)
 			}
 		}
-		let fezCount = try await fezQuery.count()
-		let fezzes = try await fezQuery.sort(\.$startTime, .ascending).sort(\.$title, .ascending)
-			.range(pagination.range).all()
-		let fezDataArray: [FezData] = try fezzes.compactMap { fez in
-			// Fezzes are only 'open' if their waitlist is < 1/2 the size of their capacity. A fez with a max of 10 people
-			// could have a waitlist of 5, then it stops showing up in 'open' searches.
-			if (fez.maxCapacity == 0 || fez.participantArray.count < Int(Double(fez.maxCapacity) * 1.5))
-				&& !fez.participantArray.contains(cacheUser.userID)
-			{
-				return try buildFezData(from: fez, with: nil, for: cacheUser, on: req)
+		// Fezzes are only 'open' if their waitlist is < 1/2 the size of their capacity. A fez with a max of 10 people
+		// could have a waitlist of 5, then it stops showing up in 'open' searches. Eligibility is applied before the
+		// count and page range so the total and page contents only reflect fezzes the user could join.
+		let openFezzes = try await fezQuery.sort(\.$startTime, .ascending).sort(\.$title, .ascending).all()
+			.filter { fez in
+				(fez.maxCapacity == 0 || fez.participantArray.count < Int(Double(fez.maxCapacity) * 1.5))
+					&& !fez.participantArray.contains(cacheUser.userID)
 			}
-			return nil
-		}
+		let fezCount = openFezzes.count
+		let pageFezzes = openFezzes.dropFirst(pagination.start).prefix(pagination.limit)
+		let fezDataArray: [FezData] = try pageFezzes.map { try buildFezData(from: $0, with: nil, for: cacheUser, on: req) }
 		return FezListData(
 			paginator: Paginator(total: fezCount, start: pagination.start, limit: pagination.limit),
 			fezzes: fezDataArray
