@@ -97,7 +97,7 @@ final class ICSHelper {
 			// they would get their events doubled up, unless they have the same UID.
 			// Having a separate UID field lets you retain the value if the event
 			// moves from one server to another.
-			let uid = CryptoHelper.sha256Hash(of: "\(startTime)_\(lfg.fezID.uuidString)")
+			let uid = stableUID(for: lfg.fezID)
 			resultICSString.append(
 				"""
 				BEGIN:VEVENT
@@ -126,7 +126,7 @@ final class ICSHelper {
 			// they would get their events doubled up, unless they have the same UID.
 			// Having a separate UID field lets you retain the value if the event
 			// moves from one server to another.
-			let uid = CryptoHelper.sha256Hash(of: "\(startTime)_\(event.personalEventID.uuidString)")
+			let uid = stableUID(for: event.personalEventID)
 			resultICSString.append(
 				"""
 				BEGIN:VEVENT
@@ -145,6 +145,12 @@ final class ICSHelper {
 		}
 		resultICSString.append("END:VCALENDAR\n")
 		return resultICSString
+	}
+
+	// A personal event is an LFG under the hood, so this must depend only on the event's UUID: that keeps the UID the
+	// same between the personal event download and the Day Planner, and when the event is rescheduled.
+	static func stableUID(for eventID: UUID) -> String {
+		return CryptoHelper.sha256Hash(of: eventID.uuidString)
 	}
 
 	// the ICS file format has specific string escaping requirements. See https://datatracker.ietf.org/doc/html/rfc5545
