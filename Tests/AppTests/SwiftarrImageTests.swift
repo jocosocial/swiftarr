@@ -10,6 +10,12 @@ class SwiftarrImageTests: XCTestCase {
 		SwiftarrImage.initializeVips()
 	}
 
+	func testImageTooLargeReasonReportsDefaultLimitInMiB() {
+		XCTAssertEqual(
+			imageTooLargeReason(maxBytes: 20 * 1024 * 1024),
+			"Image too large. Size limit is 20 MiB.")
+	}
+
 	// MARK: - Test Fixtures
 
 	private func makeTestJPEG(width: Int = 10, height: Int = 10) throws -> Data {
