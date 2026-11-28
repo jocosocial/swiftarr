@@ -30,6 +30,8 @@ class SchedScheduleUploadTests: XCTestCase, SwiftarrBaseTest {
 
 	func testUploadThenVerify() async throws {
 		try await withApp { app in
+			let restoreImagesRoot = try useTemporaryImagesRoot()
+			defer { restoreImagesRoot() }
 			let suffix = UUID().uuidString.prefix(8).lowercased()
 			let ttToken = try await makeToken(app, username: "schedtt-\(suffix)", accessLevel: .twitarrteam)
 			let verifiedToken = try await makeToken(app, username: "schedv-\(suffix)", accessLevel: .verified)

@@ -32,7 +32,7 @@ class DebounceTests {
 
     class ForumPostDebounceTests: SwiftarrBaseTest {
         struct Fixture {
-            var category: Category
+            var category: swiftarr.Category
             var forum: Forum
             var post: ForumPost
             var poster: User
