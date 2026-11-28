@@ -59,7 +59,13 @@ struct PersonalEventController: APIRouteCollection {
 		if  options.owned == true, options.joined == true {
 			throw Abort(.badRequest, reason: "Cannot specify both parameters 'joined' and 'owned'.")
 		}
-		let fezList = try await options.owned == true ? FezController().ownerHandler(req) : FezController().joinedHandler(req)
+		var fezQuery = try req.query.decode(FezController.FezURLQueryStruct.self)
+		fezQuery.type = FezType.privateEventTypes.map { $0.rawValue }
+		fezQuery.excludetype = []
+		fezQuery.lfgtypes = nil
+		let fezList =
+			try await options.owned == true
+			? FezController().getOwnedChats(req, urlQuery: fezQuery) : FezController().getJoinedChats(req, urlQuery: fezQuery)
 		let events = try fezList.fezzes.compactMap {
 			options.joined == true && $0.owner.userID == cacheUser.userID ? nil : try PersonalEventData($0, request: req) 
 		}
