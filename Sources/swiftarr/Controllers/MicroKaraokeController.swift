@@ -1,5 +1,6 @@
 import Fluent
 import PostgresNIO
+import SQLKit
 import Vapor
 
 /// Methods for accessing the list of boardgames available in the onboard Games Library.
@@ -132,14 +133,7 @@ struct MicroKaraokeController: APIRouteCollection {
 		offer.deletedAt = nil
 		do {
 			try await req.db.transaction { db in
-				try await offer.save(on: db)
-				
-				// See if this snippet completes the song--if so, mark song complete
-				let finishedSnippetCount = try await MKSnippet.query(on: db).filter(\.$song.$id == offer.$song.id).filter(\.$mediaURL != nil).count()
-				if finishedSnippetCount >= offer.song.totalSnippets {
-					offer.song.isComplete = true
-					try await offer.song.save(on: db)
-				}
+				try await Self.saveRecordedSnippet(offer, on: db)
 			}
 		}
 		catch {
@@ -150,6 +144,26 @@ struct MicroKaraokeController: APIRouteCollection {
 		return .ok
 	}
 	
+	
+	/// Saves a snippet that now has its media and marks its song complete if every slot is filled. Must run inside a transaction.
+	///
+	/// The song row is locked first so that concurrent final uploads are serialized: each completion count must see the other's
+	/// committed snippet, otherwise both can count one short and neither marks the song complete.
+	static func saveRecordedSnippet(_ offer: MKSnippet, on db: Database) async throws {
+		guard let sql = db as? SQLDatabase else {
+			throw Abort(.internalServerError, reason: "Database does not support row locking.")
+		}
+		try await sql.select().column("id").from(MKSong.schema).where("id", .equal, offer.$song.id).for(.update).all()
+		guard let song = try await MKSong.find(offer.$song.id, on: db) else {
+			throw Abort(.internalServerError, reason: "Couldn't find the song for this snippet.")
+		}
+		try await offer.save(on: db)
+		let finishedSnippetCount = try await MKSnippet.query(on: db).filter(\.$song.$id == offer.$song.id).filter(\.$mediaURL != nil).count()
+		if finishedSnippetCount >= song.totalSnippets {
+			song.isComplete = true
+			try await song.save(on: db)
+		}
+	}
 	
 	/// `GET /api/v3/microkaraoke/songlist`
 	///
