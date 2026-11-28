@@ -1,0 +1,29 @@
+import XCTVapor
+
+@testable import swiftarr
+
+class FezParticipantUnreadCountTests: XCTestCase {
+
+	private func participant(postCount: Int, readCount: Int, hiddenCount: Int) throws -> FezParticipant {
+		let fez = FriendlyFez(owner: UUID(), fezType: .open, location: nil, startTime: nil, endTime: nil)
+		fez.id = UUID()
+		fez.postCount = postCount
+		let participant = try FezParticipant(UUID(), fez)
+		participant.readCount = readCount
+		participant.hiddenCount = hiddenCount
+		return participant
+	}
+
+	// Reading a chat sets readCount to postCount - hiddenCount, which must leave nothing unread.
+	func testFullyReadChatWithHiddenPostHasNoUnread() throws {
+		XCTAssertEqual(try participant(postCount: 2, readCount: 1, hiddenCount: 1).unreadCount, 0)
+	}
+
+	func testUnreadCountExcludesHiddenPosts() throws {
+		XCTAssertEqual(try participant(postCount: 5, readCount: 1, hiddenCount: 2).unreadCount, 2)
+	}
+
+	func testUnreadCountWithNoHiddenPosts() throws {
+		XCTAssertEqual(try participant(postCount: 3, readCount: 1, hiddenCount: 0).unreadCount, 2)
+	}
+}
