@@ -857,6 +857,10 @@ struct ModerationController: APIRouteCollection {
 		let songSnippets = try await MKSnippet.query(on: req.db).filter(\.$song.$id == songID).sort(\.$songSnippetIndex)
 			.all()
 		let result = try songSnippets.map {
+			if $0.mediaURL != nil && $0.canonicalMediaURL == nil {
+				let snippetID = try $0.requireID()
+				req.logger.warning("Micro Karaoke snippet \(snippetID) has a media URL that can't be resolved.")
+			}
 			let author = try req.userCache.getHeader($0.$author.id)
 			return try MicroKaraokeSnippetModeration(from: $0, by: author)
 		}

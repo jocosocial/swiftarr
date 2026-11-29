@@ -1622,7 +1622,8 @@ extension MicroKaraokeSnippetModeration {
 		songID = snippet.$song.id
 		snippetIndex = snippet.songSnippetIndex
 		self.user = author
-		videoURL = snippet.mediaURL
+		// A stored value that can't be resolved is passed through, so moderators still see the clip and can delete it.
+		videoURL = snippet.canonicalMediaURL?.absoluteString ?? snippet.mediaURL
 	}
 }
 
@@ -1703,8 +1704,11 @@ extension MicroKaraokeSongManifest {
 		songID = first.$song.id
 		portraitMode = song.isPortrait
 		snippetVideoURLs = try snippets.map {
-			guard let mediaURL = $0.mediaURL, let url = URL(string: mediaURL) else {
-				throw Abort(.internalServerError, reason: "Could not make URL out of video clip file.")
+			guard let url = $0.canonicalMediaURL else {
+				throw Abort(
+					.internalServerError,
+					reason: "Could not make URL out of video clip file for clip \($0.songSnippetIndex)."
+				)
 			}
 			return url
 		}
