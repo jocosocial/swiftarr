@@ -43,7 +43,7 @@ struct UpdateRedisJobBase: APICollection {
 			var chatsInboxData: [UUID: MailInbox] = [:]
 			for participant in chatParticipants {
 				let chatID = try participant.fez.requireID()
-				let unreadCount = participant.fez.postCount - participant.readCount
+				let unreadCount = participant.unreadCount
 				let inbox = overrideInbox ?? MailInbox.mailboxForChatType(type: participant.fez.fezType)
 				// Adding {chatID: 0} to the Unread hash is counted as a conversation with
 				// unread messages, so we need to avoid adding any with an unreadCount of 0.
@@ -68,8 +68,10 @@ struct UpdateRedisJobBase: APICollection {
 			if let inbox = overrideInbox {
 				try await cleanupMailInbox(context, userID: userID, inbox: inbox, inboxData: chatsInboxData)
 			}
-			for inbox in MailInbox.userMailInboxes {
-				try await cleanupMailInbox(context, userID: userID, inbox: inbox, inboxData: chatsInboxData)
+			else {
+				for inbox in MailInbox.userMailInboxes {
+					try await cleanupMailInbox(context, userID: userID, inbox: inbox, inboxData: chatsInboxData)
+				}
 			}
 		}
 	}

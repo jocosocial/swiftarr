@@ -48,15 +48,8 @@ struct PrivateEventListPageContext: Encodable {
 		let searchQuery = try req.query.decode(PrivateEventQueryOptions.self)
 		query = searchQuery
 		queryDescription = query.describeQuery()
-		if query.search != nil {
-			paginator = .init(fezList.paginator) { pageIndex in
-				return searchQuery.buildQuery(baseURL: "/seamail/search", startOffset: pageIndex * limit) ?? "/seamail/search"
-			}
-		}
-		else {
-			paginator = .init(fezList.paginator) { pageIndex in
-				"/seamail?start=\(pageIndex * limit)&limit=\(limit)"
-			}
+		paginator = .init(fezList.paginator) { pageIndex in
+			return searchQuery.buildQuery(baseURL: "/privateevent/list", startOffset: pageIndex * limit) ?? "/privateevent/list"
 		}
 	}
 }
@@ -487,10 +480,16 @@ struct SitePrivateEventController: SiteControllerUtils {
 			let fez = try response.content.decode(FezData.self)
 			fezContentData.fezType = fez.fezType
 			// A Personal Event can be converted to a Private Event, once. Update ignores `initialUsers`, so the invitees
-			// get added after the conversion.
-			if fez.fezType == .personalEvent && postStruct.inviteOthers == "on" {
-				fezContentData.fezType = .privateEvent
-				usersToAdd = participants
+			// get added after the conversion. If an earlier submit converted the event but failed partway through the
+			// invitations, the event is already private; a resubmit adds whoever is still missing.
+			if postStruct.inviteOthers == "on" {
+				if fez.fezType == .personalEvent {
+					fezContentData.fezType = .privateEvent
+					usersToAdd = participants
+				}
+				else if fez.fezType == .privateEvent {
+					usersToAdd = Self.outstandingInvitees(participants, in: fez)
+				}
 			}
 		}
 		let apiResponse = try await apiQuery(req, endpoint: path, method: .POST, encodeContent: fezContentData)
@@ -506,6 +505,12 @@ struct SitePrivateEventController: SiteControllerUtils {
 			try response.content.encode(NewFezResponse(fezID: newFez.fezID))
 		}
 		return response
+	}
+
+	/// The requested invitees who aren't already members of the event.
+	static func outstandingInvitees(_ invitees: [UUID], in fez: FezData) -> [UUID] {
+		let existing = Set((fez.members?.participants ?? []).map { $0.userID } + (fez.members?.waitingList ?? []).map { $0.userID })
+		return invitees.filter { !existing.contains($0) }
 	}
 
 	// GET /privateevent/ID
@@ -572,6 +577,21 @@ struct SitePrivateEventController: SiteControllerUtils {
 		return try await req.view.render("PrivateEvent/subscribe", ctx)
 	}
 	
+	/// Follows a paginated API endpoint to its final page. `fetchPage` takes the start offset and returns that page's
+	/// items and the overall result total. Stops on an empty page, so a stale total can't cause an endless loop.
+	static func collectAllPages<Item>(_ fetchPage: (_ start: Int) async throws -> (items: [Item], total: Int)) async throws -> [Item] {
+		var results = [Item]()
+		var start = 0
+		while true {
+			let page = try await fetchPage(start)
+			results.append(contentsOf: page.items)
+			start += page.items.count
+			if page.items.isEmpty || start >= page.total {
+				return results
+			}
+		}
+	}
+
 	// GET /dayplanner/:username/jocodayplanner.ics
 	//
 	// Builds and returns an .ics file with the calendar events that appear on the user's Day Planner.
@@ -614,10 +634,18 @@ struct SitePrivateEventController: SiteControllerUtils {
 
 		let eventResponse = try await apiQuery(req, endpoint: "/events", query: [URLQueryItem(name: "dayplanner", value: "true")])
 		let events = try eventResponse.content.decode([EventData].self)
-		let lfgResponse = try await apiQuery(req, endpoint: "/fez/joined", query:
-				[URLQueryItem(name: "excludetype", value: "open"), URLQueryItem(name: "excludetype", value: "closed")], passThroughQuery: false)
-		let lfgs = try lfgResponse.content.decode(FezListData.self)
-		let icsString = ICSHelper.buildICSFile(events: events, lfgs: lfgs.fezzes, username: user.username, contentType: .dayplanner)
+		let lfgs = try await Self.collectAllPages { start in
+			let lfgResponse = try await apiQuery(req, endpoint: "/fez/joined", query: [
+				URLQueryItem(name: "excludetype", value: "open"), URLQueryItem(name: "excludetype", value: "closed"),
+				URLQueryItem(name: "start", value: String(start)),
+			], passThroughQuery: false)
+			let page = try lfgResponse.content.decode(FezListData.self)
+			return (page.fezzes, page.paginator.total)
+		}
+		// Rows can shift between page requests if an LFG updates mid-export; keep one copy of each.
+		var seenIDs = Set<UUID>()
+		let uniqueLfgs = lfgs.filter { seenIDs.insert($0.fezID).inserted }
+		let icsString = ICSHelper.buildICSFile(events: events, lfgs: uniqueLfgs, username: user.username, contentType: .dayplanner)
 		let yearFormatter = DateFormatter()
 		yearFormatter.setLocalizedDateFormatFromTemplate("y")
 		let year = yearFormatter.string(from: Settings.shared.cruiseStartDate())

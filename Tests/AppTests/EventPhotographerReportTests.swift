@@ -439,4 +439,46 @@ class EventPhotographerReportTests: XCTestCase, SwiftarrBaseTest {
 			)
 		}
 	}
+
+	func testUnassignedFilterIgnoresOrdinaryFavorites() async throws {
+		try await withApp { app in
+			let suffix = UUID().uuidString.prefix(8).lowercased()
+			let manager = try await makeUser(app, username: "snmgr-\(suffix)", accessLevel: .verified)
+			try await UserRole(user: manager.requireID(), role: .shutternautmanager).create(on: app.db)
+			let attendee = try await makeUser(app, username: "attendee-\(suffix)", accessLevel: .verified)
+			let photographer = try await makeUser(app, username: "sn-\(suffix)", accessLevel: .verified)
+			let favorited = try await makeEvent(
+				app,
+				title: "Favorited \(suffix)",
+				startTime: hourOnCruiseDay(0),
+				needsPhotographer: true,
+				uid: "unassigned-favorited-\(suffix)"
+			)
+			let assigned = try await makeEvent(
+				app,
+				title: "Assigned \(suffix)",
+				startTime: hourOnCruiseDay(0, hour: 11),
+				needsPhotographer: true,
+				uid: "unassigned-assigned-\(suffix)"
+			)
+			let favorite = try EventFavorite(attendee.requireID(), favorited)
+			favorite.favorite = true
+			try await favorite.save(on: app.db)
+			try await assignPhotographer(app, user: photographer, event: assigned)
+			let token = try await makeToken(app, for: manager)
+			try await bootCache(app)
+
+			try await app.test(
+				.GET,
+				"/api/v3/events?hasPhotographer=false",
+				headers: bearer(token),
+				afterResponse: { res async throws in
+					XCTAssertEqual(res.status, .ok)
+					let events = try res.content.decode([EventData].self)
+					XCTAssertTrue(events.contains { $0.eventID == favorited.id })
+					XCTAssertFalse(events.contains { $0.eventID == assigned.id })
+				}
+			)
+		}
+	}
 }

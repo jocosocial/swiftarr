@@ -153,19 +153,17 @@ struct FezController: APIRouteCollection {
 					.fullTextFilter(FriendlyFez.self, \.$info, searchStr)
 			}
 		}
-		let fezCount = try await fezQuery.count()
-		let fezzes = try await fezQuery.sort(\.$startTime, .ascending).sort(\.$title, .ascending)
-			.range(pagination.range).all()
-		let fezDataArray: [FezData] = try fezzes.compactMap { fez in
-			// Fezzes are only 'open' if their waitlist is < 1/2 the size of their capacity. A fez with a max of 10 people
-			// could have a waitlist of 5, then it stops showing up in 'open' searches.
-			if (fez.maxCapacity == 0 || fez.participantArray.count < Int(Double(fez.maxCapacity) * 1.5))
-				&& !fez.participantArray.contains(cacheUser.userID)
-			{
-				return try buildFezData(from: fez, with: nil, for: cacheUser, on: req)
+		// Fezzes are only 'open' if their waitlist is < 1/2 the size of their capacity. A fez with a max of 10 people
+		// could have a waitlist of 5, then it stops showing up in 'open' searches. Eligibility is applied before the
+		// count and page range so the total and page contents only reflect fezzes the user could join.
+		let openFezzes = try await fezQuery.sort(\.$startTime, .ascending).sort(\.$title, .ascending).all()
+			.filter { fez in
+				(fez.maxCapacity == 0 || fez.participantArray.count < Int(Double(fez.maxCapacity) * 1.5))
+					&& !fez.participantArray.contains(cacheUser.userID)
 			}
-			return nil
-		}
+		let fezCount = openFezzes.count
+		let pageFezzes = openFezzes.dropFirst(pagination.start).prefix(pagination.limit)
+		let fezDataArray: [FezData] = try pageFezzes.map { try buildFezData(from: $0, with: nil, for: cacheUser, on: req) }
 		return FezListData(
 			paginator: Paginator(total: fezCount, start: pagination.start, limit: pagination.limit),
 			fezzes: fezDataArray
@@ -232,6 +230,11 @@ struct FezController: APIRouteCollection {
 	/// - Returns: An array of `FezData` containing all the fezzes created by the user.
 	func ownerHandler(_ req: Request) async throws -> FezListData {
 		let urlQuery = try req.query.decode(FezURLQueryStruct.self)
+		return try await getOwnedChats(req, urlQuery: urlQuery)
+	}
+
+	// The bulk of ownerHandler, pulled out so callers can adjust the urlQuery arguments first.
+	func getOwnedChats(_ req: Request, urlQuery: FezURLQueryStruct) async throws -> FezListData {
 		let pagination = urlQuery.pagination
 		let cacheUser = try req.auth.require(UserCacheData.self)
 		let user = try getEffectiveUser(user: cacheUser, req: req)
@@ -468,27 +471,27 @@ struct FezController: APIRouteCollection {
 	/// - Returns: `FezData` containing the updated fez data.
 	func joinHandler(_ req: Request) async throws -> Response {
 		let cacheUser = try req.auth.require(UserCacheData.self)
-		let fez = try await FriendlyFez.findFromParameter(fezIDParam, on: req)
-		switch fez.fezType {
-			case .closed: throw Abort(.badRequest, reason: "Cannot add members to a closed chat")
-			case .open: throw Abort(.badRequest, reason: "Cannot add yourself to a Seamail chat. Ask the chat creator to add you.")
-			case .personalEvent: throw Abort(.badRequest, reason: "Cannot add members to a personal event")
-			case .privateEvent:
-				guard fez.visibility == .unlisted else {
-					throw Abort(.badRequest, reason: "Cannot add yourself to a Private Event. Ask the event creator to add you.")
-				}
-			default: break
-		}
-		guard !fez.participantArray.contains(cacheUser.userID) else {
-			throw Abort(.notFound, reason: "user is already a member of this \(fez.fezType.lfgLabel)")
-		}
-		// respect blocks
-		guard !cacheUser.getBlocks().contains(fez.$owner.id) else {
-			throw Abort(.notFound, reason: "This \(fez.fezType.lfgLabel) is not available")
-		}
-		// add user to both the participantArray and attach a pivot for them.
-		let blocksAndMutes = cacheUser.getBlocks().union(cacheUser.getMutes())
-		let newParticipant = try await req.db.transaction { db -> FezParticipant in
+		let (fez, newParticipant) = try await req.db.transaction { db -> (FriendlyFez, FezParticipant) in 
+			let fez = try await FriendlyFez.findFromParameter(fezIDParam, on: req, inTransaction: db)
+			switch fez.fezType {
+				case .closed: throw Abort(.badRequest, reason: "Cannot add members to a closed chat")
+				case .open: throw Abort(.badRequest, reason: "Cannot add yourself to a Seamail chat. Ask the chat creator to add you.")
+				case .personalEvent: throw Abort(.badRequest, reason: "Cannot add members to a personal event")
+				case .privateEvent:
+					guard fez.visibility == .unlisted else {
+						throw Abort(.badRequest, reason: "Cannot add yourself to a Private Event. Ask the event creator to add you.")
+					}
+				default: break
+			}
+			guard !fez.participantArray.contains(cacheUser.userID) else {
+				throw Abort(.notFound, reason: "user is already a member of this \(fez.fezType.lfgLabel)")
+			}
+			// respect blocks
+			guard !cacheUser.getBlocks().contains(fez.$owner.id) else {
+				throw Abort(.notFound, reason: "This \(fez.fezType.lfgLabel) is not available")
+			}
+			// add user to both the participantArray and attach a pivot for them.
+			let blocksAndMutes = cacheUser.getBlocks().union(cacheUser.getMutes())
 			fez.participantArray.append(cacheUser.userID)
 			try await fez.save(on: db)
 			let newParticipant = try await getUserPivotForAdd(lfg: fez, userID: cacheUser.userID, on: db)
@@ -496,7 +499,7 @@ struct FezController: APIRouteCollection {
 			newParticipant.addedTo = false  // Clear addedTo for voluntary joins (user wasn't added by someone else)
 			newParticipant.hiddenCount = try await fez.$fezPosts.query(on: db).filter(\.$author.$id ~~ blocksAndMutes).count()
 			try await newParticipant.save(on: db)
-			return newParticipant
+			return (fez, newParticipant)
 		}
 		await dispatchEffects(
 			on: req,
@@ -522,26 +525,27 @@ struct FezController: APIRouteCollection {
 	/// - Returns: `FezData` containing the updated fez data.
 	func unjoinHandler(_ req: Request) async throws -> FezData {
 		let cacheUser = try req.auth.require(UserCacheData.self)
-		let fez = try await FriendlyFez.findFromParameter(fezIDParam, on: req)
-		guard fez.fezType != .closed else {
-			throw Abort(.badRequest, reason: "Cannot remove members to a closed chat")
-		}
-		// Don't allow privileged users looking at a privileged mailbox to attempt to remove
-		// the privileged user from a Chat. Without this check their removal action will silently
-		// be a no-op.
-		if cacheUser.accessLevel.hasAccess(.moderator), !fez.participantArray.contains(cacheUser.userID) {
-			throw Abort(.badRequest, reason: "Privileged users cannot leave a chat they are not part of themselves")
-		}
-		// Save a FezEditRecord containing the participant list before removal
-		let fezEdit = try FriendlyFezEdit(fez: fez, editorID: cacheUser.userID)
-		// remove user from participantArray and also remove the pivot.
-		try await req.db.transaction { db in
+		let fez = try await req.db.transaction { db in
+			let fez = try await FriendlyFez.findFromParameter(fezIDParam, on: req, inTransaction: db)
+			guard fez.fezType != .closed else {
+				throw Abort(.badRequest, reason: "Cannot remove members to a closed chat")
+			}
+			// Don't allow privileged users looking at a privileged mailbox to attempt to remove
+			// the privileged user from a Chat. Without this check their removal action will silently
+			// be a no-op.
+			if cacheUser.accessLevel.hasAccess(.moderator), !fez.participantArray.contains(cacheUser.userID) {
+				throw Abort(.badRequest, reason: "Privileged users cannot leave a chat they are not part of themselves")
+			}
+			// Save a FezEditRecord containing the participant list before removal
+			let fezEdit = try FriendlyFezEdit(fez: fez, editorID: cacheUser.userID)
+			// remove user from participantArray and also remove the pivot.
 			try await fezEdit.save(on: db)
 			if let index = fez.participantArray.firstIndex(of: cacheUser.userID) {
 				fez.participantArray.remove(at: index)
 			}
 			try await fez.save(on: db)
 			try await fez.$participants.$pivots.query(on: db).filter(\.$user.$id == cacheUser.userID).delete()
+			return fez
 		}
 		await dispatchEffects(
 			on: req,
@@ -565,7 +569,7 @@ struct FezController: APIRouteCollection {
 	/// - Throws: 404 error if the fez is not available. A 5xx response should be reported
 	///   as a likely bug, please and thank you.
 	/// - Returns: `FezPostData` containing the user's new post.
-	func postAddHandler(_ req: Request) async throws -> FezPostData {
+	func postAddHandler(_ req: Request) async throws -> Response {
 		let cacheUser = try req.auth.require(UserCacheData.self)
 		try cacheUser.guardCanCreateContent()
 		// see PostContentData.validations()
@@ -592,16 +596,24 @@ struct FezController: APIRouteCollection {
 	// rules (image limits, notifications, hidden-post bookkeeping) as posting to an existing Fez. Callers are responsible for
 	// any membership/lock/personalEvent guards. (createChat doesn't call this; it inserts its optional initial post inside the
 	// same transaction that creates the Fez, using the same `guardFezPostContent`, `insertFezPost` and `publishFezPost` pieces.)
-	func addFezPost(to fez: FriendlyFez, data: PostContentData, cacheUser: UserCacheData, on req: Request) async throws -> FezPostData {
+	func addFezPost(to fez: FriendlyFez, data: PostContentData, cacheUser: UserCacheData, on req: Request) async throws -> Response {
 		try guardFezPostContent(data, fezType: fez.fezType)
-		// The post, the fez's post count, and all the pivot bookkeeping go in one transaction; nothing outside the database is touched until it commits.
-		let inserted = try await withProcessedImages(data.images, usage: .fezPost, on: req) { filenames in
-			try await req.db.transaction { db in
-				try await insertFezPost(to: fez, data: data, imageFilename: filenames.first, cacheUser: cacheUser, on: req, db: db)
+		do {
+			// The post, the fez's post count, and all the pivot bookkeeping go in one transaction; nothing outside the database is touched until it commits.
+			let inserted = try await withProcessedImages(data.images, usage: .fezPost, on: req) { filenames in
+				try await req.db.transaction { db in
+					try await insertFezPost(to: fez, data: data, imageFilename: filenames.first, idempotencyKey: data.idempotencyKey, cacheUser: cacheUser, on: req, db: db)
+				}
 			}
+			await publishFezPost(inserted, in: fez, cacheUser: cacheUser, on: req)
+			let response = Response(status: .created)
+			try response.content.encode(try FezPostData(post: inserted.post, author: inserted.author.makeHeader()))
+			return response
+		} catch let error as AlreadyExistsError<FezPost> {
+			let response = Response(status: .ok)
+			try response.content.encode(try FezPostData(post: error.existing, author: req.userCache.getHeader(error.existing.$author.id)))
+			return response
 		}
-		await publishFezPost(inserted, in: fez, cacheUser: cacheUser, on: req)
-		return try FezPostData(post: inserted.post, author: inserted.author.makeHeader())
 	}
 
 	/// Image-count rules for a post's content. Seamail types can't have photos, and nothing can have more than one.
@@ -645,13 +657,13 @@ struct FezController: APIRouteCollection {
 	/// The database half of adding a post to a fez. Creates the post, bumps the fez's cached post count, adjusts the pivots of members who
 	/// block/mute the author (hidden count) and the author (read count), and logs a moderator action. Every write goes through `db`, so call
 	/// this inside a transaction. Nothing here touches Redis or sockets; pass the result to `publishFezPost` after the transaction commits.
-	func insertFezPost(to fez: FriendlyFez, data: PostContentData, imageFilename: String?, cacheUser: UserCacheData, on req: Request,
+	func insertFezPost(to fez: FriendlyFez, data: PostContentData, imageFilename: String?, idempotencyKey: UUID? = nil, cacheUser: UserCacheData, on req: Request,
 			db: Database) async throws -> InsertedFezPost {
 		// create and save the new post, update fezzes' cached post count
 		let effectiveAuthor = data.effectiveAuthor(actualAuthor: cacheUser, on: req)
-		let post = try FezPost(fez: fez, authorID: effectiveAuthor.userID, text: data.text, image: imageFilename)
+		let post = try FezPost(fez: fez, authorID: effectiveAuthor.userID, text: data.text, image: imageFilename, idempotencyKey: idempotencyKey)
+		try await post.createDebounced(on: db)
 		try await adjustPostCount(of: fez, by: 1, on: db)
-		try await post.save(on: db)
 		try await fez.save(on: db)  // Also bumps updatedAt, which the chat lists sort on.
 		// If any participants block or mute this user, increase their hidden post count as they won't see this post.
 		// The nice thing about doing it this way is most of the time there will be no blocks and nothing to do.

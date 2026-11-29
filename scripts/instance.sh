@@ -25,4 +25,6 @@ pushd $GIT_ROOT
 COMPOSE_PROJECT_NAME="swiftarr_instance"
 COMPOSE_FILE="scripts/docker-compose-instance.yml"
 docker compose -p ${COMPOSE_PROJECT_NAME} -f ${COMPOSE_FILE} "$@"
+status=$?
 popd  # not really required for subshells, but good practice anyway
+exit $status

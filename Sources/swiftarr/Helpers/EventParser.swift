@@ -28,9 +28,15 @@ final class EventParser {
 		var events: [Event] = []
 		var eventComponents: [String] = []
 		var inEvent: Bool = false
+		var inCalendar: Bool = false
+		var calendarEnded: Bool = false
 		var lineIndex = 1
 		for element in icsArray {
-			switch element {
+			switch element.trimmingCharacters(in: .whitespaces) {
+				case "BEGIN:VCALENDAR":
+					inCalendar = true
+				case "END:VCALENDAR":
+					calendarEnded = true
 				case "BEGIN:VEVENT":
 					if inEvent {
 						throw Abort(.internalServerError, reason: "Found a BEGIN:VEVENT while processing an event -> near line \(lineIndex)")
@@ -62,6 +68,14 @@ final class EventParser {
 				eventComponents.append(String(element))
 			}
 			lineIndex += 1
+		}
+		// A download cut short would otherwise yield the events read so far, and the caller would treat the missing
+		// tail as deletions.
+		if inEvent {
+			throw Abort(.internalServerError, reason: "Calendar data ended inside a VEVENT; the file is incomplete")
+		}
+		if inCalendar && !calendarEnded {
+			throw Abort(.internalServerError, reason: "Calendar data has no END:VCALENDAR; the file is incomplete")
 		}
 		return events
 	}

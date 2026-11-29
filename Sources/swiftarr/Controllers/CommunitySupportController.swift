@@ -144,14 +144,26 @@ struct CommunitySupportController: APIRouteCollection {
 		try guardCanAccess(cacheUser)
 		try cacheUser.guardCanCreateContent()
 		let data = try ValidatingJSONDecoder().decode(CommunitySupportStatusChangeData.self, fromBodyOf: req)
-		let report = try await CommunitySupportReport.findFromParameter(reportIDParam, on: req)
-		guard report.status != data.status else {
-			throw Abort(.badRequest, reason: "Report status is already \(data.status.label).")
-		}
-		let oldStatus = report.status
-		report.status = data.status
 		let note = (data.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-		try await req.db.transaction { db in
+		// Read the current status under a row lock, so a concurrent change waits and then logs this one as its prior status.
+		let report = try await req.db.transaction { db -> CommunitySupportReport in
+			// Fluent has no row-lock support, so take the lock with SQLKit; both run on the transaction's connection.
+			if let reportID = UUID(uuidString: req.parameters.get(self.reportIDParam.paramString) ?? ""),
+				let sqlDB = db as? any SQLDatabase
+			{
+				try await sqlDB.select().column("id").from(CommunitySupportReport.schema)
+					.where("id", .equal, reportID).for(.update).run()
+			}
+			let report = try await CommunitySupportReport.findFromParameter(
+				self.reportIDParam,
+				on: req,
+				inTransaction: db
+			)
+			guard report.status != data.status else {
+				throw Abort(.badRequest, reason: "Report status is already \(data.status.label).")
+			}
+			let oldStatus = report.status
+			report.status = data.status
 			try await report.save(on: db)
 			try await CommunitySupportAction(
 				actor: cacheUser.userID,
@@ -162,6 +174,7 @@ struct CommunitySupportController: APIRouteCollection {
 				note: note
 			)
 			.save(on: db)
+			return report
 		}
 		return try await buildReportData(report, on: req)
 	}

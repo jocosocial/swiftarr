@@ -40,8 +40,17 @@ struct GameListContext: Encodable {
 			}
 		}
 		let limit = games.paginator.limit
+		let favoritesOnly = showingFavorites
+		let searchTerm = searchText
 		paginator = .init(games.paginator) { pageIndex in
-			"/boardgames?start=\(pageIndex * limit)&limit=\(limit)"
+			var link = "/boardgames?start=\(pageIndex * limit)&limit=\(limit)"
+			if favoritesOnly {
+				link.append("&favorite=true")
+			}
+			if let encodedSearch = searchTerm.percentEncodeQueryValue(), !searchTerm.isEmpty {
+				link.append("&search=\(encodedSearch)")
+			}
+			return link
 		}
 		query = try req.query.decode(QueryOptions.self)
 	}

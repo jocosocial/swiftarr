@@ -856,18 +856,25 @@ struct ForumController: APIRouteCollection {
 			query.filter(\.$author.$id == cacheUser.userID)
 		}
 
-		let countQuery = query.copy()
-		let rangeQuery = query.copy()
-		let totalPostsFound = try await countQuery.count()
-		let posts = try await rangeQuery.range(pagination.range).all()
-		// The filter() for mentions will include usernames that are prefixes for other usernames and other false positives.
-		// This filters those out after the query.
-		var postFilteredPosts = posts
+		var totalPostsFound = 0
+		var postFilteredPosts: [ForumPost]
 		if let postFilter = postFilterMentions {
-			postFilteredPosts = postFilteredPosts.compactMap { $0.filterForMention(of: postFilter) }
+			// The filter() for mentions will include usernames that are prefixes for other usernames and other false positives.
+			// Those can only be filtered out in memory, so the exact match has to happen before counting and paging.
+			let matchedPosts = try await query.all().compactMap { $0.filterForMention(of: postFilter) }
+			totalPostsFound = matchedPosts.count
+			let pageStart = min(pagination.start, matchedPosts.count)
+			let pageEnd = min(pagination.start + pagination.limit, matchedPosts.count)
+			postFilteredPosts = Array(matchedPosts[pageStart..<pageEnd])
 			if postFilter == "@\(cacheUser.username)" {
 				try await markNotificationViewed(user: cacheUser, type: .forumMention(0), on: req)
 			}
+		}
+		else {
+			let countQuery = query.copy()
+			let rangeQuery = query.copy()
+			totalPostsFound = try await countQuery.count()
+			postFilteredPosts = try await rangeQuery.range(pagination.range).all()
 		}
 		let postData = try await buildPostData(postFilteredPosts, userID: cacheUser.userID, on: req, mutewords: cacheUser.mutewords)
 		return PostSearchData(queryString: req.url.query ?? "", posts: postData,
@@ -1343,29 +1350,36 @@ struct ForumController: APIRouteCollection {
 			throw Abort(.forbidden, reason: "user cannot post in forum")
 		}
 		let effectiveAuthor = newPostData.effectiveAuthor(actualAuthor: cacheUser, on: req)
-		let forumPost = try await withProcessedImages(newPostData.images, usage: .forumPost,
-				maxImages: Settings.shared.getMaxForumPostImages(for: cacheUser), on: req) { filenames in
-			try await req.db.transaction { db in
-				let forumPost = try ForumPost(
-					forum: forum,
-					authorID: effectiveAuthor.userID,
-					text: newPostData.text,
-					images: filenames
-				)
-				try await forumPost.save(on: db)
-				forum.lastPostTime = Date()
-				forum.lastPostID = forumPost.id
-				try await forum.save(on: db)
-				try await forumPost.logIfModeratorAction(.post, moderatorID: cacheUser.userID, on: db)
-				return forumPost
+		do {
+			let forumPost = try await withProcessedImages(newPostData.images, usage: .forumPost,
+					maxImages: Settings.shared.getMaxForumPostImages(for: cacheUser), on: req) { filenames in
+				try await req.db.transaction { db in
+					let forumPost = try ForumPost(
+						forum: forum,
+						authorID: effectiveAuthor.userID,
+						text: newPostData.text,
+						images: filenames,
+						idempotencyKey: newPostData.idempotencyKey,
+					)
+					try await forumPost.createDebounced(on: db)
+					forum.lastPostTime = Date()
+					forum.lastPostID = forumPost.id
+					try await forum.save(on: db)
+					try await forumPost.logIfModeratorAction(.post, moderatorID: cacheUser.userID, on: db)
+					return forumPost
+				}
 			}
+			// If the post @mentions anyone, update their mention counts
+			await publishForumPost(forumPost, on: req)
+			// return as PostData, with 201 status
+			let response = Response(status: .created)
+			try response.content.encode(PostData(post: forumPost, author: effectiveAuthor.makeHeader()))
+			return response
+		} catch let error as AlreadyExistsError<ForumPost> {
+			let response = Response(status: .ok)
+			try response.content.encode(PostData(post: error.existing, author: effectiveAuthor.makeHeader()))
+			return response
 		}
-		// If the post @mentions anyone, update their mention counts
-		await publishForumPost(forumPost, on: req)
-		// return as PostData, with 201 status
-		let response = Response(status: .created)
-		try response.content.encode(PostData(post: forumPost, author: effectiveAuthor.makeHeader()))
-		return response
 	}
 
 	/// `POST /api/v3/forum/post/ID/delete`

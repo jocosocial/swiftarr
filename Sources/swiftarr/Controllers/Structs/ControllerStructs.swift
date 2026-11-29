@@ -1628,7 +1628,8 @@ extension MicroKaraokeSnippetModeration {
 		songID = snippet.$song.id
 		snippetIndex = snippet.songSnippetIndex
 		self.user = author
-		videoURL = snippet.mediaURL
+		// A stored value that can't be resolved is passed through, so moderators still see the clip and can delete it.
+		videoURL = snippet.canonicalMediaURL?.absoluteString ?? snippet.mediaURL
 	}
 }
 
@@ -1709,8 +1710,11 @@ extension MicroKaraokeSongManifest {
 		songID = first.$song.id
 		portraitMode = song.isPortrait
 		snippetVideoURLs = try snippets.map {
-			guard let mediaURL = $0.mediaURL, let url = URL(string: mediaURL) else {
-				throw Abort(.internalServerError, reason: "Could not make URL out of video clip file.")
+			guard let url = $0.canonicalMediaURL else {
+				throw Abort(
+					.internalServerError,
+					reason: "Could not make URL out of video clip file for clip \($0.songSnippetIndex)."
+				)
 			}
 			return url
 		}
@@ -2136,6 +2140,10 @@ public struct PostContentData: Content {
 	/// If the poster holds the Community Support role (or is TwitarrTeam or above) and this field is TRUE, this post will be authored by 'CommunitySupport'
 	/// instead of the author. Set this to FALSE unless the user specifically chooses this option.
 	var postAsCommunitySupport: Bool = false
+	/// Set this to a different value for all different post creations, and the same value for all retries.
+	/// If you've already created a post with this ID, it will be returned instead of creating a new one.
+	/// This prevents duplicate post creations, which were an issue on the ship's somewhat flaky wifi
+	var idempotencyKey: UUID? = nil
 }
 
 extension PostContentData {
@@ -2148,6 +2156,7 @@ extension PostContentData {
 		postAsModerator = try container.decodeIfPresent(Bool.self, forKey: .postAsModerator) ?? false
 		postAsTwitarrTeam = try container.decodeIfPresent(Bool.self, forKey: .postAsTwitarrTeam) ?? false
 		postAsCommunitySupport = try container.decodeIfPresent(Bool.self, forKey: .postAsCommunitySupport) ?? false
+		idempotencyKey = try container.decodeIfPresent(UUID.self, forKey: .idempotencyKey) ?? nil
 	}
 }
 

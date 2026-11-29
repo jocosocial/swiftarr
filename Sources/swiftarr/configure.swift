@@ -27,6 +27,7 @@ import Vapor
 ///
 /// * REDIS_URL:
 /// * REDIS_HOSTNAME:
+/// * REDIS_PORT:
 ///
 /// * PORT:
 /// * hostname:
@@ -86,7 +87,7 @@ struct SwiftarrConfigurator {
 		try await verifyConfiguration(app)
 
 		// Now load the settings that we need Redis access to acquire.
-		try configureStoredSettings(app)
+		try await configureStoredSettings(app)
 
 		// UserCache had previously done startup initialization with a lifecycle handler. However, Redis isn't ready
 		// for use until its 'didBoot' lifecycle handler has run, and I don't like opaque ordering dependencies.
@@ -313,7 +314,7 @@ struct SwiftarrConfigurator {
 			}
 			else {
 				postgresDB = Environment.get("DATABASE_DB") ?? "swiftarr"
-				postgresPort = 5432
+				postgresPort = Int(Environment.get("DATABASE_PORT") ?? "5432")!
 			}
 			postgresConfig = SQLPostgresConfiguration(
 				hostname: postgresHostname,
@@ -359,7 +360,7 @@ struct SwiftarrConfigurator {
 		}
 		else {
 			let redisHostname = Environment.get("REDIS_HOSTNAME") ?? "localhost"
-			let redisPort = (app.environment == .testing) ? Int(Environment.get("REDIS_PORT") ?? "6380")! : 6379
+			let redisPort = Int(Environment.get("REDIS_PORT") ?? (app.environment == .testing ? "6380" : "6379"))!
 			var redisPassword: String? = Environment.get("REDIS_PASSWORD") ?? nil
 			if redisPassword == "" {
 				redisPassword = nil
@@ -372,13 +373,29 @@ struct SwiftarrConfigurator {
 		app.redis.configuration = redisConfig
 	}
 
-	// Loads stored setting values from Redis. Must be called after app.boot, because Redis isn't ready until then.
-	func configureStoredSettings(_ app: Application) throws {
-		let promise = app.eventLoopGroup.next().makePromise(of: Void.self)
-		promise.completeWithTask {
+	// Loads stored setting values from Redis and Postgres. Must be called after app.boot, because Redis isn't ready until then.
+	//
+	// A failure here throws, which stops startup: serving with default values in place of the operator's saved settings
+	// (including the generated blocked-user and friendly-fez user IDs) would silently misbehave.
+	// The `migrate` command is the exception for Postgres-backed settings, as it's what creates the tables they're read from.
+	func configureStoredSettings(_ app: Application) async throws {
+		do {
 			try await Settings.shared.readStoredSettings(app: app)
 		}
-		let _: EventLoopFuture<Void> = promise.futureResult
+		catch {
+			configLog.critical("Could not read stored settings from Redis. Is Redis up and is the password correct? \(String(reflecting: error))")
+			throw error
+		}
+		guard !app.isRunningMigrateCommand else {
+			return
+		}
+		do {
+			try await Settings.shared.readTimeZoneChanges(app)
+		}
+		catch {
+			configLog.critical("Could not read time zone changes from Postgres. Did the migrations all run? \(String(reflecting: error))")
+			throw error
+		}
 	}
 
 	func configureHTTPServer(_ app: Application) throws {
@@ -684,6 +701,8 @@ struct SwiftarrConfigurator {
 		app.migrations.add(AddVisibilityFieldToFriendlyFezSchema(), to: .psql)
 		app.migrations.add(CreateClientAppSchema(), to: .psql)
 		app.migrations.add(UpdateEventSchema_AgeRating(), to: .psql)
+		app.migrations.add(AddDebounceConstraint<FezPost>(), to: .psql)
+		app.migrations.add(AddDebounceConstraint<ForumPost>(), to: .psql)
 		app.migrations.add(CreateCommunitySupportReportSchema(), to: .psql)
 		app.migrations.add(CreateCommunitySupportActionSchema(), to: .psql)
 		app.migrations.add(AddCategoryDefaultSortSchema(), to: .psql)
@@ -868,5 +887,12 @@ struct SwiftarrConfigurator {
 		app.asyncCommands.use(GenerateScheduleCommand(), as: "generate-schedule")
 		app.asyncCommands.use(PruneEventForumsCommand(), as: "prune-event-forums")
 		app.asyncCommands.use(GenerateQRCodeCommand(), as: "qr-code")
+	}
+}
+
+extension Application {
+	/// True when the process was launched with the `migrate` command, which runs against a database that may not have its tables yet.
+	var isRunningMigrateCommand: Bool {
+		return environment.arguments.count > 1 && environment.arguments[1].lowercased().hasSuffix("migrate")
 	}
 }

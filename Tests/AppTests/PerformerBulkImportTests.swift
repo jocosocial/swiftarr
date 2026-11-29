@@ -43,6 +43,8 @@ final class PerformerBulkImportTests: XCTestCase, SwiftarrBaseTest {
 
 	func testSchedUpload_MergeKeepsFieldsSchedDoesNotHave() async throws {
 		try await withApp { app in
+			let restoreImagesRoot = try useTemporaryImagesRoot()
+			defer { restoreImagesRoot() }
 			let suffix = UUID().uuidString.prefix(8).lowercased()
 			let ttToken = try await makeToken(app, username: "perfsched-tt-\(suffix)", accessLevel: .twitarrteam)
 			let verifiedToken = try await makeToken(app, username: "perfsched-v-\(suffix)", accessLevel: .verified)
@@ -107,6 +109,8 @@ final class PerformerBulkImportTests: XCTestCase, SwiftarrBaseTest {
 	// The jococruise.com scraper uploads PerformerData directly; merge mode applies the same way.
 	func testScrapedUpload_MergeAndOverwrite() async throws {
 		try await withApp { app in
+			let restoreImagesRoot = try useTemporaryImagesRoot()
+			defer { restoreImagesRoot() }
 			let suffix = UUID().uuidString.prefix(8).lowercased()
 			let ttToken = try await makeToken(app, username: "perfbulk-tt-\(suffix)", accessLevel: .twitarrteam)
 			try await app.asyncBoot()

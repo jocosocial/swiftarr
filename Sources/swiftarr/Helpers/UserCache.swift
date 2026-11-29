@@ -281,9 +281,7 @@ extension Application {
 	/// `User`s. LifecycleHandler is another part of Vapor's Services API.
 	/// Load all users into cache at startup.
 	func initializeUserCache(_ app: Application) async throws {
-		if app.environment.arguments.count > 1,
-			app.environment.arguments[1].lowercased().hasSuffix("migrate")
-		{
+		if app.isRunningMigrateCommand {
 			return
 		}
 

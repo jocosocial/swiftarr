@@ -124,6 +124,19 @@ struct SiteCommunitySupportController: SiteControllerUtils {
 		return .created
 	}
 
+	/// The paginator hands back a page index; the API wants a row offset.
+	static func reportsPageURL(page: Int, limit: Int, status: String?) -> String {
+		var url = "/communitysupport/reports?start=\(page * limit)&limit=\(limit)"
+		if let status = status?.percentEncodeQueryValue() {
+			url += "&status=\(status)"
+		}
+		return url
+	}
+
+	static func logPageURL(page: Int, limit: Int) -> String {
+		"/communitysupport/log?start=\(page * limit)&limit=\(limit)"
+	}
+
 	/// `GET /communitysupport/reports`
 	///
 	/// The report queue. Takes the API's `status`, `start`, and `limit` query parameters.
@@ -145,7 +158,7 @@ struct SiteCommunitySupportController: SiteControllerUtils {
 					StatusChoice(value: $0.rawValue, label: $0.label, selected: $0.rawValue == filter)
 				}
 				paginator = .init(reports.paginator) {
-					"/communitysupport/reports?start=\($0)&limit=\(reports.paginator.limit)"
+					SiteCommunitySupportController.reportsPageURL(page: $0, limit: reports.paginator.limit, status: filter)
 				}
 			}
 		}
@@ -209,7 +222,9 @@ struct SiteCommunitySupportController: SiteControllerUtils {
 			init(_ req: Request, log: Paginated<CommunitySupportActionData>) {
 				trunk = .init(req, title: "Community Support Log", tab: .communitySupport)
 				self.log = log
-				paginator = .init(log.paginator) { "/communitysupport/log?start=\($0)&limit=\(log.paginator.limit)" }
+				paginator = .init(log.paginator) {
+					SiteCommunitySupportController.logPageURL(page: $0, limit: log.paginator.limit)
+				}
 			}
 		}
 		return try await req.view.render("CommunitySupport/actionLog", PageContext(req, log: log))

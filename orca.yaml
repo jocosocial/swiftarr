@@ -1,0 +1,12 @@
+scripts:
+  setup: |
+    # If you have a development.env, start with that.
+    cp "${ORCA_ROOT_PATH}/Sources/swiftarr/seeds/Private Swiftarr Config/development.env" "${ORCA_WORKTREE_PATH}/Sources/swiftarr/seeds/Private Swiftarr Config/" || true
+    # Hack to speed up initial builds by seeding from the package cache of the primary worktree.
+    # We do the same thing on the production server to do offline builds.
+    mkdir -p "${ORCA_WORKTREE_PATH}/.build"
+    cp -R "${ORCA_ROOT_PATH}/.build/checkouts" "${ORCA_WORKTREE_PATH}/.build/" || true
+    cp -R "${ORCA_ROOT_PATH}/.build/workspace-state.json" "${ORCA_WORKTREE_PATH}/.build/workspace-state.json" || true
+worktree:
+  sharedDirectories:
+    - .claude

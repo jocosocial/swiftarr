@@ -31,6 +31,11 @@ enum ImageSizeGroup: String {
 	case archive = "archive"
 }
 
+/// The error reason shown when an uploaded image exceeds the size limit.
+func imageTooLargeReason(maxBytes: Int) -> String {
+	"Image too large. Size limit is \(maxBytes / (1024 * 1024)) MiB."
+}
+
 /// Returns the file system path for the given image filename. Makes sure all image directories in the path exist.
 ///
 /// Currently, this fn returns paths in the form:
@@ -134,8 +139,7 @@ func createThumbnail(from image: SwiftarrImage, to thumbPath: URL, format: Strin
 /// This is synchronous and does blocking file and image work, so request handlers should call it from a thread pool.
 func processImageData(_ data: Data, usage: ImageUsage, logger: Logger) throws -> String {
 	guard data.count < Settings.shared.maxImageSize else {
-		let maxMegabytes = Settings.shared.maxImageSize / 1024 * 1024
-		throw Abort(.badRequest, reason: "Image too large. Size limit is \(maxMegabytes)MB.")
+		throw Abort(.badRequest, reason: imageTooLargeReason(maxBytes: Settings.shared.maxImageSize))
 	}
 	var image = try loadImageFromData(data)
 	var imageWasModified = false

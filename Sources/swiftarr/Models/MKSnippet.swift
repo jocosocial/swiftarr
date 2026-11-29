@@ -14,6 +14,7 @@ final class MKSnippet: Model, @unchecked Sendable {
 	@Field(key: "song_snippet_index") var songSnippetIndex: Int
 
 	/// The URL of the snippet media. Nil upon creation. Gets filled in once the user uploads their video clip for this snippet offer.
+	/// Its host is the one the server had when the clip was saved; use `canonicalMediaURL` for the externally-visible URL.
 	@Field(key: "media_url") var mediaURL: String?
 
 	/// Timestamp of the model's creation, set automatically.
@@ -49,6 +50,25 @@ final class MKSnippet: Model, @unchecked Sendable {
 		self.songSnippetIndex = songSnippetIndex
 		
 		self.deletedAt = Date() + 60 * 30
+	}
+}
+
+extension MKSnippet {
+	/// The externally-visible URL of the snippet media, on the server's current canonical scheme, host and port.
+	///
+	/// `mediaURL` keeps the host the server had when the clip was saved. This keeps its percent-encoded path, query
+	/// and fragment and replaces the rest, so clips follow the server when its URL changes or its database is restored
+	/// elsewhere. A path from the server root works too. Nil if there's no media yet, or if the stored value has no
+	/// path from the server root.
+	var canonicalMediaURL: URL? {
+		guard let mediaURL, let stored = URLComponents(string: mediaURL), stored.percentEncodedPath.hasPrefix("/") else {
+			return nil
+		}
+		var components = Settings.shared.canonicalServerURLComponents
+		components.percentEncodedPath = stored.percentEncodedPath
+		components.percentEncodedQuery = stored.percentEncodedQuery
+		components.percentEncodedFragment = stored.percentEncodedFragment
+		return components.url
 	}
 }
 
