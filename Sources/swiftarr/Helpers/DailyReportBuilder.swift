@@ -103,6 +103,36 @@ enum DailyReportBuilder {
 		return (start, end)
 	}
 
+	/// The default report title: the weekday the period ends on, in ship time (e.g. "Monday"). A 5PM-to-5PM period is "Monday's report".
+	static func defaultTitle(forWindowEnd end: Date) -> String {
+		// The period is half-open, so a window that ends at exactly midnight belongs to the day before.
+		let lastMoment = end.addingTimeInterval(-1)
+		let formatter = DateFormatter()
+		formatter.locale = Locale(identifier: "en_US_POSIX")
+		formatter.dateFormat = "EEEE"
+		formatter.timeZone = Settings.shared.calendarForDate(lastMoment).timeZone
+		return formatter.string(from: lastMoment)
+	}
+
+	/// A readable reporting period with weekdays, in ship time: "Mon 3/21/26, 5:00 PM - Tue 3/22/26, 5:00 PM PDT". If the period spans a time
+	/// zone change, each end shows its own zone.
+	static func windowText(start: Date, end: Date) -> String {
+		let formatter = DateFormatter()
+		formatter.locale = Locale(identifier: "en_US_POSIX")
+		formatter.dateFormat = "EEE M/d/yy, h:mm a"
+		func describe(_ date: Date) -> (text: String, zone: String) {
+			let zone = Settings.shared.calendarForDate(date).timeZone
+			formatter.timeZone = zone
+			return (formatter.string(from: date), zone.abbreviation(for: date) ?? "")
+		}
+		let from = describe(start)
+		let to = describe(end)
+		if from.zone == to.zone {
+			return "\(from.text) - \(to.text) \(to.zone)"
+		}
+		return "\(from.text) \(from.zone) - \(to.text) \(to.zone)"
+	}
+
 	/// Which day of the cruise (1 = embarkation day) a moment falls on, or nil if it's outside the cruise.
 	static func cruiseDay(for date: Date) -> Int? {
 		let cal = Settings.shared.calendarForDate(date)

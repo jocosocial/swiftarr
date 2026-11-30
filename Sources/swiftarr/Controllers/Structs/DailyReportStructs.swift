@@ -6,6 +6,8 @@ import Vapor
 ///
 /// Used by: `POST /api/v3/admin/dailyreport/create`
 public struct DailyReportCreateData: Content {
+	/// What to call the report. Defaults to the weekday the period ends on, e.g. "Monday".
+	var title: String?
 	/// Start of the reporting period. If given, `windowEnd` is required too.
 	var windowStart: Date?
 	/// End of the reporting period (exclusive).
@@ -18,6 +20,8 @@ public struct DailyReportCreateData: Content {
 ///
 /// Used by: `POST /api/v3/admin/dailyreport/:daily_report_id/update`
 public struct DailyReportUpdateData: Content {
+	/// Must not be blank when present.
+	var title: String?
 	var cruiseDay: Int?
 	var windowStart: Date?
 	var windowEnd: Date?
@@ -43,6 +47,7 @@ public struct DailyReportUpdateData: Content {
 /// Returned by: `GET /api/v3/admin/dailyreport`
 public struct DailyReportListData: Content {
 	var id: UUID
+	var title: String
 	var cruiseDay: Int?
 	var windowStart: Date
 	var windowEnd: Date
@@ -52,6 +57,7 @@ public struct DailyReportListData: Content {
 
 	init(_ report: DailyReport, on req: Request) throws {
 		id = try report.requireID()
+		title = report.title
 		cruiseDay = report.cruiseDay
 		windowStart = report.windowStart
 		windowEnd = report.windowEnd
@@ -66,6 +72,7 @@ public struct DailyReportListData: Content {
 /// Returned by: `POST /api/v3/admin/dailyreport/create`, `GET /api/v3/admin/dailyreport/:daily_report_id`, and the update and regenerate routes.
 public struct DailyReportData: Content {
 	var id: UUID
+	var title: String
 	var cruiseDay: Int?
 	var windowStart: Date
 	var windowEnd: Date
@@ -95,6 +102,7 @@ public struct DailyReportData: Content {
 
 	init(_ report: DailyReport, on req: Request) throws {
 		id = try report.requireID()
+		title = report.title
 		cruiseDay = report.cruiseDay
 		windowStart = report.windowStart
 		windowEnd = report.windowEnd

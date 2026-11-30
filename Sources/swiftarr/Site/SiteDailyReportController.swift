@@ -6,17 +6,17 @@ struct SiteDailyReportController: SiteControllerUtils {
 
 	/// The form posted by the new-report form. Times are `datetime-local` strings in ship time; leave both empty for the default window.
 	struct NewReportFormContent: Codable {
+		/// Blank means "use the default title".
+		var title: String?
 		var windowStart: String?
 		var windowEnd: String?
-		/// Posted as text because a blank box arrives as an empty string, which doesn't decode as an `Int?`.
-		var cruiseDay: String?
 	}
 
 	/// The form posted by the edit page.
 	struct EditFormContent: Codable {
+		var title: String?
 		var windowStart: String?
 		var windowEnd: String?
-		var cruiseDay: String?
 		var uptime: String?
 		var accounts: String?
 		var content: String?
@@ -66,17 +66,6 @@ struct SiteDailyReportController: SiteControllerUtils {
 		return date
 	}
 
-	/// A blank cruise day means "work it out from the window", so it maps to nil.
-	private static func parseDay(_ string: String?) throws -> Int? {
-		guard let trimmed = string?.trimmingCharacters(in: .whitespaces), !trimmed.isEmpty else {
-			return nil
-		}
-		guard let day = Int(trimmed), day > 0 else {
-			throw Abort(.badRequest, reason: "Cruise day must be a positive whole number.")
-		}
-		return day
-	}
-
 	/// The configured daily report cutoff as a clock time, e.g. "5:00 PM".
 	private static func cutoffText() -> String {
 		let hour = Settings.shared.dailyReportEndHour
@@ -95,7 +84,7 @@ struct SiteDailyReportController: SiteControllerUtils {
 		struct Row: Encodable {
 			var id: UUID
 			var title: String
-			var window: String
+			var windowText: String
 			var status: String
 			var isFinal: Bool
 			var author: String
@@ -107,6 +96,8 @@ struct SiteDailyReportController: SiteControllerUtils {
 			var paginator: PaginatorContext
 			var defaultStart: String
 			var defaultEnd: String
+			/// The default period, readable, e.g. "Thu 11/26/26, 5:00 PM - Fri 11/27/26, 5:00 PM PST".
+			var defaultWindowText: String
 			/// The configured cutoff, e.g. "5:00 PM".
 			var cutoffText: String
 		}
@@ -114,8 +105,8 @@ struct SiteDailyReportController: SiteControllerUtils {
 		let rows = reports.items.map { report in
 			Row(
 				id: report.id,
-				title: report.cruiseDay.map { "Day \($0)" } ?? "Report",
-				window: "\(formatter.string(from: report.windowStart)) to \(formatter.string(from: report.windowEnd))".replacingOccurrences(of: "T", with: " "),
+				title: report.title,
+				windowText: DailyReportBuilder.windowText(start: report.windowStart, end: report.windowEnd),
 				status: report.status == .final ? "Final" : "Draft",
 				isFinal: report.status == .final,
 				author: report.author.username,
@@ -131,6 +122,7 @@ struct SiteDailyReportController: SiteControllerUtils {
 			},
 			defaultStart: formatter.string(from: window.start),
 			defaultEnd: formatter.string(from: window.end),
+			defaultWindowText: DailyReportBuilder.windowText(start: window.start, end: window.end),
 			cutoffText: Self.cutoffText()
 		)
 		return try await req.view.render("dailyReport/list", ctx)
@@ -164,7 +156,8 @@ struct SiteDailyReportController: SiteControllerUtils {
 			var isFinal: Bool
 			var windowStart: String
 			var windowEnd: String
-			var cruiseDay: Int?
+			/// The saved period, readable, with weekdays.
+			var windowText: String
 			var author: String
 			var lastEditor: String?
 			var sections: [Section]
@@ -200,11 +193,11 @@ struct SiteDailyReportController: SiteControllerUtils {
 		let ctx = PageContext(
 			trunk: .init(req, title: "Daily Report", tab: .admin),
 			id: report.id,
-			title: "Daily Report" + (report.cruiseDay.map { " - Day \($0)" } ?? ""),
+			title: report.title,
 			isFinal: report.status == .final,
 			windowStart: formatter.string(from: report.windowStart),
 			windowEnd: formatter.string(from: report.windowEnd),
-			cruiseDay: report.cruiseDay,
+			windowText: DailyReportBuilder.windowText(start: report.windowStart, end: report.windowEnd),
 			author: report.author.username,
 			lastEditor: report.lastEditor?.username,
 			sections: sections,
@@ -222,9 +215,9 @@ struct SiteDailyReportController: SiteControllerUtils {
 	func createPost(_ req: Request) async throws -> Response {
 		let form = try req.content.decode(NewReportFormContent.self)
 		let data = DailyReportCreateData(
+			title: form.title,
 			windowStart: try Self.parse(form.windowStart),
-			windowEnd: try Self.parse(form.windowEnd),
-			cruiseDay: try Self.parseDay(form.cruiseDay)
+			windowEnd: try Self.parse(form.windowEnd)
 		)
 		let response = try await apiQuery(req, endpoint: "/admin/dailyreport/create", method: .POST, passThroughQuery: false, encodeContent: data)
 		let report = try response.content.decode(DailyReportData.self)
@@ -236,9 +229,9 @@ struct SiteDailyReportController: SiteControllerUtils {
 		let id = try reportID(req)
 		let form = try req.content.decode(EditFormContent.self)
 		var data = DailyReportUpdateData()
+		data.title = form.title
 		data.windowStart = try Self.parse(form.windowStart)
 		data.windowEnd = try Self.parse(form.windowEnd)
-		data.cruiseDay = try Self.parseDay(form.cruiseDay)
 		data.uptime = form.uptime
 		data.accounts = form.accounts
 		data.content = form.content

@@ -24,7 +24,10 @@ final class DailyReport: Model, @unchecked Sendable {
 
 	@ID(key: .id) var id: UUID?
 
-	/// Which day of the cruise this covers (1 = embarkation day), if it maps to one.
+	/// What the report is called in lists and the export. Defaults to the weekday the period ends on (e.g. "Monday"); people can rename it.
+	@Field(key: "title") var title: String
+
+	/// Which day of the cruise this covers (1 = embarkation day), if it maps to one. Kept for API clients; the site UI doesn't show it.
 	@OptionalField(key: "cruise_day") var cruiseDay: Int?
 
 	/// The reporting period, `[windowStart, windowEnd)`. Usually 24 hours (e.g. 5PM to 5PM); it need not line up with day boundaries.
@@ -79,9 +82,10 @@ final class DailyReport: Model, @unchecked Sendable {
 	// Used by Fluent
 	init() {}
 
-	init(author: UUID, cruiseDay: Int?, windowStart: Date, windowEnd: Date, stats: DailyReportStats) {
+	init(author: UUID, title: String, cruiseDay: Int?, windowStart: Date, windowEnd: Date, stats: DailyReportStats) {
 		self.$author.id = author
 		self.$lastEditor.id = author
+		self.title = title
 		self.cruiseDay = cruiseDay
 		self.windowStart = windowStart
 		self.windowEnd = windowEnd
@@ -106,6 +110,7 @@ struct CreateDailyReportSchema: AsyncMigration {
 	func prepare(on database: Database) async throws {
 		try await database.schema("daily_report")
 			.id()
+			.field("title", .string, .required)
 			.field("cruise_day", .int)
 			.field("window_start", .datetime, .required)
 			.field("window_end", .datetime, .required)

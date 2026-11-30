@@ -16,7 +16,8 @@
 				<div class="card-body">
 					<h5 class="card-title">Start a new report</h5>
 					<p class="card-text">The server drafts the report from the platform's data for the period you choose, then you edit it.
-						Times are ship time. The default is the 24 hours ending at the most recent #(cutoffText) (set under <a href="/admin/serversettings">Server Settings</a>).</p>
+						Times are ship time. The default is the 24 hours ending at the most recent #(cutoffText) (set under <a href="/admin/serversettings">Server Settings</a>):
+						<b>#(defaultWindowText)</b></p>
 					<form action="/admin/dailyreport/create" method="POST">
 						<div class="row g-2 align-items-end">
 							<div class="col-md">
@@ -27,9 +28,9 @@
 								<label for="windowEnd" class="form-label">Period end</label>
 								<input type="datetime-local" class="form-control" id="windowEnd" name="windowEnd" value="#(defaultEnd)" required>
 							</div>
-							<div class="col-md-2">
-								<label for="cruiseDay" class="form-label">Cruise day</label>
-								<input type="number" class="form-control" id="cruiseDay" name="cruiseDay" min="1" max="30" placeholder="auto">
+							<div class="col-md-3">
+								<label for="title" class="form-label">Title</label>
+								<input type="text" class="form-control" id="title" name="title" maxlength="100" placeholder="Defaults to the weekday">
 							</div>
 							<div class="col-md-auto">
 								<button type="submit" class="btn btn-primary">Draft report</button>
@@ -50,7 +51,7 @@
 								<span class="badge text-bg-secondary">Draft</span>
 							#endif
 						</div>
-						<small class="text-muted">#(row.window) &middot; by #(row.author)</small>
+						<small class="text-muted">#(row.windowText) &middot; by #(row.author)</small>
 					</a>
 				#endfor
 			</div>

@@ -68,6 +68,43 @@ class AuditLogTests: XCTestCase, SwiftarrBaseTest {
 		}
 	}
 
+	func testSettingsAuditSnapshotCoversEveryEditableSetting() async throws {
+		try await withApp { app in
+			let settings = SettingsAdminData(Settings.shared)
+			let snapshot = settings.auditSnapshot()
+			let fields = Mirror(reflecting: settings).children.compactMap { $0.label }.filter { $0 != "disabledFeatures" }
+			XCTAssertEqual(Set(snapshot.keys), Set(fields), "every field of SettingsAdminData, except feature flags, is audited")
+			XCTAssertFalse(snapshot.values.contains { $0.contains("Optional(") }, "optionals are unwrapped")
+		}
+	}
+
+	func testChangingAnOptionalSettingIsLogged() async throws {
+		let since = Date()
+		try await withApp { app in
+			let originalSSID = Settings.shared.shipWifiSSID
+			defer { Settings.shared.shipWifiSSID = originalSSID }
+			let suffix = UUID().uuidString.prefix(8).lowercased()
+			let admin = try await makeUser(app, username: "admin-\(suffix)", accessLevel: .admin)
+			let token = try await makeToken(app, for: admin)
+			try await bootCache(app)
+
+			var update = SettingsUpdateData(enableFeatures: [], disableFeatures: [])
+			update.minUserAccessLevel = "\(Settings.shared.minAccessLevel.rawValue)"
+			update.shipWifiSSID = "Test-\(suffix)"
+			try await app.test(
+				.POST,
+				"/api/v3/admin/serversettings/update",
+				headers: bearer(token),
+				beforeRequest: { req in try req.content.encode(update) },
+				afterResponse: { res async throws in XCTAssertEqual(res.status, .ok) }
+			)
+			let entries = try await AuditLogEntry.query(on: app.db).filter(\.$eventType == .settingsChanged)
+				.filter(\.$actor.$id == (try admin.requireID())).filter(\.$createdAt >= since).all()
+			XCTAssertEqual(entries.count, 1)
+			XCTAssertEqual(entries.first?.details["shipWifiSSID"]?.hasSuffix("-> Test-\(suffix)"), true)
+		}
+	}
+
 	func testSettingsUpdateWithNoChangesIsNotLogged() async throws {
 		let since = Date()
 		try await withApp { app in

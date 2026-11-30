@@ -447,6 +447,7 @@ class DailyReportTests: XCTestCase, SwiftarrBaseTest {
 			try await bootCache(app)
 			let report = try await createReport(app, token: token, since: since)
 			var edit = DailyReportUpdateData()
+			edit.title = "Sailaway Day!"
 			edit.uptime = "Wi-Fi dropped 14:02 to 14:20 <b>unescaped?</b>"
 			_ = try await update(app, token: token, id: report.id, edit)
 
@@ -462,7 +463,7 @@ class DailyReportTests: XCTestCase, SwiftarrBaseTest {
 					XCTAssertTrue(html.contains("Wi-Fi dropped 14:02 to 14:20"))
 					XCTAssertTrue(html.contains("&lt;b&gt;"), "free text must be HTML-escaped")
 					XCTAssertFalse(html.contains("<b>unescaped?</b>"))
-					XCTAssertTrue(html.contains("Day 3"))
+					XCTAssertTrue(html.contains("Twitarr Daily Report - Sailaway Day!"))
 					XCTAssertTrue(html.contains("Nothing to report."), "empty sections say so")
 				}
 			)
@@ -472,9 +473,93 @@ class DailyReportTests: XCTestCase, SwiftarrBaseTest {
 				headers: bearer(token),
 				afterResponse: { res async throws in
 					XCTAssertEqual(res.status, .ok)
-					XCTAssertEqual(res.headers.contentDisposition?.filename, "daily-report-day3.html")
+					let filename = try XCTUnwrap(res.headers.contentDisposition?.filename)
+					XCTAssertTrue(filename.hasPrefix("daily-report-sailaway-day-"), filename)
+					XCTAssertNotNil(filename.range(of: #"-\d{4}-\d{2}-\d{2}\.html$"#, options: .regularExpression), filename)
 				}
 			)
+		}
+	}
+
+	func testTitleDefaultsToWeekdayAndCanBeSetAndChanged() async throws {
+		let since = Date()
+		try await withApp { app in
+			let suffix = UUID().uuidString.prefix(8).lowercased()
+			let team = try await makeUser(app, username: "team-\(suffix)", accessLevel: .twitarrteam)
+			let token = try await makeToken(app, for: team)
+			try await bootCache(app)
+
+			let weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+			let defaulted = try await createReport(app, token: token, since: since)
+			XCTAssertEqual(defaulted.title, DailyReportBuilder.defaultTitle(forWindowEnd: defaulted.windowEnd))
+			XCTAssertTrue(weekdays.contains(defaulted.title), defaulted.title)
+
+			// Blank at creation means "use the default".
+			var blank: DailyReportData?
+			let blankData = DailyReportCreateData(title: "   ", windowStart: since, windowEnd: since.addingTimeInterval(7200))
+			try await app.test(
+				.POST,
+				"/api/v3/admin/dailyreport/create",
+				headers: bearer(token),
+				beforeRequest: { req in try req.content.encode(blankData) },
+				afterResponse: { res async throws in
+					XCTAssertEqual(res.status, .created)
+					blank = try res.content.decode(DailyReportData.self)
+				}
+			)
+			XCTAssertEqual(blank?.title, defaulted.title)
+
+			var named: DailyReportData?
+			let namedData = DailyReportCreateData(title: "  Sailaway  ", windowStart: since, windowEnd: since.addingTimeInterval(7200))
+			try await app.test(
+				.POST,
+				"/api/v3/admin/dailyreport/create",
+				headers: bearer(token),
+				beforeRequest: { req in try req.content.encode(namedData) },
+				afterResponse: { res async throws in
+					XCTAssertEqual(res.status, .created)
+					named = try res.content.decode(DailyReportData.self)
+				}
+			)
+			XCTAssertEqual(named?.title, "Sailaway", "titles are trimmed")
+
+			var rename = DailyReportUpdateData()
+			rename.title = "Day 3 - Port"
+			let renamed = try await update(app, token: token, id: defaulted.id, rename)
+			XCTAssertEqual(renamed?.title, "Day 3 - Port")
+
+			// Omitting the title leaves it alone; a blank or over-long one is rejected.
+			var other = DailyReportUpdateData()
+			other.uptime = "fine"
+			let untouched = try await update(app, token: token, id: defaulted.id, other)
+			XCTAssertEqual(untouched?.title, "Day 3 - Port")
+			var empty = DailyReportUpdateData()
+			empty.title = "  "
+			_ = try await update(app, token: token, id: defaulted.id, empty, expect: .badRequest)
+			var tooLong = DailyReportUpdateData()
+			tooLong.title = String(repeating: "x", count: 101)
+			_ = try await update(app, token: token, id: defaulted.id, tooLong, expect: .badRequest)
+
+			try await app.test(
+				.GET,
+				"/api/v3/admin/dailyreport?limit=200",
+				headers: bearer(token),
+				afterResponse: { res async throws in
+					let page = try res.content.decode(Paginated<DailyReportListData>.self)
+					XCTAssertEqual(page.items.first { $0.id == defaulted.id }?.title, "Day 3 - Port")
+				}
+			)
+		}
+	}
+
+	func testWindowTextShowsWeekdaysAndZone() async throws {
+		try await withApp { app in
+			// A fixed moment (2026-11-27 22:00 UTC); the ship's zone comes from the seeded schedule, so only the shape is checked.
+			let start = Date(timeIntervalSince1970: 1_795_816_800)
+			let text = DailyReportBuilder.windowText(start: start, end: start.addingTimeInterval(86400))
+			let pattern = #"^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2}/\d{1,2}/\d{2}, \d{1,2}:\d{2} [AP]M - (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2}/\d{1,2}/\d{2}, \d{1,2}:\d{2} [AP]M \S+$"#
+			XCTAssertNotNil(text.range(of: pattern, options: .regularExpression), text)
+			XCTAssertTrue(text.contains(" - "), text)
 		}
 	}
 

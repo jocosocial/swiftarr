@@ -300,7 +300,7 @@ struct AdminController: APIRouteCollection {
 		if let minute = data.dailyReportEndMinute, !(0...59).contains(minute) {
 			throw Abort(.badRequest, reason: "dailyReportEndMinute must be between 0 and 59.")
 		}
-		let settingsBefore = settingsSnapshot()
+		let settingsBefore = SettingsAdminData(Settings.shared).auditSnapshot()
 		let disabledBefore = Settings.shared.disabledFeatures.value
 		if let value = data.minUserAccessLevel, let level = UserAccessLevel(fromRawString: value),
 				[.banned, .moderator, .twitarrteam, .tho, .admin].contains(level) {
@@ -406,38 +406,6 @@ struct AdminController: APIRouteCollection {
 		return .ok
 	}
 
-	/// The values `settingsUpdateHandler` can change, as strings, for diffing into the audit log. Feature flags are diffed separately.
-	private func settingsSnapshot() -> [String: String] {
-		let s = Settings.shared
-		return [
-			"minUserAccessLevel": "\(s.minAccessLevel)",
-			"enablePreregistration": "\(s.enablePreregistration)",
-			"maxAlternateAccounts": "\(s.maxAlternateAccounts)",
-			"maximumTwarrts": "\(s.maximumTwarrts)",
-			"maximumForums": "\(s.maximumForums)",
-			"maximumForumPosts": "\(s.maximumForumPosts)",
-			"maxImageSize": "\(s.maxImageSize)",
-			"maxForumPostImages": "\(s.maxForumPostImages)",
-			"photostreamUploadRateLimit": "\(s.photostreamUploadRateLimit)",
-			"dailyReportEndHour": "\(s.dailyReportEndHour)",
-			"dailyReportEndMinute": "\(s.dailyReportEndMinute)",
-			"authRateLimitEnabled": "\(s.authRateLimitEnabled)",
-			"authRateLimitLoginFailures": "\(s.authRateLimitLoginFailures)",
-			"authRateLimitUsernameFailures": "\(s.authRateLimitUsernameFailures)",
-			"authRateLimitIPFailures": "\(s.authRateLimitIPFailures)",
-			"authRateLimitRecoveryFailures": "\(s.authRateLimitRecoveryFailures)",
-			"forumAutoQuarantineThreshold": "\(s.forumAutoQuarantineThreshold)",
-			"postAutoQuarantineThreshold": "\(s.postAutoQuarantineThreshold)",
-			"userAutoQuarantineThreshold": "\(s.userAutoQuarantineThreshold)",
-			"allowAnimatedImages": "\(s.allowAnimatedImages)",
-			"shipWifiSSID": s.shipWifiSSID,
-			"upcomingEventNotificationSeconds": "\(s.upcomingEventNotificationSeconds)",
-			"upcomingEventNotificationSetting": "\(s.upcomingEventNotificationSetting)",
-			"upcomingLFGNotificationSetting": "\(s.upcomingLFGNotificationSetting)",
-			"enableSiteNotificationDataCaching": "\(s.enableSiteNotificationDataCaching)",
-		]
-	}
-
 	/// Writes a `settingsChanged` audit entry if the settings update changed anything. The settings are already stored by this point, so a failure to
 	/// log is reported but doesn't fail the request--the admin would just retry a change that already happened.
 	private func logSettingsChanges(
@@ -447,7 +415,7 @@ struct AdminController: APIRouteCollection {
 		on req: Request
 	) async {
 		var details: [String: String] = [:]
-		let settingsAfter = settingsSnapshot()
+		let settingsAfter = SettingsAdminData(Settings.shared).auditSnapshot()
 		for (key, after) in settingsAfter where settingsBefore[key] != after {
 			details[key] = "\(settingsBefore[key] ?? "") -> \(after)"
 		}

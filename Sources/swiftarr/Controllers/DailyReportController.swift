@@ -8,6 +8,7 @@ struct DailyReportController: APIRouteCollection {
 
 	/// Longest any one text section may be, in characters.
 	private static let maxSectionLength = 20_000
+	private static let maxTitleLength = 100
 
 	/// Required. Registers routes to the incoming router.
 	func registerRoutes(_ app: Application) throws {
@@ -56,7 +57,15 @@ struct DailyReportController: APIRouteCollection {
 		let window = try await resolveWindow(start: data.windowStart, end: data.windowEnd, on: req.db)
 		let stats = try await DailyReportBuilder.collect(start: window.start, end: window.end, on: req)
 		let day = data.cruiseDay ?? DailyReportBuilder.cruiseDay(for: window.end.addingTimeInterval(-1))
-		let report = DailyReport(author: cacheUser.userID, cruiseDay: day, windowStart: window.start, windowEnd: window.end, stats: stats)
+		let title = try Self.validatedTitle(data.title) ?? DailyReportBuilder.defaultTitle(forWindowEnd: window.end)
+		let report = DailyReport(
+			author: cacheUser.userID,
+			title: title,
+			cruiseDay: day,
+			windowStart: window.start,
+			windowEnd: window.end,
+			stats: stats
+		)
 		DailyReportBuilder.prefill(report, from: stats)
 		try await report.save(on: req.db)
 		let response = Response(status: .created)
@@ -109,6 +118,12 @@ struct DailyReportController: APIRouteCollection {
 		}
 		report.windowStart = window.start
 		report.windowEnd = window.end
+		if let title = data.title {
+			guard let valid = try Self.validatedTitle(title) else {
+				throw Abort(.badRequest, reason: "A report's title can't be blank.")
+			}
+			report.title = valid
+		}
 		if let day = data.cruiseDay {
 			report.cruiseDay = day
 		}
@@ -175,6 +190,17 @@ struct DailyReportController: APIRouteCollection {
 
 	// MARK: - Helpers
 
+	/// The title trimmed, or nil if there isn't one (nil or blank).
+	private static func validatedTitle(_ title: String?) throws -> String? {
+		guard let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+			return nil
+		}
+		guard trimmed.count <= maxTitleLength else {
+			throw Abort(.badRequest, reason: "A report's title is limited to \(maxTitleLength) characters.")
+		}
+		return trimmed
+	}
+
 	/// Fills in the default window and checks it's sensible.
 	private func resolveWindow(start: Date?, end: Date?, on db: Database) async throws -> (start: Date, end: Date) {
 		switch (start, end) {
@@ -231,10 +257,14 @@ struct DailyReportExportContext: Encodable {
 			formatter.timeZone = Settings.shared.calendarForDate(date).timeZone
 			return formatter.string(from: date)
 		}
-		let dayText = report.cruiseDay.map { "Day \($0)" }
-		title = "Daily Report" + (dayText.map { " - \($0)" } ?? "")
-		filename = "daily-report-" + (report.cruiseDay.map { "day\($0)" } ?? "\(Int(report.windowStart.timeIntervalSince1970))") + ".html"
-		windowText = "Reporting period: \(format(report.windowStart)) to \(format(report.windowEnd))"
+		title = "Twitarr Daily Report - \(report.title)"
+		let slug = report.title.lowercased().split(whereSeparator: { !($0.isLetter || $0.isNumber) }).joined(separator: "-")
+		let dateFormatter = DateFormatter()
+		dateFormatter.locale = Locale(identifier: "en_US_POSIX")
+		dateFormatter.dateFormat = "yyyy-MM-dd"
+		dateFormatter.timeZone = Settings.shared.calendarForDate(report.windowEnd).timeZone
+		filename = "daily-report-\(slug.isEmpty ? "report" : slug)-\(dateFormatter.string(from: report.windowEnd.addingTimeInterval(-1))).html"
+		windowText = "Reporting period: \(DailyReportBuilder.windowText(start: report.windowStart, end: report.windowEnd))"
 		statusText = report.status == .final ? "Final" : "Draft"
 		authorName = try req.userCache.getHeader(report.$author.id).username
 		sections = [

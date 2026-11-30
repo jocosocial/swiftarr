@@ -780,6 +780,30 @@ public struct SettingsAdminData: Content {
 }
 
 extension SettingsAdminData {
+	/// Every setting in this DTO as a string keyed by field name, for diffing before and after a settings update in the audit log. It reads the
+	/// DTO's own fields, so a setting added to `SettingsAdminData` is audited without anyone having to list it a second time.
+	/// Feature flags are left out; they're diffed separately.
+	func auditSnapshot() -> [String: String] {
+		var result: [String: String] = [:]
+		for child in Mirror(reflecting: self).children {
+			guard let label = child.label, label != "disabledFeatures" else {
+				continue
+			}
+			var value = child.value
+			// Unwrap optionals so a value prints as itself rather than "Optional(...)", and nil prints as "".
+			let mirror = Mirror(reflecting: value)
+			if mirror.displayStyle == .optional {
+				guard let wrapped = mirror.children.first?.value else {
+					result[label] = ""
+					continue
+				}
+				value = wrapped
+			}
+			result[label] = "\(value)"
+		}
+		return result
+	}
+
 	init(_ settings: Settings) {
 		self.minAccessUserLevel = settings.minAccessLevel.rawValue
 		self.enablePreregistration = settings.enablePreregistration
