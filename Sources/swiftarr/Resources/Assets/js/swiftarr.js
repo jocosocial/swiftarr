@@ -592,7 +592,8 @@ async function submitAJAXForm(formElement, event) {
 		return;
 	}
 	let submitter = event.submitter;
-	let spinnerElem = submitter?.querySelector(".spinner-border") ?? formElement.querySelector(".spinner-border");
+	let spinnerElem = submitter?.querySelector(".spinner-border") ??
+			formElement.querySelector('[type="submit"] .spinner-border') ?? formElement.querySelector(".spinner-border");
 	event.preventDefault();
 	try {
 		spinnerElem?.classList.remove("d-none");
@@ -680,6 +681,69 @@ async function submitAJAXForm(formElement, event) {
 		alertElement.innerHTML = "<b>Error:</b> " + this.statusText;
 		alertElement.classList.remove("d-none");
 		spinnerElem?.classList.add("d-none");
+	}
+}
+
+// Post forms with a Preview button: renders the current post text the way it will look once posted, without posting it.
+for (let btn of document.querySelectorAll('button[data-previewaction]')) {
+	btn.addEventListener("click", showPostPreview);
+}
+// The newest preview request of each Preview button. Clicking again aborts the older request, so only the newest one
+// updates the preview, the spinner and the error alert.
+const postPreviewRequests = new WeakMap();
+async function showPostPreview(event) {
+	let previewButton = event.currentTarget;
+	postPreviewRequests.get(previewButton)?.abort();
+	let request = new AbortController();
+	postPreviewRequests.set(previewButton, request);
+	let isNewestRequest = () => postPreviewRequests.get(previewButton) === request;
+
+	let formElement = previewButton.closest('form');
+	let previewRegion = document.getElementById(previewButton.getAttribute('aria-controls'));
+	let previewItem = previewRegion.closest('li');
+	let previewBody = previewRegion.querySelector('[data-previewbody]');
+	let statusElem = formElement.querySelector('[data-previewstatus]');
+	let alertElement = formElement.querySelector('.alert-danger');
+	let spinnerElem = previewButton.querySelector('.spinner-border');
+	alertElement?.classList.add("d-none");
+	spinnerElem?.classList.remove("d-none");
+	statusElem.textContent = "Loading preview";
+	try {
+		let body = new URLSearchParams({ postText: formElement.querySelector('textarea[name="postText"]').value });
+		let response = await fetch(previewButton.dataset.previewaction, { method: 'POST', body: body, signal: request.signal });
+		if (!response.ok) {
+			let data = await response.json().catch(() => null);
+			let reason = typeof data?.reason === "string" ? data.reason.trim() : "";
+			throw new Error(reason || response.statusText.trim() || `Preview failed with HTTP status ${response.status}.`);
+		}
+		let html = await response.text();
+		if (!isNewestRequest()) {
+			return;
+		}
+		previewBody.innerHTML = html;
+		previewItem.classList.remove("d-none");
+		previewItem.scrollIntoView({ block: "nearest" });
+		statusElem.textContent = "Preview updated";
+	}
+	catch (e) {
+		if (!isNewestRequest()) {
+			return;
+		}
+		// Hide the last preview, so that it can't pass for a preview of the current text.
+		previewItem.classList.add("d-none");
+		previewBody.replaceChildren();
+		statusElem.textContent = "";
+		if (alertElement) {
+			alertElement.innerHTML = "<b>Error:</b> ";
+			alertElement.append(e.message || "Preview failed.");
+			alertElement.classList.remove("d-none");
+		}
+	}
+	finally {
+		if (isNewestRequest()) {
+			postPreviewRequests.delete(previewButton);
+			spinnerElem?.classList.add("d-none");
+		}
 	}
 }
 

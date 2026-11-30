@@ -291,7 +291,93 @@ class MarkdownPostTextTests: XCTestCase {
 		XCTAssertTrue(out.contains("language-x"), "the fence must still render as a code block: \(out)")
 	}
 
+	// The formatter writes link and image values into quoted attributes. A quote in a value must stay inside it.
+	func testQuoteInLinkDestinationStaysInsideHref() {
+		let out = renderFull("<Markdown>\n[click](</forums\" onmouseover=\"alert(1)>)\n</Markdown>")
+		XCTAssertFalse(out.contains("\" onmouseover"), "the quote must not end the href: \(out)")
+		XCTAssertTrue(out.contains("href=\"/forums&quot; onmouseover=&quot;alert(1)\""), out)
+	}
+
+	func testQuoteInImageSourceStaysInsideSrc() {
+		let out = renderFull("<Markdown>\n![pic](</img/a.png\" onerror=\"alert(1)>)\n</Markdown>")
+		XCTAssertFalse(out.contains("\" onerror"), "the quote must not end the src: \(out)")
+		XCTAssertTrue(out.contains("src=\"/img/a.png&quot; onerror=&quot;alert(1)\""), out)
+	}
+
+	func testQuoteInImageTitleStaysInsideTitle() {
+		let out = renderFull("<Markdown>\n![pic](/img/a.png 'a \"quoted\" title\" onerror=\"alert(1)')\n</Markdown>")
+		XCTAssertFalse(out.contains("\" onerror"), "the quote must not end the title: \(out)")
+		XCTAssertTrue(out.contains("title=\"a &quot;quoted&quot; title&quot; onerror=&quot;alert(1)\""), out)
+	}
+
+	func testQuoteInInlineAttributesStaysInsideDataAttribute() {
+		let out = renderFull("<Markdown>\n^[hi](note: \"x\\\" onmouseover=\\\"alert(1)\")\n</Markdown>")
+		XCTAssertFalse(out.contains("\" onmouseover"), "the quote must not end the attribute: \(out)")
+		XCTAssertTrue(out.contains(">hi</span>"), out)
+	}
+
+	func testDangerousSchemesAreNoOppedAsOneWellFormedAttribute() {
+		// Browsers trim spaces and control characters from a URL's ends and drop tabs and newlines inside it,
+		// and cmark decodes &#9;, &#10; and &#13; to those characters.
+		let links = [
+			"javascript:alert(1)", "java&#9;script:alert(1)", "java&#10;script:alert(1)", "java&#13;script:alert(1)",
+			"<  JavaScript:alert(1)>", "data:text/html,hi", "vbscript:alert(1)",
+		]
+		for link in links {
+			let out = renderFull("<Markdown>\n[click](\(link))\n</Markdown>")
+			XCTAssertTrue(out.contains("<a href=\"javascript:void(0)\">click</a>"), "\(link): \(out)")
+		}
+		let image = renderFull("<Markdown>\n![pic](java&#9;script:alert(1))\n</Markdown>")
+		XCTAssertTrue(image.contains("<img src=\"javascript:void(0)\" />"), image)
+	}
+
 	// MARK: - Sanitization preserves legitimate forum markup
+
+	func testLinkQueryAmpersandIsEncodedForTheAttribute() {
+		// &amp; in an attribute is how HTML spells &, so the browser still follows the URL with a plain &.
+		let out = renderFull("<Markdown>\n[search](/forumpost/search?search=a&hashtag=b)\n</Markdown>")
+		XCTAssertTrue(out.contains("<a href=\"/forumpost/search?search=a&amp;hashtag=b\">search</a>"), out)
+	}
+
+	func testRelativeLinksThatOnlyLookLikeSchemesArePreserved() {
+		// A space inside the name means no scheme to a browser, and "database" has no colon.
+		let spaced = renderFull("<Markdown>\n[guide](<Java Script: Guide>)\n</Markdown>")
+		XCTAssertTrue(spaced.contains("<a href=\"Java Script: Guide\">guide</a>"), spaced)
+		let data = renderFull("<Markdown>\n[db](database.html)\n</Markdown>")
+		XCTAssertTrue(data.contains("<a href=\"database.html\">db</a>"), data)
+	}
+
+	func testSpaceBeforeTheColonMeansNoScheme() {
+		// A space (or a no-break space) before the colon makes these relative links, in both sanitizer passes.
+		for destination in ["data : Guide", "data\u{a0}: Guide", "javascript : Guide"] {
+			let out = renderFull("<Markdown>\n[guide](<\(destination)>)\n</Markdown>")
+			XCTAssertTrue(out.contains("<a href=\"\(destination)\">guide</a>"), "\(destination): \(out)")
+		}
+	}
+
+	func testFinalPassDecodesCharacterReferencesBeforeCheckingTheScheme() {
+		let html =
+			"<a href=\"java&#x09;script:alert(1)\">a</a> <a href='javascript:alert(2)'>b</a> "
+			+ "<img src=\"&#106;avascript:alert(3)\"> <a href=\"data : Guide\">c</a> "
+			+ "<a class=\"link-primary\" href=\"/username/james\">@james</a>"
+		XCTAssertEqual(
+			FormatPostTextTag.neutralizeDangerousSchemes(html),
+			"<a href=\"javascript:void(0)\">a</a> <a href=\"javascript:void(0)\">b</a> "
+				+ "<img src=\"javascript:void(0)\"> <a href=\"data : Guide\">c</a> "
+				+ "<a class=\"link-primary\" href=\"/username/james\">@james</a>"
+		)
+	}
+
+	func testEscapedAmpersandAndApostropheInLinksArePreserved() {
+		let out = renderFull("<Markdown>\n[a](/forumpost/search?search=a&amp;hashtag=b) [b](/it's)\n</Markdown>")
+		XCTAssertTrue(out.contains("<a href=\"/forumpost/search?search=a&amp;hashtag=b\">a</a>"), out)
+		XCTAssertTrue(out.contains("<a href=\"/it&#39;s\">b</a>"), out)
+	}
+
+	func testImageWithTitleIsPreserved() {
+		let out = renderFull("<Markdown>\n![pic](/img/a.png \"Sunset\")\n</Markdown>")
+		XCTAssertTrue(out.contains("<img src=\"/img/a.png\" title=\"Sunset\" />"), out)
+	}
 
 	func testCodeBlockLanguageClassIsPreserved() {
 		let out = renderFull("<Markdown>\n```js\nlet a = 1;\n```\n</Markdown>")

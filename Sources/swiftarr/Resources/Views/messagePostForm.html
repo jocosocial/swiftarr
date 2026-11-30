@@ -1,4 +1,18 @@
 <ul class="container-md mx-0 px-0 list-group">
+	#if(post.previewAction):
+		<li class="list-group-item bg-transparent mb-3 d-none">
+			<div class="container-fluid" id="messagePostPreview" role="region" aria-labelledby="messagePostPreviewLabel">
+				<div class="row mb-2">
+					<div class="col gx-0">
+						<h2 class="fs-6 fw-normal mb-0" id="messagePostPreviewLabel">Post preview:</h2>
+					</div>
+				</div>
+				<div class="row">
+					<div class="col gx-0" data-previewbody></div>
+				</div>
+			</div>
+		</li>
+	#endif
 	<li class="list-group-item bg-transparent mb-3">				
 		<form class="ajax" action="#(post.formAction)" enctype="multipart/form-data" method="POST" data-successurl="#(post.postSuccessURL)" id="messagePostForm">
 			<div class="container-fluid">
@@ -86,6 +100,10 @@
 						<small>Please remember to abide by the <a href="/codeOfConduct">Code of Conduct</a></small>
 					</div>
 					<div class="col col-auto gx-0">
+						#if(post.previewAction):
+							<button type="button" class="btn btn-outline-primary me-1" data-previewaction="#(post.previewAction)" aria-controls="messagePostPreview">Preview<span class="spinner-border spinner-border-sm d-none" aria-hidden="true"></span></button>
+							<span class="visually-hidden" role="status" data-previewstatus></span>
+						#endif
 						<button type="submit" class="btn btn-primary">Post<span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span></button>
 					</div>
 				</div>

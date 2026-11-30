@@ -1,6 +1,8 @@
 import Foundation
 import Vapor
 
+private let featureDisabledReason = "This feature has been disabled by the server admins."
+
 struct DisabledAPISectionMiddleware: AsyncMiddleware {
 	let featureToCheck: SwiftarrFeature
 
@@ -14,7 +16,7 @@ struct DisabledAPISectionMiddleware: AsyncMiddleware {
 			if let cacheUser = request.auth.get(UserCacheData.self), (["THO", "admin"].contains(cacheUser.username)) {
 				return try await next.respond(to: request)
 			}
-			throw Abort(.unavailableForLegalReasons, reason: "This feature has been disabled by the server admins.")
+			throw Abort(.unavailableForLegalReasons, reason: featureDisabledReason)
 		}
 		return try await next.respond(to: request)
 	}
@@ -33,6 +35,10 @@ struct DisabledSiteSectionMiddleware: AsyncMiddleware {
 			if let cacheUser = request.auth.get(UserCacheData.self), (["THO", "admin"].contains(cacheUser.username)) {
 				await request.storage.setWithAsyncShutdown(FeatureDisableOverrideStorageKey.self, to: featureToCheck)
 				return try await next.respond(to: request)
+			}
+			// Routes that answer a page's script with JSON errors get an error the script can show, not a page.
+			if request.route?.errorSchemeOverride() == false {
+				throw Abort(.unavailableForLegalReasons, reason: featureDisabledReason)
 			}
 			struct DisabledSectionContext: Encodable {
 				var trunk: TrunkContext
