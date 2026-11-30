@@ -8,6 +8,7 @@
 import Foundation
 import Leaf
 import Markdown
+import class SwiftSoup.Entities
 import Vapor
 
 // MARK: - Tags for Styling Posts, Announcements, Daily Themes
@@ -78,7 +79,10 @@ struct FormatPostTextTag: UnsafeUnescapedLeafTag {
 	static let mentionHrefRegex = try! NSRegularExpression(pattern: "<a href=\"/username/([^\"]+)\">")
 	static let hashtagHrefRegex = try! NSRegularExpression(pattern: "<a href=\"(/forumpost/search\\?hashtag=[^\"]+)\">")
 	static let escapedTagRegex = try! NSRegularExpression(pattern: "&lt;.*?&gt;")
-	static let dangerousSchemeRegex = try! NSRegularExpression(pattern: "(?i)\\b(href|src)\\s*=\\s*[\"']\\s*(?:javascript|data|vbscript)\\s*:?[^\"]*")
+	// A quoted `href`/`src` attribute: $1 is the name and $3 the value, closing quote included in the match.
+	static let quotedURLAttributeRegex = try! NSRegularExpression(
+		pattern: "(?i)\\b(href|src)\\s*=\\s*([\"'])([^\"']*)\\2"
+	)
 	/// The regex that finds bare URLs in post text, built once from the canonical hostnames. Static so
 	/// `processUrlMatches` can be exercised directly from tests without instantiating the Leaf tag.
 	static let genericUrlRegex: NSRegularExpression = {
@@ -158,10 +162,10 @@ struct FormatPostTextTag: UnsafeUnescapedLeafTag {
 		return markdown
 	}
 
-	/// Renders Markdown to HTML. `RawHTMLNeutralizer` neutralizes typed raw HTML and fenced-code
-	/// languages before formatting, so the formatter's `&<>` escaping covers the rest. The one
-	/// residual vector — a Markdown link/image `href`/`src` — is handled by the caller's
-	/// `neutralizeDangerousSchemes` pass.
+	/// Renders Markdown to HTML. `RawHTMLNeutralizer` neutralizes typed raw HTML, fenced-code
+	/// languages and link/image attribute values before formatting, so the formatter's `&<>` escaping
+	/// covers the rest. The caller's `neutralizeDangerousSchemes` pass then checks the final HTML's
+	/// `href`/`src` once more, with the same `isDangerousURLScheme` test.
 	static func formatEscapedMarkdown(_ markdown: String) -> String {
 		let document = Markdown.Document(parsing: markdown)
 		var rewriter = RawHTMLNeutralizer()
@@ -169,8 +173,10 @@ struct FormatPostTextTag: UnsafeUnescapedLeafTag {
 		return HTMLFormatter.format(safeDocument)
 	}
 
-	/// Rewrites raw `HTMLBlock`/`InlineHTML` to inert text and restricts fenced-code languages to
-	/// `[A-Za-z0-9_+-]`, so nothing can break out of the `class="language-…"` attribute.
+	/// Rewrites raw `HTMLBlock`/`InlineHTML` to inert text, restricts fenced-code languages to
+	/// `[A-Za-z0-9_+-]` so nothing can break out of the `class="language-…"` attribute, and
+	/// HTML-escapes the link, image and inline-attribute values that the formatter writes into
+	/// quoted attributes without escaping them, defusing link/image URLs that would run script.
 	private struct RawHTMLNeutralizer: MarkupRewriter {
 		func visitHTMLBlock(_ html: HTMLBlock) -> Markup? {
 			return Text(html.rawHTML)
@@ -190,14 +196,68 @@ struct FormatPostTextTag: UnsafeUnescapedLeafTag {
 			}
 			return CodeBlock(language: safe.isEmpty ? nil : safe, codeBlock.code)
 		}
+
+		mutating func visitLink(_ link: Link) -> Markup? {
+			var escaped = link
+			escaped.destination = link.destination.map(Self.attributeURL)
+			return defaultVisit(escaped)
+		}
+
+		mutating func visitImage(_ image: Image) -> Markup? {
+			var escaped = image
+			escaped.source = image.source.map(Self.attributeURL)
+			escaped.title = image.title?.htmlEscaped()
+			return defaultVisit(escaped)
+		}
+
+		mutating func visitInlineAttributes(_ attributes: InlineAttributes) -> Markup? {
+			var escaped = attributes
+			escaped.attributes = attributes.attributes.htmlEscaped()
+			return defaultVisit(escaped)
+		}
+
+		/// A link or image URL ready for a quoted attribute: HTML-escaped, or `javascript:void(0)` if it would run
+		/// script.
+		private static func attributeURL(_ url: String) -> String {
+			FormatPostTextTag.isDangerousURLScheme(url) ? "javascript:void(0)" : url.htmlEscaped()
+		}
 	}
 
-	/// Rewrites `javascript:`/`data:`/`vbscript:` in `href`/`src` to `javascript:void(0)`, a
-	/// no-op that does nothing when clicked. This catches the one thing the raw-HTML
-	/// neutralizer can't: a Markdown link/image whose `href`/`src` is a dangerous scheme.
+	/// Whether a URL would run script or load inline content: its scheme is `javascript:`, `data:` or `vbscript:`
+	/// as a browser's URL parser reads it, with tabs and newlines removed everywhere and control characters and
+	/// spaces trimmed from both ends (cmark decodes `java&#9;script:` to a tab). A space before the colon means no
+	/// scheme, so `data : Guide` is a relative link.
+	static func isDangerousURLScheme(_ url: String) -> Bool {
+		let parsed = String(url.unicodeScalars.filter { !urlTabOrNewline.contains($0) })
+			.trimmingCharacters(in: urlEdgeCharacters)
+			.lowercased()
+		return ["javascript:", "data:", "vbscript:"].contains(where: { parsed.hasPrefix($0) })
+	}
+
+	private static let urlTabOrNewline = CharacterSet(charactersIn: "\t\n\r")
+	private static let urlEdgeCharacters = CharacterSet(charactersIn: "\u{0}"..."\u{20}")
+
+	/// Rewrites each quoted `href`/`src` whose URL `isDangerousURLScheme` flags to `javascript:void(0)`, a no-op
+	/// that does nothing when clicked. A second check behind `RawHTMLNeutralizer`, which already defuses these URLs
+	/// in Markdown links and images. The value's character references are decoded first, as the browser does.
 	static func neutralizeDangerousSchemes(_ html: String) -> String {
-		let range = NSRange(html.startIndex..., in: html)
-		return dangerousSchemeRegex.stringByReplacingMatches(in: html, range: range, withTemplate: "$1=\"javascript:void(0)\"")
+		var result = html
+		let matches = quotedURLAttributeRegex.matches(in: html, range: NSRange(html.startIndex..., in: html))
+		// Back to front, so replacing one attribute leaves the earlier matches' ranges valid.
+		for match in matches.reversed() {
+			guard let attribute = Range(match.range, in: result), let name = Range(match.range(at: 1), in: result),
+				let value = Range(match.range(at: 3), in: result)
+			else {
+				continue
+			}
+			// SwiftSoup's `strict` decodes with the rules for an attribute value.
+			let encodedURL = String(result[value])
+			let url = (try? Entities.unescape(string: encodedURL, strict: true)) ?? encodedURL
+			if isDangerousURLScheme(url) {
+				result.replaceSubrange(attribute, with: "\(result[name])=\"javascript:void(0)\"")
+			}
+		}
+		return result
 	}
 
 	/// Rewrites the forum's inline syntax (jocomoji, mentions, hashtags) into `<img>`/`<a>` HTML

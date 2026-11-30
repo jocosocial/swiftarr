@@ -316,6 +316,11 @@ struct SiteForumController: SiteControllerUtils {
 		privateRoutes.get("forumpost", "edit", postIDParam, use: forumPostEditPageHandler)
 		privateRoutes.on(.POST, "forumpost", "edit", postIDParam, body: .collect(maxSize: ByteCount(value: Settings.shared.imageMaxBodySize)), use: forumPostEditPostHandler)
 		privateRoutes.post("forumpost", postIDParam, "delete", use: forumPostDeleteHandler)
+		// The Preview button reads errors as JSON, like the post form's other AJAX calls. Posts are limited by character
+		// count, not bytes, and form encoding sends each UTF-8 byte of a non-ASCII character as 3 bytes, so 1mb fits 2048
+		// characters of up to 170 UTF-8 bytes each (emoji sequences, letters with many combining accents).
+		privateRoutes.on(.POST, "forumpost", "preview", body: .collect(maxSize: "1mb"), use: forumPostPreviewHandler)
+			.setErrorSchemeOverride(htmlErrors: false)
 		privateRoutes.get("forumpost", "report", postIDParam, use: forumPostReportPageHandler)
 		privateRoutes.post("forumpost", "report", postIDParam, use: forumPostReportPostHandler)
 		privateRoutes.get("forumpost", postIDParam, "details", use: forumGetPostDetails)
@@ -764,6 +769,23 @@ struct SiteForumController: SiteControllerUtils {
 		let postContent = postStruct.buildPostContentData()
 		try await apiQuery(req, endpoint: "/forum/post/\(postID)/update", method: .POST, encodeContent: postContent)
 		return .created
+	}
+
+	// POST /forumpost/preview
+	//
+	// Renders the `postText` form field the way a forum post displays it, without posting anything. The post form's
+	// Preview button shows the result above the form.
+	func forumPostPreviewHandler(_ req: Request) async throws -> View {
+		struct PreviewFormContent: Decodable {
+			let postText: String?
+		}
+		struct ForumPostPreviewContext: Encodable {
+			let text: String
+			let isEmpty: Bool
+		}
+		let text = try req.content.decode(PreviewFormContent.self).postText ?? ""
+		let ctx = ForumPostPreviewContext(text: text, isEmpty: text.allSatisfy(\.isWhitespace))
+		return try await req.view.render("Forums/forumPostPreview", ctx)
 	}
 
 	// POST /forumpost/:forumpost_ID/delete

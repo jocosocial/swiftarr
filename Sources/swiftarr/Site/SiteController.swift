@@ -246,6 +246,8 @@ struct MessagePostContext: Encodable {
 
 	var formAction: String
 	var postSuccessURL: String
+	/// Where the form's Preview button sends the post text to be rendered. Nil if the form has no Preview button.
+	var previewAction: String?
 	var authorName: String?  // Nil if current user is also author. Non-nil therefore implies mod edit.
 	var showForumTitle: Bool = false
 	var onlyShowForumTitle: Bool = false
@@ -256,6 +258,9 @@ struct MessagePostContext: Encodable {
 	var postAsTwitarrTeam: Bool = false
 	var postAsCommunitySupport: Bool = false
 	var postAsUser: String = "self"
+
+	/// The Site route that renders forum post text for the Preview button.
+	static let forumPostPreviewAction = "/forumpost/preview"
 
 	// Used as an parameter to the initializer
 	enum InitType {
@@ -309,6 +314,7 @@ struct MessagePostContext: Encodable {
 		case .forum(let catID):
 			formAction = "/forums/\(catID)/createForum"
 			postSuccessURL = "/forums/\(catID)"
+			previewAction = Self.forumPostPreviewAction
 			showForumTitle = true
 			showModPostOptions = true
 			// Initialize with empty slots based on user role (same as forumPost since creating a forum includes creating the initial post)
@@ -325,6 +331,7 @@ struct MessagePostContext: Encodable {
 		case .forumPost(let forumID):
 			formAction = "/forum/\(forumID)/create"
 			postSuccessURL = "/forum/\(forumID)"
+			previewAction = Self.forumPostPreviewAction
 			showModPostOptions = true
 			// Initialize with empty slots based on user role
 			photoFilenames = Array(repeating: "", count: maxImages)
@@ -336,6 +343,7 @@ struct MessagePostContext: Encodable {
 				photoFilenames.append("")
 			}
 			formAction = "/forumpost/edit/\(withForumPost.postID)"
+			previewAction = Self.forumPostPreviewAction
 			switch editIntent {
 			case .modEdit: postSuccessURL = "/moderate/forumpost/\(withForumPost.postID)"
 			case .normal: postSuccessURL = "/forum/\(withForumPost.forumID)"
