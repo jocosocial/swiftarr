@@ -56,7 +56,14 @@ extension Reportable {
 				(reportCount % self.autoQuarantineThreshold == 0) && 
 				moderationStatus == .normal {
 			moderationStatus = .autoQuarantined
-			try await save(on: req.db)
+			// The audit entry and the status change commit together; a failed log write shouldn't leave unlogged quarantines.
+			let contentID = try reportableContentID()
+			try await req.db.transaction { db in
+				try await self.save(on: db)
+				try await AuditLogEntry.record(.contentAutoQuarantined, subject: "\(self.reportType.rawValue):\(contentID)",
+						target: self.authorUUID, details: ["contentType": self.reportType.rawValue,
+						"reportCount": String(reportCount)], on: db)
+			}
 		}
 		return .created
 	}

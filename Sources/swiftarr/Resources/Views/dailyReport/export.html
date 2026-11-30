@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>#(title)</title>
+	<style>
+		body { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #212529; max-width: 50rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.45; }
+		h1 { font-size: 1.6rem; margin-bottom: 0.25rem; }
+		.meta { color: #555; margin-top: 0; }
+		h2 { font-size: 1.1rem; margin: 1.5rem 0 0.25rem; border-bottom: 1px solid #ccc; padding-bottom: 0.15rem; }
+		.text { white-space: pre-wrap; margin: 0.25rem 0; }
+		.empty { color: #888; font-style: italic; }
+		table { border-collapse: collapse; width: 100%; font-size: 0.85rem; margin-top: 0.5rem; }
+		th, td { text-align: left; border-bottom: 1px solid #ddd; padding: 0.2rem 0.4rem; vertical-align: top; }
+		.appendix { margin-top: 2rem; }
+		@media print {
+			body { margin: 0; max-width: none; }
+			h2 { break-after: avoid; }
+			tr { break-inside: avoid; }
+		}
+	</style>
+</head>
+<body>
+	<h1>#(title)</h1>
+	<p class="meta">#(windowText)<br>Status: #(statusText) &middot; Prepared by #(authorName)</p>
+
+	#for(section in sections):
+		<h2>#(section.heading)</h2>
+		#if(section.hasText):
+			<p class="text">#(section.text)</p>
+		#else:
+			<p class="text empty">Nothing to report.</p>
+		#endif
+	#endfor
+
+	#if(count(moderationLog) > 0 || count(adminEvents) > 0):
+		<div class="appendix">
+			<h2>Appendix: Moderation log</h2>
+			#if(count(moderationLog) > 0):
+				<table>
+					<tr><th>Time</th><th>Moderator</th><th>Action</th><th>Content</th><th>Detail</th></tr>
+					#for(line in moderationLog):
+						<tr><td>#(line.time)</td><td>#(line.who)</td><td>#(line.what)</td><td>#(line.subject)</td><td>#(line.detail)</td></tr>
+					#endfor
+				</table>
+			#else:
+				<p class="text empty">No moderator actions.</p>
+			#endif
+			<h2>Appendix: Settings and administrative events</h2>
+			#if(count(adminEvents) > 0):
+				<table>
+					<tr><th>Time</th><th>By</th><th>Event</th><th>Subject</th><th>Detail</th></tr>
+					#for(line in adminEvents):
+						<tr><td>#(line.time)</td><td>#(line.who)</td><td>#(line.what)</td><td>#(line.subject)</td><td>#(line.detail)</td></tr>
+					#endfor
+				</table>
+			#else:
+				<p class="text empty">None.</p>
+			#endif
+		</div>
+	#endif
+</body>
+</html>

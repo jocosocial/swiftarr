@@ -40,6 +40,7 @@ struct AdminController: APIRouteCollection {
 
 		ttAuthGroup.get("serversettings", use: settingsHandler)
 		ttAuthGroup.get("rollup", use: serverRollupCounts)
+		ttAuthGroup.get("auditlog", use: auditLogHandler)
 
 		ttAuthGroup.post("notifications", "reload", use: triggerConsistencyJobHandler)
 		ttAuthGroup.post("authratelimits", "clear", use: clearAuthRateLimitsHandler)
@@ -290,7 +291,17 @@ struct AdminController: APIRouteCollection {
 	/// - Throws: A 5xx response should be reported as a likely bug, please and thank you.
 	/// - Returns: `HTTP 200 OK` if the settings were updated.
 	func settingsUpdateHandler(_ req: Request) async throws -> HTTPStatus {
+		let cacheUser = try req.auth.require(UserCacheData.self)
 		let data = try ValidatingJSONDecoder().decode(SettingsUpdateData.self, fromBodyOf: req)
+		// Checked before anything is applied, so a bad time doesn't leave the other settings half-updated.
+		if let hour = data.dailyReportEndHour, !(0...23).contains(hour) {
+			throw Abort(.badRequest, reason: "dailyReportEndHour must be between 0 and 23.")
+		}
+		if let minute = data.dailyReportEndMinute, !(0...59).contains(minute) {
+			throw Abort(.badRequest, reason: "dailyReportEndMinute must be between 0 and 59.")
+		}
+		let settingsBefore = SettingsAdminData(Settings.shared).auditSnapshot()
+		let disabledBefore = Settings.shared.disabledFeatures.value
 		if let value = data.minUserAccessLevel, let level = UserAccessLevel(fromRawString: value),
 				[.banned, .moderator, .twitarrteam, .tho, .admin].contains(level) {
 			Settings.shared.minAccessLevel = level
@@ -321,6 +332,12 @@ struct AdminController: APIRouteCollection {
 		}
 		if let value = data.photostreamUploadRateLimit {
 			Settings.shared.photostreamUploadRateLimit = value
+		}
+		if let value = data.dailyReportEndHour {
+			Settings.shared.dailyReportEndHour = value
+		}
+		if let value = data.dailyReportEndMinute {
+			Settings.shared.dailyReportEndMinute = value
 		}
 		if let value = data.authRateLimitEnabled {
 			Settings.shared.authRateLimitEnabled = value
@@ -385,7 +402,85 @@ struct AdminController: APIRouteCollection {
 		}
 		Settings.shared.disabledFeatures = DisabledFeaturesGroup(value: localDisables)
 		try await Settings.shared.storeSettings(on: req)
+		await logSettingsChanges(settingsBefore: settingsBefore, disabledBefore: disabledBefore, by: cacheUser, on: req)
 		return .ok
+	}
+
+	/// Writes a `settingsChanged` audit entry if the settings update changed anything. The settings are already stored by this point, so a failure to
+	/// log is reported but doesn't fail the request--the admin would just retry a change that already happened.
+	private func logSettingsChanges(
+		settingsBefore: [String: String],
+		disabledBefore: [SwiftarrClientApp: Set<SwiftarrFeature>],
+		by user: UserCacheData,
+		on req: Request
+	) async {
+		var details: [String: String] = [:]
+		let settingsAfter = SettingsAdminData(Settings.shared).auditSnapshot()
+		for (key, after) in settingsAfter where settingsBefore[key] != after {
+			details[key] = "\(settingsBefore[key] ?? "") -> \(after)"
+		}
+		var newlyDisabled: [String] = []
+		var newlyEnabled: [String] = []
+		let disabledAfter = Settings.shared.disabledFeatures.value
+		for app in Set(disabledBefore.keys).union(disabledAfter.keys) {
+			let before = disabledBefore[app] ?? []
+			let after = disabledAfter[app] ?? []
+			newlyDisabled += after.subtracting(before).map { "\(app.rawValue):\($0.rawValue)" }
+			newlyEnabled += before.subtracting(after).map { "\(app.rawValue):\($0.rawValue)" }
+		}
+		if !newlyDisabled.isEmpty {
+			details["featuresDisabled"] = newlyDisabled.sorted().joined(separator: ", ")
+		}
+		if !newlyEnabled.isEmpty {
+			details["featuresEnabled"] = newlyEnabled.sorted().joined(separator: ", ")
+		}
+		guard !details.isEmpty else {
+			return
+		}
+		do {
+			try await AuditLogEntry.record(.settingsChanged, subject: "settings", actor: user.userID, details: details, on: req.db)
+		}
+		catch {
+			req.logger.error("Failed to write settings change to the audit log: \(error)")
+		}
+	}
+
+	/// `GET /api/v3/admin/auditlog`
+	///
+	/// Returns entries from the audit log (settings and feature-flag changes, auto-quarantines, role grants and revokes, auth rate limit clears), newest first.
+	/// TwitarrTeam and above. Moderator actions and Community Support actions have their own logs.
+	///
+	/// **URL Query Parameters:**
+	/// * `?since=DATE` - only entries at or after this time (ISO 8601).
+	/// * `?until=DATE` - only entries before this time.
+	/// * `?type=STRING` - only entries of this `AuditEventType`. May be repeated.
+	/// * `?start=INT`, `?limit=INT` - pagination, limit 1-200, default 50.
+	///
+	/// - Returns: `Paginated<AuditLogEntryData>`
+	func auditLogHandler(_ req: Request) async throws -> Paginated<AuditLogEntryData> {
+		let pagination = Pagination(on: req, maxPageSize: 200)
+		let query = AuditLogEntry.query(on: req.db)
+		if let since = req.query[Date.self, at: "since"] {
+			query.filter(\.$createdAt >= since)
+		}
+		if let until = req.query[Date.self, at: "until"] {
+			query.filter(\.$createdAt < until)
+		}
+		if let typeStrings = req.query[[String].self, at: "type"], !typeStrings.isEmpty {
+			let types = try typeStrings.map { str -> AuditEventType in
+				guard let type = AuditEventType(rawValue: str) else {
+					throw Abort(.badRequest, reason: "Unknown audit event type '\(str)'.")
+				}
+				return type
+			}
+			query.filter(\.$eventType ~~ types)
+		}
+		let total = try await query.count()
+		let entries = try await query.copy().sort(\.$createdAt, .descending).range(pagination.range).all()
+		return Paginated(
+			items: try entries.map { try AuditLogEntryData($0, on: req) },
+			paginator: Paginator(total: total, start: pagination.start, limit: pagination.limit)
+		)
 	}
 
 	/// `GET /api/v3/admin/timezonechanges`
@@ -771,7 +866,12 @@ struct AdminController: APIRouteCollection {
 		{
 			throw Abort(.badRequest, reason: "User \(targetUser.username) already has role of \(role.label)")
 		}
-		try await UserRole(user: targetUserID, role: role).create(on: req.db)
+		let actorID = try req.auth.require(UserCacheData.self).userID
+		try await req.db.transaction { db in
+			try await UserRole(user: targetUserID, role: role).create(on: db)
+			try await AuditLogEntry.record(.roleGranted, subject: "role:\(role.rawValue)", actor: actorID, target: targetUserID,
+					details: ["role": role.rawValue], on: db)
+		}
 		try await req.userCache.updateUser(targetUserID)
 		return .ok
 	}
@@ -792,7 +892,16 @@ struct AdminController: APIRouteCollection {
 		else {
 			throw Abort(.badRequest, reason: "Missing user ID parameter.")
 		}
-		try await UserRole.query(on: req.db).filter(\.$role == role).filter(\.$user.$id == targetUserID).delete()
+		let actorID = try req.auth.require(UserCacheData.self).userID
+		try await req.db.transaction { db in
+			let existing = try await UserRole.query(on: db).filter(\.$role == role).filter(\.$user.$id == targetUserID).count()
+			try await UserRole.query(on: db).filter(\.$role == role).filter(\.$user.$id == targetUserID).delete()
+			// Only log actual revocations; removing a role the user doesn't have changes nothing.
+			if existing > 0 {
+				try await AuditLogEntry.record(.roleRevoked, subject: "role:\(role.rawValue)", actor: actorID, target: targetUserID,
+						details: ["role": role.rawValue], on: db)
+			}
+		}
 		try await req.userCache.updateUser(targetUserID)
 		// The role may have been what let them read a shared mailbox (Community Support).
 		try await FezController().removeStaleMailboxPivots(for: targetUserID, on: req)
@@ -965,6 +1074,8 @@ struct AdminController: APIRouteCollection {
 		let cacheUser = try req.auth.require(UserCacheData.self)
 		let cleared = await AuthRateLimiter.clearAllLockouts(on: req)
 		req.logger.notice("User \(cacheUser.username) (\(cacheUser.userID)) cleared \(cleared) auth rate limit lockouts")
+		try await AuditLogEntry.record(.authRateLimitsCleared, subject: "authratelimits", actor: cacheUser.userID,
+				details: ["cleared": String(cleared)], on: req.db)
 		return AuthRateLimitClearData(clearedCount: cleared)
 	}
 

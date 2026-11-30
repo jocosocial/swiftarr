@@ -31,6 +31,7 @@ public func routes(_ app: Application) throws {
 		EventFeedbackController(),
 		QuartermasterController(),
 		CommunitySupportController(),
+		DailyReportController(),
 	]
 	try apiControllers.forEach { try $0.registerRoutes(app) }
 
@@ -61,6 +62,7 @@ public func routes(_ app: Application) throws {
 		SiteHuntController(),
 		SiteEventFeedbackController(),
 		SiteCommunitySupportController(),
+		SiteDailyReportController(),
 	]
 	try siteControllers.forEach { try $0.registerRoutes(app) }
 }

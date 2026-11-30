@@ -1,0 +1,112 @@
+#extend("trunk"):
+	#export("body"):
+		<div class="container-md ms-0">
+			<div class="row justify-content-between align-items-center my-1">
+				<div class="col">
+					<nav aria-label="breadcrumb">
+						<ol class="breadcrumb">
+							<li class="breadcrumb-item"><a href="/admin">Admin</a></li>
+							<li class="breadcrumb-item"><a href="/admin/dailyreport">Daily Reports</a></li>
+							<li class="breadcrumb-item active" aria-current="page">#(title)</li>
+						</ol>
+					</nav>
+				</div>
+			</div>
+
+			<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+				<h4 class="mb-0 me-2">#(title)</h4>
+				#if(isFinal):
+					<span class="badge text-bg-success">Final</span>
+				#else:
+					<span class="badge text-bg-secondary">Draft</span>
+				#endif
+				<small class="text-muted">#(windowText) &middot; drafted by #(author)#if(lastEditor): &middot; last edited by #(lastEditor)#endif</small>
+			</div>
+
+			<div class="d-flex flex-wrap gap-2 mb-3">
+				<a class="btn btn-outline-secondary btn-sm" href="/admin/dailyreport/#(id)/print" target="_blank">Print view (save as PDF)</a>
+				<a class="btn btn-outline-secondary btn-sm" href="/admin/dailyreport/#(id)/download">Download HTML</a>
+				#if(isFinal):
+					<form class="ajax" action="/admin/dailyreport/#(id)/reopen" method="POST">
+						<button type="submit" class="btn btn-outline-primary btn-sm">Reopen for editing <span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span></button>
+					</form>
+				#else:
+					<form class="ajax" action="/admin/dailyreport/#(id)/regenerate" method="POST">
+						<button type="submit" class="btn btn-outline-warning btn-sm" title="Re-measures the period and overwrites the server-drafted sections. Save your window changes first.">Regenerate drafted sections <span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span></button>
+					</form>
+					<form class="ajax" action="/admin/dailyreport/#(id)/finalize" method="POST">
+						<button type="submit" class="btn btn-outline-success btn-sm">Mark final <span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span></button>
+					</form>
+					<form class="ajax" action="/admin/dailyreport/#(id)/delete" method="POST" data-successurl="/admin/dailyreport">
+						<button type="submit" class="btn btn-outline-danger btn-sm">Delete <span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span></button>
+					</form>
+				#endif
+			</div>
+
+			#if(isFinal):
+				<div class="alert alert-info" role="alert">This report is final. Reopen it to make changes.</div>
+			#endif
+
+			<form class="ajax" action="/admin/dailyreport/#(id)/update" method="POST">
+				<fieldset #if(isFinal):disabled#endif>
+					<div class="mb-3">
+						<label for="title" class="form-label">Title</label>
+						<input type="text" class="form-control" id="title" name="title" maxlength="100" value="#(title)" required>
+					</div>
+					<div class="row g-2 mb-1">
+						<div class="col-md">
+							<label for="windowStart" class="form-label">Period start (ship time)</label>
+							<input type="datetime-local" class="form-control" id="windowStart" name="windowStart" value="#(windowStart)" required>
+						</div>
+						<div class="col-md">
+							<label for="windowEnd" class="form-label">Period end (ship time)</label>
+							<input type="datetime-local" class="form-control" id="windowEnd" name="windowEnd" value="#(windowEnd)" required>
+						</div>
+					</div>
+					<p class="text-muted mb-3"><small>Saved period: #(windowText)</small></p>
+
+					#for(section in sections):
+						<div class="mb-3">
+							<label for="#(section.key)" class="form-label"><b>#(section.label)</b></label>
+							<div class="form-text mt-0 mb-1">#(section.hint)</div>
+							<textarea class="form-control" id="#(section.key)" name="#(section.key)" rows="#(section.rows)" maxlength="20000">#(section.value)</textarea>
+						</div>
+					#endfor
+
+					<div class="alert alert-danger mt-3 d-none" role="alert"></div>
+					<div class="mb-4">
+						<button type="submit" class="btn btn-primary">Save <span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span></button>
+					</div>
+				</fieldset>
+			</form>
+
+			<h5>Appendix: Moderation log for this period</h5>
+			#if(count(moderationLog) > 0):
+				<div class="table-responsive">
+					<table class="table table-sm">
+						<thead><tr><th>Time</th><th>Moderator</th><th>Action</th><th>Content</th><th>Detail</th></tr></thead>
+						#for(line in moderationLog):
+							<tr><td>#(line.time)</td><td>#(line.who)</td><td>#(line.what)</td><td>#(line.subject)</td><td>#(line.detail)</td></tr>
+						#endfor
+					</table>
+				</div>
+			#else:
+				<p class="text-muted">No moderator actions.</p>
+			#endif
+
+			<h5>Appendix: Settings and administrative events</h5>
+			#if(count(adminEvents) > 0):
+				<div class="table-responsive">
+					<table class="table table-sm">
+						<thead><tr><th>Time</th><th>By</th><th>Event</th><th>Subject</th><th>Detail</th></tr></thead>
+						#for(line in adminEvents):
+							<tr><td>#(line.time)</td><td>#(line.who)</td><td>#(line.what)</td><td>#(line.subject)</td><td>#(line.detail)</td></tr>
+						#endfor
+					</table>
+				</div>
+			#else:
+				<p class="text-muted">None.</p>
+			#endif
+		</div>
+	#endexport
+#endextend

@@ -1,0 +1,64 @@
+#extend("trunk"):
+	#export("body"):
+		<div class="container-md ms-0">
+			<div class="row justify-content-between align-items-center my-1">
+				<div class="col">
+					<nav aria-label="breadcrumb">
+						<ol class="breadcrumb">
+							<li class="breadcrumb-item"><a href="/admin">Admin</a></li>
+							<li class="breadcrumb-item active" aria-current="page">Daily Reports</li>
+						</ol>
+					</nav>
+				</div>
+			</div>
+
+			<div class="card mb-3">
+				<div class="card-body">
+					<h5 class="card-title">Start a new report</h5>
+					<p class="card-text">The server drafts the report from the platform's data for the period you choose, then you edit it.
+						Times are ship time. The default is the 24 hours ending at the most recent #(cutoffText) (set under <a href="/admin/serversettings">Server Settings</a>):
+						<b>#(defaultWindowText)</b></p>
+					<form action="/admin/dailyreport/create" method="POST">
+						<div class="row g-2 align-items-end">
+							<div class="col-md">
+								<label for="windowStart" class="form-label">Period start</label>
+								<input type="datetime-local" class="form-control" id="windowStart" name="windowStart" value="#(defaultStart)" required>
+							</div>
+							<div class="col-md">
+								<label for="windowEnd" class="form-label">Period end</label>
+								<input type="datetime-local" class="form-control" id="windowEnd" name="windowEnd" value="#(defaultEnd)" required>
+							</div>
+							<div class="col-md-3">
+								<label for="title" class="form-label">Title</label>
+								<input type="text" class="form-control" id="title" name="title" maxlength="100" placeholder="Defaults to the weekday">
+							</div>
+							<div class="col-md-auto">
+								<button type="submit" class="btn btn-primary">Draft report</button>
+							</div>
+						</div>
+					</form>
+				</div>
+			</div>
+
+			<div class="list-group">
+				#for(row in rows):
+					<a class="list-group-item list-group-item-action" href="/admin/dailyreport/#(row.id)">
+						<div class="d-flex justify-content-between">
+							<b>#(row.title)</b>
+							#if(row.isFinal):
+								<span class="badge text-bg-success">Final</span>
+							#else:
+								<span class="badge text-bg-secondary">Draft</span>
+							#endif
+						</div>
+						<small class="text-muted">#(row.windowText) &middot; by #(row.author)</small>
+					</a>
+				#endfor
+			</div>
+			#if(count(rows) == 0):
+				<p class="text-muted mt-3">No reports yet.</p>
+			#endif
+			#extend("paginator")
+		</div>
+	#endexport
+#endextend
