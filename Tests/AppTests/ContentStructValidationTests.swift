@@ -23,8 +23,8 @@ class ContentStructValidationTests: XCTestCase {
 	}
 
 	func testPostReaction_AcceptsEveryKindOfSingleEmoji() throws {
-		// Skin tone, ZWJ family, flag, subdivision flag, keycap, text-default emoji, and a secret custom emoji.
-		for emoji in ["👍🏽", "👨‍👩‍👧‍👦", "🇨🇦", "🏴󠁧󠁢󠁳󠁣󠁴󠁿", "1️⃣", "#️⃣", "☺️", "©️", ":mbta:"] {
+		// Skin tone, ZWJ family, flag, subdivision flag, keycap, text-default emoji, and a hyphenated custom emoji.
+		for emoji in ["👍🏽", "👨‍👩‍👧‍👦", "🇨🇦", "🏴󠁧󠁢󠁳󠁣󠁴󠁿", "1️⃣", "#️⃣", "☺️", "©️", ":back-deck-juice:"] {
 			XCTAssertNoThrow(try PostReactionData(reaction: emoji).validatedReaction(), emoji)
 		}
 	}

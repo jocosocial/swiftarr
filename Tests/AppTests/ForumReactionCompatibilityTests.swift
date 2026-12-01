@@ -116,7 +116,7 @@ final class ForumReactionCompatibilityTests: XCTestCase, SwiftarrBaseTest {
 					req.body = ByteBuffer(data: try JSONEncoder().encode(PostReactionData(reaction: "lol")))
 				}, afterResponse: { res async throws in XCTAssertEqual(res.status, .badRequest) })
 
-			let ten = ["👍", "❤️", "😆", "🎉", "👀", "✅", "🔥", "🙏", ":arr:", ":mbta:"]
+			let ten = ["👍", "❤️", "😆", "🎉", "👀", "✅", "🔥", "🙏", ":arr:", ":joco:"]
 			for emoji in ten {
 				let status = try await Self.reactStatus(app, fixture: fixture, emoji: emoji)
 				XCTAssertEqual(status, .ok, emoji)
