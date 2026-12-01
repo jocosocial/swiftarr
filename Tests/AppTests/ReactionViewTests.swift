@@ -4,6 +4,55 @@ import XCTVapor
 
 /// Exercises the common reaction partial through Leaf's parameterized template extension.
 final class ReactionViewTests: XCTestCase {
+	/// A chat post's action bar puts React first, ahead of Mod and Report, for anyone but the post's author.
+	func testChatPostActionBarPutsReactFirst() async throws {
+		let views = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+			.deletingLastPathComponent().appendingPathComponent("Sources/swiftarr/Resources/Views")
+		let app = try await Application.make(.testing)
+		do {
+			app.directory.viewsDirectory = views.path + "/"
+			try SwiftarrConfigurator(app).configureLeaf(app)
+			struct Context: Encodable {
+				struct Thread: Encodable {
+					var fezType: FezType
+				}
+				var fez: Thread
+				var userID: UUID
+				var fezPost: SocketFezPostData
+				var showModButton: Bool
+				var reactionActionPrefix: String
+			}
+			let author = UserHeader(userID: UUID(), username: "action-bar-author", displayName: nil, userImage: nil,
+				preferredPronoun: nil)
+			let fez = FriendlyFez(owner: author.userID, fezType: .activity, title: "Action bar fixture", location: nil,
+				startTime: nil, endTime: nil)
+			fez.id = UUID()
+			let post = try FezPost(fez: fez, authorID: author.userID, text: "action bar fixture", image: nil)
+			post.id = 42
+			let fezPost = try SocketFezPostData(post: post, author: author)
+			for viewer in [UUID(), author.userID] {
+				let context = Context(fez: .init(fezType: .activity), userID: viewer, fezPost: fezPost, showModButton: true,
+					reactionActionPrefix: "/lfg/post")
+				let html = String(buffer: try await app.view.render("Fez/fezPost", context).get().data)
+				let mod = try XCTUnwrap(html.range(of: ">Mod</a>")?.lowerBound)
+				if viewer == author.userID {
+					XCTAssertNil(html.range(of: "data-reaction-controls"))
+					XCTAssertLessThan(mod, try XCTUnwrap(html.range(of: ">Delete</button>")?.lowerBound))
+				}
+				else {
+					let react = try XCTUnwrap(html.range(of: "data-reaction-controls")?.lowerBound)
+					XCTAssertLessThan(react, mod)
+					XCTAssertLessThan(mod, try XCTUnwrap(html.range(of: ">Report</a>")?.lowerBound))
+				}
+			}
+		}
+		catch {
+			try await app.asyncShutdown()
+			throw error
+		}
+		try await app.asyncShutdown()
+	}
+
 	/// Clients have no emoji list of their own, so the catalog must name every jocomoji.
 	func testCatalogListsEveryJocomoji() throws {
 		let catalog = ReactionEmojiCatalog.jocomoji
