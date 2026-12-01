@@ -2349,7 +2349,13 @@ extension ReactionData {
 /// * `GET /api/v3/forum/ID/search/STRING`
 /// * `GET /api/v3/forum/post/search/STRING`
 /// * `POST /api/v3/forum/post/ID/react`
+/// * `POST /api/v3/forum/post/ID/laugh`
+/// * `POST /api/v3/forum/post/ID/like`
+/// * `POST /api/v3/forum/post/ID/love`
 /// * `POST /api/v3/forum/post/ID/unreact`
+/// * `DELETE /api/v3/forum/post/ID/laugh`
+/// * `DELETE /api/v3/forum/post/ID/like`
+/// * `DELETE /api/v3/forum/post/ID/love`
 /// * `GET /api/v3/forum/bookmarks`
 /// * `GET /api/v3/forum/likes`
 /// * `GET /api/v3/forum/mentions`
@@ -2359,7 +2365,10 @@ extension ReactionData {
 /// See `ForumController.postCreateHandler(_:data:)`, `ForumController.postUpdateHandler(_:data:)`,
 /// `ForumController.imageHandler(_:data:)`, `ForumController.imageRemoveHandler(_:)`,
 /// `ForumController.forumSearchHandler(_:)`, `ForumController.postSearchHandler(_:)`
-/// `ForumController.postReactHandler(_:)`, `ForumController.postUnreactHandler(_:)`,
+/// `ForumController.postReactHandler(_:)`, `ForumController.postLaughHandler(_:)`,
+/// `ForumController.postLikeHandler(_:)`, `ForumController.postLoveHandler(_:)`,
+/// `ForumController.postUnreactHandler(_:)`, `ForumController.postUnlaughHandler(_:)`,
+/// `ForumController.postUnlikeHandler(_:)`, `ForumController.postUnloveHandler(_:)`,
 /// `ForumController.bookmarksHandler(_:)`, `ForumCOntroller.likesHandler(_:)`,
 /// `ForumController.mentionsHandler(_:)`, `ForumController.postsHandler(_:)`,
 /// `ForumController.postHashtagHandler(_:)`.
