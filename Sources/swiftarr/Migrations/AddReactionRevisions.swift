@@ -5,7 +5,7 @@ import FluentSQL
 struct AddReactionRevisions: AsyncMigration {
 	func prepare(on database: Database) async throws {
 		for table in [ForumPost.schema, FezPost.schema] {
-			try await database.schema(table).field("reactionRevision", .int64, .required, .sql(.default(SQLRaw("0")))).update()
+			try await database.schema(table).field("reactionRevision", .int, .required, .sql(.default(SQLRaw("0")))).update()
 		}
 	}
 
