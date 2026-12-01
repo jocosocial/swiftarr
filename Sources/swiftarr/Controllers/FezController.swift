@@ -864,7 +864,8 @@ struct FezController: APIRouteCollection {
 
 	/// Applies the correct chat feature gate while preserving the existing THO/admin bypass.
 	private func guardReactionFeature(_ fez: FriendlyFez, user: UserCacheData) throws {
-		let feature: SwiftarrFeature = fez.fezType == .closed ? .seamail : (fez.fezType.isPrivateEventType ? .personalevents : .friendlyfez)
+		let feature: SwiftarrFeature =
+			fez.fezType.isSeamailType ? .seamail : (fez.fezType.isPrivateEventType ? .personalevents : .friendlyfez)
 		if Settings.shared.disabledFeatures.isFeatureDisabled(feature), !["THO", "admin"].contains(user.username) {
 			throw Abort(.unavailableForLegalReasons, reason: "This feature has been disabled by the server admins.")
 		}

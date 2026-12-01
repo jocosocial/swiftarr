@@ -365,7 +365,10 @@ final class ForumReactionCompatibilityTests: XCTestCase, SwiftarrBaseTest {
 			let fixture = try await makeFixture(app, suffix: UUID().uuidString.prefix(8).lowercased())
 			let previous = Settings.shared.disabledFeatures
 			defer { Settings.shared.disabledFeatures = previous }
-			for (type, feature) in [(FezType.privateEvent, SwiftarrFeature.personalevents), (.closed, .seamail), (.activity, .friendlyfez)] {
+			let gates: [(FezType, SwiftarrFeature)] = [
+				(.privateEvent, .personalevents), (.closed, .seamail), (.open, .seamail), (.activity, .friendlyfez),
+			]
+			for (type, feature) in gates {
 				let fez = FriendlyFez(owner: fixture.post.$author.id, fezType: type, title: "Reaction feature fixture", location: nil, startTime: nil, endTime: nil)
 				fez.participantArray = [try fixture.reactor.requireID()]
 				try await fez.save(on: app.db)
