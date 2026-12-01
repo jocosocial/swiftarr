@@ -40,6 +40,11 @@
 				#if(fez.fezType != "closed" || userID != fezPost.author.userID):
 					<div class="row mt-1 justify-content-end row-cols-auto collapse" data-label="actionbar">
 						<div class="col col-auto d-flex align-items-center flex-wrap gap-2" role="group" aria-label="Post actions">
+							#if(userID != fezPost.author.userID):
+								<div class="reaction-controls" data-reaction-controls
+									data-reactpath="#(reactionActionPrefix)/#(fezPost.postID)/react"
+									data-unreactpath="#(reactionActionPrefix)/#(fezPost.postID)/unreact"></div>
+							#endif
 							#if(showModButton):
 								<a class="btn btn-outline-primary" href="/moderate/fezpost/#(fezPost.postID)">Mod</a>
 							#endif
@@ -48,9 +53,6 @@
 									<button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="\#deleteModal">Delete</button>
 								#endif
 							#else:
-								<div class="reaction-controls" data-reaction-controls
-									data-reactpath="#(reactionActionPrefix)/#(fezPost.postID)/react"
-									data-unreactpath="#(reactionActionPrefix)/#(fezPost.postID)/unreact"></div>
 								#if(fez.fezType != "closed"):
 									<a class="btn btn-outline-primary" href="/lfg/post/report/#(fezPost.postID)">Report</a>
 								#endif
