@@ -4,6 +4,22 @@ import XCTVapor
 
 /// Exercises the common reaction partial through Leaf's parameterized template extension.
 final class ReactionViewTests: XCTestCase {
+	/// Every forum post action bar puts React first, ahead of the post and moderator actions, as chat posts do.
+	func testForumPostActionBarsPutReactFirst() throws {
+		let views = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+			.deletingLastPathComponent().appendingPathComponent("Sources/swiftarr/Resources/Views")
+		for file in ["Forums/forum.html", "Forums/forumPostsList.html"] {
+			let source = try String(contentsOf: views.appendingPathComponent(file), encoding: .utf8)
+			let actionBars = source.components(separatedBy: "data-label=\"actionbar\"").dropFirst()
+			XCTAssertFalse(actionBars.isEmpty, file)
+			for actionBar in actionBars {
+				let react = try XCTUnwrap(actionBar.range(of: "data-reaction-controls")?.lowerBound, file)
+				let postActions = try XCTUnwrap(actionBar.range(of: "aria-label=\"Post actions\"")?.lowerBound, file)
+				XCTAssertLessThan(react, postActions, file)
+			}
+		}
+	}
+
 	/// A chat post's action bar puts React first, ahead of Mod and Report, for anyone but the post's author.
 	func testChatPostActionBarPutsReactFirst() async throws {
 		let views = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()

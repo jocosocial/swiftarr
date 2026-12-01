@@ -77,6 +77,13 @@
 									</div>
 								</div>
 								<div class="row mt-1 justify-content-end row-cols-auto collapse" data-label="actionbar">	
+									#if(forumPost.author.userID != trunk.userID):
+										<div class="col col-auto">
+											<div class="reaction-controls" data-reaction-controls
+												data-reactpath="/forumpost/#(forumPost.postID)/react"
+												data-unreactpath="/forumpost/#(forumPost.postID)/unreact"></div>
+										</div>
+									#endif
 									<div class="col btn-group" role="group" aria-label="Post actions">
 										<a class="btn btn-outline-primary" href="/forum/containingpost/#(forumPost.postID)">View Thread</a>
 										<input type="checkbox" class="btn-check" autocomplete="off" data-action="favoriteForumPost" 
@@ -100,13 +107,6 @@
 											<a class="btn btn-outline-primary" href="/moderate/forumpost/#(forumPost.postID)">Mod</a>
 										#endif
 									</div>								
-									#if(forumPost.author.userID != trunk.userID):
-										<div class="col col-auto">
-											<div class="reaction-controls" data-reaction-controls
-												data-reactpath="/forumpost/#(forumPost.postID)/react"
-												data-unreactpath="/forumpost/#(forumPost.postID)/unreact"></div>
-										</div>
-									#endif
 								</div>
 								<div class="row">
 									<div class="col text-end text-danger d-none" id="#(forumPost.postID)_errorDisplay">
