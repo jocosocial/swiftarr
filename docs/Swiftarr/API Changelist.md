@@ -430,12 +430,7 @@ additive; the existing count fields are unchanged and are now derived from these
 
 ## Dec 2, 2026
 
-- Forum and Fez posts support grouped Unicode and custom emoji reactions. JSON-body reaction endpoints coexist with legacy forum LikeType routes, response fields, and bodyless unreact requests. Fez WebSockets publish reaction updates.
-- Private-event and Seamail reaction endpoints use their respective feature gates.
-- Clients can fetch the shared custom emoji catalog (tokens, labels, server-relative image URLs, and a `secret` flag) from `GET /api/v3/client/emoji`. The catalog lists every custom emoji, so clients need no list of their own; entries marked `secret` should be rendered but left out of pickers.
-
-## Nov 15, 2026
-
-- Forum and chat post responses and chat reaction WebSocket updates include `reactionRevision`. Clients should ignore reaction snapshots with a lower revision than the one already displayed.
-- Reaction additions and removals must name a single emoji or a known custom emoji token (400 otherwise). A user may add at most 10 distinct reactions per post.
-- Reactions preserve the exact submitted Unicode sequence, including presentation selectors; presentation variants are distinct reactions.
+- Emoji reactions on forum and chat posts: new `POST /api/v3/forum/post/ID/react`, `POST /api/v3/fez/post/ID/react` and `POST /api/v3/fez/post/ID/unreact` take a `PostReactionData` body naming one emoji, kept exactly as sent, or a custom emoji token. Each user may add up to 10 different reactions to a post.
+- `POST /api/v3/forum/post/ID/unreact` takes an optional `PostReactionData` body. Without one it still removes the user's legacy like, and the forum `laugh`, `like` and `love` routes and `PostData` like fields still work.
+- `PostData`, `PostDetailData`, `FezPostData` and `SocketFezPostData` gain `reactions` (`[ReactionData]`) and `reactionRevision`. Chat sockets send `SocketFezReactionData` when a post's reactions change; ignore any with a lower `reactionRevision` than the one shown.
+- New `GET /api/v3/client/emoji` returns the custom emoji catalog as `[CustomEmojiData]`.
