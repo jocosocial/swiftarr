@@ -29,6 +29,52 @@ class ContentStructValidationTests: XCTestCase {
 		}
 	}
 
+	func testPostReaction_AcceptsStandardMultiPartEmoji() {
+		// A selector before a joiner, two joined selector sequences, joined people with skin tones, the longest
+		// standard emoji (a kiss between two people with skin tones), and a keycap without a selector.
+		for emoji in ["❤️‍🔥", "👁️‍🗨️", "🧑🏽‍🤝‍🧑🏻", "👩🏽‍❤️‍💋‍👨🏻", "1⃣"] {
+			XCTAssertNoThrow(try PostReactionData(reaction: emoji).validatedReaction(), emoji)
+		}
+	}
+
+	/// The website's picker must never offer an emoji the server refuses.
+	func testPostReaction_AcceptsEveryEmojiTheWebPickerOffers() throws {
+		struct PickerEmoji: Decodable {
+			struct Skin: Decodable {
+				let emoji: String
+			}
+			let emoji: String
+			let skins: [Skin]?
+		}
+		let dataURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+			.deletingLastPathComponent()
+			.appendingPathComponent("Sources/swiftarr/Resources/Assets/public/emoji/data.json")
+		let entries = try JSONDecoder().decode([PickerEmoji].self, from: Data(contentsOf: dataURL))
+		let offered = entries.flatMap { [$0.emoji] + ($0.skins ?? []).map(\.emoji) }
+		XCTAssertGreaterThan(offered.count, 3000)
+		let refused = offered.filter { (try? PostReactionData(reaction: $0).validatedReaction()) == nil }
+		XCTAssertEqual(refused, [])
+	}
+
+	func testPostReaction_RejectsInvisiblePadding() {
+		// Each would render like an emoji the user can already send, padded with scalars that combine with nothing.
+		let padded = [
+			"👍\u{FE0F}\u{FE0F}",  // a second presentation selector
+			"👍\u{200D}\u{FE0F}",  // a joiner with no emoji after it
+			"👍\u{200D}",  // a trailing joiner
+			"👍🏽🏽",  // a second skin tone
+			"\u{1F3F4}\u{E0067}\u{E0062}",  // a subdivision flag that is never closed
+			"👍\u{E0067}\u{E007F}",  // tag characters after something other than the black flag
+			"\u{FE0F}\u{20E3}",  // a keycap with no key
+		]
+		for value in padded {
+			XCTAssertThrowsError(try PostReactionData(reaction: value).validatedReaction(), value.debugDescription)
+		}
+		// A well-formed tag sequence that runs past the scalar limit.
+		let longFlag = "\u{1F3F4}" + String(repeating: "\u{E0067}", count: 15) + "\u{E007F}"
+		XCTAssertThrowsError(try PostReactionData(reaction: longFlag).validatedReaction())
+	}
+
 	func testPostReaction_RejectsAnythingThatIsNotOneEmoji() {
 		// Words, an unknown token, bare digits and punctuation (emoji only as keycaps), two emoji, emoji with text.
 		for value in ["lol", "nope!", ":notanemoji:", "1", "#", "*", "42", "👍👍", "👍a", "a👍", "<b>", "é"] {

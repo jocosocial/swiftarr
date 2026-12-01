@@ -2213,42 +2213,84 @@ extension PostReactionData {
 	/// enough that one person cannot bury a post under a wall of chips.
 	static let maxReactionsPerUserPerPost = 10
 
+	/// The most Unicode scalars an emoji reaction may have. The longest standard emoji, such as a kiss between
+	/// two people with skin tones, have 10.
+	static let maxReactionScalars = 16
+
 	/// Whether the value is something a reaction may be: a custom emoji token from the catalog, or exactly one emoji.
 	///
 	/// Reactions are shown beside other people's posts and cannot be reported like a post can, so free text is refused.
-	/// "One emoji" means a single grapheme cluster built only from emoji scalars and the joiners, modifiers, keycap
-	/// mark and flag tags that combine them. That admits skin tones, family sequences, flags and keycaps, while
-	/// letters, bare digits and punctuation (which Unicode also classes as emoji, for keycaps) are not enough alone.
+	/// "One emoji" means a single grapheme cluster of emoji scalars, plus the joiners, skin tones, presentation
+	/// selectors, keycap mark and flag tags that combine them, each placed where it combines with something. A scalar
+	/// that combines with nothing renders as nothing, so allowing one anywhere would let invisible padding turn one
+	/// emoji into many distinct reactions that all look alike. Letters, bare digits and punctuation (which Unicode also
+	/// classes as emoji, for keycaps) are not enough alone.
 	static func isAllowedReaction(_ value: String) -> Bool {
 		if ReactionEmojiCatalog.tokens.contains(value) {
 			return true
 		}
-		guard value.count == 1 else { return false }
-		let scalars = value.unicodeScalars
-		let allEmojiParts = scalars.allSatisfy { scalar in
-			scalar.properties.isEmoji || scalar.properties.isEmojiModifier
-				|| scalar.value == 0x200D  // zero-width joiner
-				|| scalar.value == 0x20E3  // combining enclosing keycap
-				|| scalar.value == 0xFE0E || scalar.value == 0xFE0F  // presentation selectors
-				|| (0xE0020...0xE007F).contains(scalar.value)  // tag characters in subdivision flags
+		let scalars = Array(value.unicodeScalars)
+		guard value.count == 1, scalars.count <= maxReactionScalars, let last = scalars.last else {
+			return false
 		}
-		let hasPictograph = scalars.contains { ($0.properties.isEmoji && $0.value > 0x7F) || $0.value == 0x20E3 }
-		return allEmojiParts && hasPictograph
+		let selectors: Set<UInt32> = [0xFE0E, 0xFE0F]
+		let tags: ClosedRange<UInt32> = 0xE0020...0xE007E
+		let keycapKeys = "0123456789#*".unicodeScalars
+		for (index, scalar) in scalars.enumerated() {
+			let previous = index > 0 ? scalars[index - 1] : nil
+			let next = index + 1 < scalars.count ? scalars[index + 1] : nil
+			let previousIsSelector = previous.map { selectors.contains($0.value) } == true
+			let previousIsModifier = previous?.properties.isEmojiModifier == true
+			let previousIsEmoji = previous.map(isEmojiCharacter) == true
+			switch scalar.value {
+			case 0xFE0E, 0xFE0F:
+				// A presentation selector styles the emoji, or emoji and skin tone, just before it.
+				guard previousIsEmoji || previousIsModifier else { return false }
+			case 0x200D:
+				// A zero-width joiner sits between two emoji.
+				guard previousIsEmoji || previousIsModifier || previousIsSelector, let next, isEmojiCharacter(next),
+					next.value > 0x7F
+				else { return false }
+			case 0x20E3:
+				// The keycap mark ends a digit, # or * keycap, optionally after a presentation selector.
+				let keyIndex = previous?.value == 0xFE0F ? index - 2 : index - 1
+				guard next == nil, keyIndex >= 0, keycapKeys.contains(scalars[keyIndex]) else { return false }
+			case tags:
+				// Tag characters spell a subdivision flag after the black flag.
+				guard let previous, previous.value == 0x1F3F4 || tags.contains(previous.value) else { return false }
+			case 0xE007F:
+				// The cancel tag closes a subdivision flag.
+				guard next == nil, let previous, tags.contains(previous.value) else { return false }
+			default:
+				if scalar.properties.isEmojiModifier {
+					// A skin tone modifies the emoji just before it, possibly with a presentation selector between them
+					// (some pickers put it there), or stands alone as a swatch.
+					let modified = previousIsSelector && index >= 2 ? scalars[index - 2] : previous
+					guard scalars.count == 1 || modified.map(isEmojiCharacter) == true else { return false }
+				}
+				else if !isEmojiCharacter(scalar) {
+					return false
+				}
+			}
+		}
+		let hasPictograph = scalars.contains {
+			(isEmojiCharacter($0) && $0.value > 0x7F) || $0.properties.isEmojiModifier || $0.value == 0x20E3
+		}
+		return !tags.contains(last.value) && hasPictograph
+	}
+
+	/// An emoji in its own right, as opposed to a skin tone, selector, joiner or other scalar that only combines
+	/// with one.
+	private static func isEmojiCharacter(_ scalar: Unicode.Scalar) -> Bool {
+		scalar.properties.isEmoji && !scalar.properties.isEmojiModifier
 	}
 
 	/// Validates a small, URL-independent payload while preserving the exact submitted reaction.
 	func validatedReaction() throws -> String {
-		let result = reaction
-		guard !result.isEmpty, result.count <= 64, !result.contains(where: { $0.isWhitespace }) else {
-			throw Abort(.badRequest, reason: "reaction must contain 1 through 64 non-whitespace characters")
-		}
-		guard result.unicodeScalars.contains(where: { $0.value != 0xFE0E && $0.value != 0xFE0F }) else {
-			throw Abort(.badRequest, reason: "reaction must not contain only presentation selectors")
-		}
-		guard Self.isAllowedReaction(result) else {
+		guard Self.isAllowedReaction(reaction) else {
 			throw Abort(.badRequest, reason: "reaction must be a single emoji or a custom emoji such as :arr:")
 		}
-		return result
+		return reaction
 	}
 
 	/// Refuses a new reaction once the user already has the maximum number of distinct reactions on the post.
