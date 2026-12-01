@@ -283,14 +283,16 @@ final class ForumReactionCompatibilityTests: XCTestCase, SwiftarrBaseTest {
 		try await withApp { app in
 			let fixture = try await makeFixture(app, suffix: UUID().uuidString.prefix(8).lowercased())
 			let postID = try fixture.post.requireID()
-			for (action, emoji, revision) in [("react", "👍", 1), ("react", "👍", 1), ("unreact", "🎉", 1), ("unreact", "👍", 2)] {
+			let steps = [("react", "👍", 1), ("react", "👍", 1), ("unreact", "🎉", 1), ("unreact", "👍", 2)]
+			for (action, emoji, revision) in steps {
 				try await app.test(.POST, "/api/v3/forum/post/\(postID)/\(action)", headers: bearer(fixture.token),
 					beforeRequest: { req async throws in
 						req.headers.contentType = .json
 						req.body = ByteBuffer(data: try JSONEncoder().encode(PostReactionData(reaction: emoji)))
 					}, afterResponse: { res async throws in
 						XCTAssertEqual(res.status, .ok)
-						XCTAssertEqual(try res.content.decode(PostData.self).reactionRevision, revision, "\(action) \(emoji)")
+						let data = try res.content.decode(PostData.self)
+						XCTAssertEqual(data.reactionRevision, revision, "\(action) \(emoji)")
 					})
 			}
 		}

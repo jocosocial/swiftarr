@@ -31,8 +31,8 @@ final class ReactionViewTests: XCTestCase {
 			post.id = 42
 			let fezPost = try SocketFezPostData(post: post, author: author)
 			for viewer in [UUID(), author.userID] {
-				let context = Context(fez: .init(fezType: .activity), userID: viewer, fezPost: fezPost, showModButton: true,
-					reactionActionPrefix: "/lfg/post")
+				let context = Context(fez: .init(fezType: .activity), userID: viewer, fezPost: fezPost,
+					showModButton: true, reactionActionPrefix: "/lfg/post")
 				let html = String(buffer: try await app.view.render("Fez/fezPost", context).get().data)
 				let mod = try XCTUnwrap(html.range(of: ">Mod</a>")?.lowerBound)
 				if viewer == author.userID {

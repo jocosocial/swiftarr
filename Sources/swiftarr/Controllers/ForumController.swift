@@ -1547,9 +1547,9 @@ struct ForumController: APIRouteCollection {
 		}
 	}
 
-	/// Checks that the user may react to the post, applies `change` under the post's reaction lock, and returns the post
-	/// with its current reactions. `change` returns whether it altered the reactions. Only users who may post can add
-	/// reactions, and not to posts by users they block or who block them, but anyone can remove their own.
+	/// Checks that the user may react to the post, applies `change` under the post's reaction lock, and returns the
+	/// post with its current reactions. `change` returns whether it altered the reactions. Only users who may post can
+	/// add reactions, and not to posts by users they block or who block them, but anyone can remove their own.
 	private func forumPostReactionHandler(
 		_ req: Request,
 		addsReaction: Bool,

@@ -60,7 +60,9 @@ enum PostReactionBuilder {
 	/// Reads each post's revision. Callers read the reactions afterwards, so outside a transaction a snapshot can pair
 	/// a revision with newer reactions but never with older ones; a client that discards lower revisions still ends up
 	/// showing the newest reactions.
-	private static func revisions<Post: Model>(of _: Post.Type, postIDs: [Int], on db: Database) async throws -> [Int: Int] {
+	private static func revisions<Post: Model>(of _: Post.Type, postIDs: [Int], on db: Database) async throws
+		-> [Int: Int]
+	{
 		guard let sql = db as? SQLDatabase else {
 			throw Abort(.internalServerError, reason: "Reaction reads require SQL")
 		}
@@ -78,7 +80,8 @@ enum PostReactionBuilder {
 		var reactionRevision: Int
 	}
 
-	/// Groups reactions by post and emoji. Reactions arrive in chip order, so each chip appears where its first reaction does.
+	/// Groups reactions by post and emoji. Reactions arrive in chip order, so each chip appears where its first
+	/// reaction does.
 	private static func snapshots(revisions: [Int: Int], reactions: [(postID: Int, emoji: String, userID: UUID)],
 		on req: Request) -> [Int: Snapshot] {
 		var result = revisions.mapValues { Snapshot(revision: $0) }

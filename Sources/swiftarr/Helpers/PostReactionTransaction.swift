@@ -27,7 +27,8 @@ struct PostReactionTransaction<Post: Model> where Post.IDValue == Int {
 			let changed = try await body(transaction)
 			if changed {
 				try await sql.update(Post.schema)
-					.set("reactionRevision", to: SQLBinaryExpression(SQLIdentifier("reactionRevision"), .add, SQLLiteral.numeric("1")))
+					.set("reactionRevision",
+						to: SQLBinaryExpression(SQLIdentifier("reactionRevision"), .add, SQLLiteral.numeric("1")))
 					.where("id", .equal, postID)
 					.run()
 			}
