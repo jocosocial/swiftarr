@@ -783,42 +783,49 @@ struct FezController: APIRouteCollection {
 	/// - Throws: 400 error if the reaction is not a single emoji or a custom emoji token, or if the user already has
 	///   `PostReactionData.maxReactionsPerUserPerPost` different reactions on the post. 403 error if user is the post's creator.
 	func fezPostReactHandler(_ req: Request) async throws -> FezPostData {
-		let cacheUser = try req.auth.require(UserCacheData.self)
-		let reactionValue = try req.content.decode(PostReactionData.self).validatedReaction()
-		let post = try await FezPost.findFromParameter(fezPostIDParam, on: req)
-		let fez = try await post.$fez.get(on: req.db)
-		try guardReactionFeature(fez, user: cacheUser)
-		guard userCanViewMemberData(user: cacheUser, fez: fez, on: req) else {
-			throw Abort(.forbidden, reason: "user cannot view this \(fez.fezType.lfgLabel)")
-		}
-		guard post.$author.id != cacheUser.userID else {
-			throw Abort(.forbidden, reason: "user cannot react to own post")
-		}
-		try await req.db.transaction { db in
-			try await PostReactionWriter.lock(postID: post.requireID(), table: FezPost.schema, on: db)
+		return try await fezPostReactionHandler(req) { post, userID, reaction, db in
 			let ownReactions = try await FezPostReaction.query(on: db)
-				.filter(\.$user.$id == cacheUser.userID)
+				.filter(\.$user.$id == userID)
 				.filter(\.$post.$id == post.requireID())
 				.all()
-			if !ownReactions.contains(where: { $0.emoji == reactionValue }) {
-				try PostReactionData.guardBelowReactionLimit(ownReactions.count)
-				let reaction = try FezPostReaction(cacheUser.userID, post, emoji: reactionValue)
-				try await reaction.adoptChipPosition(on: db)
-				try await reaction.save(on: db)
+			guard !ownReactions.contains(where: { $0.emoji == reaction }) else {
+				return false
 			}
-			try await PostReactionWriter.advance(postID: post.requireID(), table: FezPost.schema, on: db)
+			try PostReactionData.guardBelowReactionLimit(ownReactions.count)
+			let newReaction = try FezPostReaction(userID, post, emoji: reaction)
+			try await newReaction.adoptChipPosition(on: db)
+			try await newReaction.save(on: db)
+			return true
 		}
-		let postData = try await buildFezPostData(post, for: cacheUser, on: req)
-		try await forwardReactionChangeToSockets(fez, postData: postData, on: req)
-		return postData
 	}
 
 	/// `POST /api/v3/fez/post/ID/unreact`
 	///
 	/// Removes the `PostReactionData` reaction from a chat post. This endpoint is idempotent.
 	func fezPostUnreactHandler(_ req: Request) async throws -> FezPostData {
+		return try await fezPostReactionHandler(req) { post, userID, reaction, db in
+			guard let existing = try await FezPostReaction.query(on: db)
+				.filter(\.$user.$id == userID)
+				.filter(\.$post.$id == post.requireID())
+				.filter(\.$emoji == reaction)
+				.first()
+			else {
+				return false
+			}
+			try await existing.delete(on: db)
+			return true
+		}
+	}
+
+	/// Checks that the user may react to the post, applies `change` under the post's reaction lock, and returns the post
+	/// with its current reactions. `change` returns whether it altered the reactions; members viewing the chat are only
+	/// sent an update when it did.
+	private func fezPostReactionHandler(
+		_ req: Request,
+		_ change: @escaping @Sendable (FezPost, UUID, String, Database) async throws -> Bool
+	) async throws -> FezPostData {
 		let cacheUser = try req.auth.require(UserCacheData.self)
-		let reactionValue = try req.content.decode(PostReactionData.self).validatedReaction()
+		let reaction = try req.content.decode(PostReactionData.self).validatedReaction()
 		let post = try await FezPost.findFromParameter(fezPostIDParam, on: req)
 		let fez = try await post.$fez.get(on: req.db)
 		try guardReactionFeature(fez, user: cacheUser)
@@ -828,20 +835,16 @@ struct FezController: APIRouteCollection {
 		guard post.$author.id != cacheUser.userID else {
 			throw Abort(.forbidden, reason: "user cannot react to own post")
 		}
-		try await req.db.transaction { db in
-			try await PostReactionWriter.lock(postID: post.requireID(), table: FezPost.schema, on: db)
-			if let reaction = try await FezPostReaction.query(on: db)
-				.filter(\.$user.$id == cacheUser.userID)
-				.filter(\.$post.$id == post.requireID())
-				.filter(\.$emoji == reactionValue)
-				.first()
-			{
-				try await reaction.delete(on: db)
-			}
-			try await PostReactionWriter.advance(postID: post.requireID(), table: FezPost.schema, on: db)
+		let userID = cacheUser.userID
+		let changed = try await PostReactionTransaction(post).run(on: req.db) { db in
+			try await change(post, userID, reaction, db)
 		}
 		let postData = try await buildFezPostData(post, for: cacheUser, on: req)
-		try await forwardReactionChangeToSockets(fez, postData: postData, on: req)
+		if changed {
+			await dispatchEffect(on: req) {
+				try await forwardReactionChangeToSockets(fez, postData: postData, on: req)
+			}
+		}
 		return postData
 	}
 

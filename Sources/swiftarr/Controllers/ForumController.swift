@@ -1477,45 +1477,34 @@ struct ForumController: APIRouteCollection {
 
 	/// Adds a reaction under a post lock, optionally replacing the user's legacy LikeType reaction atomically.
 	private func postReactHandler(_ req: Request, emoji: String, replaceLegacyReaction: Bool) async throws -> PostData {
-		let cacheUser = try req.auth.require(UserCacheData.self)
-		// get post and forum
-		let post = try await ForumPost.findFromParameter(postIDParam, on: req) { query in
-			query.with(\.$forum) { forum in
-				forum.with(\.$category)
-			}
-		}
-		try guardUserCanAccessCategory(cacheUser, category: post.forum.category)
-		guard post.$author.id != cacheUser.userID else {
-			throw Abort(.forbidden, reason: "user cannot react to own post")
-		}
-		try await req.db.transaction { db in
-			try await PostReactionWriter.lock(postID: post.requireID(), table: ForumPost.schema, on: db)
+		return try await forumPostReactionHandler(req) { post, userID, db in
 			// Old clients can hold one LikeType reaction: replace only those three emoji,
 			// retaining any unrelated reactions submitted by modern clients.
+			var replacedLegacyReaction = false
 			if replaceLegacyReaction {
 				let legacyEmojis = ReactionData.allLegacy
 				let oldLegacyReacts = try await ForumPostReaction.query(on: db)
-					.filter(\.$user.$id == cacheUser.userID)
+					.filter(\.$user.$id == userID)
 					.filter(\.$post.$id == post.requireID())
 					.all()
 					.filter { legacyEmojis.contains($0.emoji) && $0.emoji != emoji }
 				for reaction in oldLegacyReacts {
 					try await reaction.delete(on: db)
 				}
+				replacedLegacyReaction = !oldLegacyReacts.isEmpty
 			}
-			let ownReactions = try await ForumPostReaction.query(on: db).filter(\.$user.$id == cacheUser.userID)
+			let ownReactions = try await ForumPostReaction.query(on: db).filter(\.$user.$id == userID)
 				.filter(\.$post.$id == post.requireID())
 				.all()
-			if !ownReactions.contains(where: { $0.emoji == emoji }) {
-				try PostReactionData.guardBelowReactionLimit(ownReactions.count)
-				let reaction = try ForumPostReaction(cacheUser.userID, post, emoji: emoji)
-				try await reaction.adoptChipPosition(on: db)
-				try await reaction.save(on: db)
+			guard !ownReactions.contains(where: { $0.emoji == emoji }) else {
+				return replacedLegacyReaction
 			}
-			try await PostReactionWriter.advance(postID: post.requireID(), table: ForumPost.schema, on: db)
+			try PostReactionData.guardBelowReactionLimit(ownReactions.count)
+			let reaction = try ForumPostReaction(userID, post, emoji: emoji)
+			try await reaction.adoptChipPosition(on: db)
+			try await reaction.save(on: db)
+			return true
 		}
-		let postDataArray = try await buildPostData([post], userID: cacheUser.userID, on: req)
-		return postDataArray[0]
 	}
 
 	/// `POST /api/v3/forum/post/ID/unreact`
@@ -1532,20 +1521,8 @@ struct ForumController: APIRouteCollection {
 
 	/// Removes a specific reaction or all legacy reactions while serializing against additions to the post.
 	private func postUnreactHandler(_ req: Request, emoji: String?) async throws -> PostData {
-		let cacheUser = try req.auth.require(UserCacheData.self)
-		// get post and forum
-		let post = try await ForumPost.findFromParameter(postIDParam, on: req) { query in
-			query.with(\.$forum) { forum in
-				forum.with(\.$category)
-			}
-		}
-		try guardUserCanAccessCategory(cacheUser, category: post.forum.category)
-		guard post.$author.id != cacheUser.userID else {
-			throw Abort(.forbidden, reason: "user cannot react to own post")
-		}
-		try await req.db.transaction { db in
-			try await PostReactionWriter.lock(postID: post.requireID(), table: ForumPost.schema, on: db)
-			let postReactions = try await ForumPostReaction.query(on: db).filter(\.$user.$id == cacheUser.userID)
+		return try await forumPostReactionHandler(req) { post, userID, db in
+			let postReactions = try await ForumPostReaction.query(on: db).filter(\.$user.$id == userID)
 				.filter(\.$post.$id == post.requireID())
 				.all()
 			let reactionsToRemove = postReactions.filter { reaction in
@@ -1557,7 +1534,29 @@ struct ForumController: APIRouteCollection {
 			for reaction in reactionsToRemove {
 				try await reaction.delete(on: db)
 			}
-			try await PostReactionWriter.advance(postID: post.requireID(), table: ForumPost.schema, on: db)
+			return !reactionsToRemove.isEmpty
+		}
+	}
+
+	/// Checks that the user may react to the post, applies `change` under the post's reaction lock, and returns the post
+	/// with its current reactions. `change` returns whether it altered the reactions.
+	private func forumPostReactionHandler(
+		_ req: Request,
+		_ change: @escaping @Sendable (ForumPost, UUID, Database) async throws -> Bool
+	) async throws -> PostData {
+		let cacheUser = try req.auth.require(UserCacheData.self)
+		let post = try await ForumPost.findFromParameter(postIDParam, on: req) { query in
+			query.with(\.$forum) { forum in
+				forum.with(\.$category)
+			}
+		}
+		try guardUserCanAccessCategory(cacheUser, category: post.forum.category)
+		guard post.$author.id != cacheUser.userID else {
+			throw Abort(.forbidden, reason: "user cannot react to own post")
+		}
+		let userID = cacheUser.userID
+		try await PostReactionTransaction(post).run(on: req.db) { db in
+			try await change(post, userID, db)
 		}
 		let postDataArray = try await buildPostData([post], userID: cacheUser.userID, on: req)
 		return postDataArray[0]
