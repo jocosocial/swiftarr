@@ -49,9 +49,12 @@ struct CreateFezPostReactionSchema: AsyncMigration {
 			.field("user", .uuid, .required, .references("user", "id", onDelete: .cascade))
 			.field("fezPost", .int, .required, .references("fezposts", "id", onDelete: .cascade))
 			.create()
-		if let sql = database as? SQLDatabase {
-			try await sql.raw("CREATE INDEX idx_fezpost_reactions_post_emoji ON \(ident: FezPostReaction.schema) (\(ident: "fezPost"), emoji)").run()
-		}
+		guard let sql = database as? SQLDatabase else { return }
+		try await sql.create(index: "idx_fezpost_reactions_post_emoji")
+			.on(FezPostReaction.schema)
+			.column("fezPost")
+			.column("emoji")
+			.run()
 	}
 
 	func revert(on database: Database) async throws {

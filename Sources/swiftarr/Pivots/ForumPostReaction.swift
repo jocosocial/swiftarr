@@ -49,9 +49,12 @@ struct CreateForumPostReactionSchema: AsyncMigration {
 			.field("user", .uuid, .required, .references("user", "id", onDelete: .cascade))
 			.field("forumPost", .int, .required, .references("forumpost", "id", onDelete: .cascade))
 			.create()
-		if let sql = database as? SQLDatabase {
-			try await sql.raw("CREATE INDEX idx_forumpost_reactions_post_emoji ON \(ident: ForumPostReaction.schema) (\(ident: "forumPost"), emoji)").run()
-		}
+		guard let sql = database as? SQLDatabase else { return }
+		try await sql.create(index: "idx_forumpost_reactions_post_emoji")
+			.on(ForumPostReaction.schema)
+			.column("forumPost")
+			.column("emoji")
+			.run()
 	}
 
 	func revert(on database: Database) async throws {
