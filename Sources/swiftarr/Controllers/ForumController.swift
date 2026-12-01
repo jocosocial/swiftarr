@@ -782,11 +782,11 @@ struct ForumController: APIRouteCollection {
 			query.filter(PostLikes.self, \.$isFavorite == true)
 		}
 		if ownReacts {
-			let reactedPostIDs = try await ForumPostReaction.query(on: req.db)
-				.filter(\.$user.$id == cacheUser.userID)
-				.unique()
-				.all(\.$post.$id)
-			query.filter(\.$id ~~ reactedPostIDs)
+			// A subquery, not a join: a user can leave several reactions on one post, and a join would repeat the post.
+			let reactedPostIDs = SQLSubquery.select { subquery in
+				subquery.column("forumPost").from(ForumPostReaction.schema).where("user", .equal, cacheUser.userID)
+			}
+			query.filter(.sql(SQLColumn("id", table: ForumPost.schema), SQLBinaryOperator.in, reactedPostIDs))
 		}
 		if let categoryStr = req.query[String.self, at: "category"] {
 			guard let categoryID = UUID(categoryStr) else {
