@@ -179,16 +179,72 @@ final class ForumReactionCompatibilityTests: XCTestCase, SwiftarrBaseTest {
 		return status
 	}
 
-	/// Creates a Seamail between the fixture's author and reactor, holding one post by the author.
-	private func makeChatPost(_ app: Application, fixture: Fixture) async throws -> FezPost {
+	/// Creates a Seamail between the fixture's author, its reactor and `others`, holding one post by the author.
+	private func makeChatPost(_ app: Application, fixture: Fixture, others: [UUID] = []) async throws -> FezPost {
 		let authorID = fixture.post.$author.id
 		let fez = FriendlyFez(owner: authorID, fezType: .closed, title: "Reaction chat fixture", location: nil,
 			startTime: nil, endTime: nil)
-		fez.participantArray = [authorID, try fixture.reactor.requireID()]
+		fez.participantArray = [authorID, try fixture.reactor.requireID()] + others
 		try await fez.save(on: app.db)
+		let participants = try await User.query(on: app.db).filter(\.$id ~~ fez.participantArray).all()
+		try await fez.$participants.attach(participants, on: app.db) {
+			$0.readCount = 0
+			$0.hiddenCount = 0
+			$0.isFavorite = false
+			$0.addedTo = false
+		}
 		let post = try FezPost(fez: fez, authorID: authorID, text: "reaction chat fixture", image: nil)
 		try await post.save(on: app.db)
 		return post
+	}
+
+	/// Reactions respect blocks: each side's reactions are hidden from the other, and neither can react to the other's
+	/// posts.
+	func testReactionsRespectBlocks() async throws {
+		try await withApp { app in
+			let suffix = UUID().uuidString.prefix(8).lowercased()
+			let fixture = try await makeFixture(app, suffix: suffix)
+			let blocker = User(username: "reaction-blocker-\(suffix)", password: try Bcrypt.hash("password1"),
+				recoveryKey: try Bcrypt.hash("recovery key"), accessLevel: .verified)
+			try await blocker.save(on: app.db)
+			let blockerToken = try Token.generate(for: blocker)
+			try await blockerToken.save(on: app.db)
+			let forum = try await fixture.post.$forum.get(on: app.db)
+			let blockerPost = try ForumPost(forum: forum, authorID: blocker.requireID(), text: "blocker's post")
+			try await blockerPost.save(on: app.db)
+			let chatPost = try await makeChatPost(app, fixture: fixture, others: [try blocker.requireID()])
+			try await app.initializeUserCache(app)
+
+			let forumPath = "/api/v3/forum/post/\(try fixture.post.requireID())"
+			let chatPath = "/api/v3/fez/post/\(try chatPost.requireID())"
+			for path in [forumPath, chatPath] {
+				let reactorStatus = try await reactionStatus(app, token: fixture.token, path: path + "/react",
+					emoji: "👍")
+				let blockerStatus = try await reactionStatus(app, token: blockerToken.token, path: path + "/react",
+					emoji: "🎉")
+				XCTAssertEqual([reactorStatus, blockerStatus], [.ok, .ok], path)
+			}
+			try await app.test(.POST, "/api/v3/users/\(try fixture.reactor.requireID())/block",
+				headers: bearer(blockerToken.token)) { res async throws in
+				XCTAssertLessThan(res.status.code, 300)
+			}
+
+			// Each now sees only their own reaction, on the forum post and in the chat.
+			for (token, expected) in [(blockerToken.token, ["🎉"]), (fixture.token, ["👍"])] {
+				try await app.test(.GET, forumPath, headers: bearer(token)) { res async throws in
+					XCTAssertEqual(try res.content.decode(PostDetailData.self).reactions.map(\.reaction), expected)
+				}
+				let chatDetailPath = "/api/v3/fez/\(chatPost.$fez.id)"
+				try await app.test(.GET, chatDetailPath, headers: bearer(token)) { res async throws in
+					let posts = try res.content.decode(FezData.self).members?.posts ?? []
+					XCTAssertEqual(posts.first?.reactions.map(\.reaction), expected)
+				}
+			}
+			// The blocked user can't react to the blocker's post.
+			let status = try await reactionStatus(app, token: fixture.token,
+				path: "/api/v3/forum/post/\(try blockerPost.requireID())/react", emoji: "👍")
+			XCTAssertEqual(status, .notFound)
+		}
 	}
 
 	/// Users who cannot post cannot add reactions either, but can still remove their own.

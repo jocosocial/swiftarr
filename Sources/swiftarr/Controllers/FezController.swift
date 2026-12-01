@@ -819,7 +819,8 @@ struct FezController: APIRouteCollection {
 
 	/// Checks that the user may react to the post, applies `change` under the post's reaction lock, and returns the post
 	/// with its current reactions. `change` returns whether it altered the reactions; members viewing the chat are only
-	/// sent an update when it did. Only users who may post can add reactions, but anyone can remove their own.
+	/// sent an update when it did. Only users who may post can add reactions, and not to posts by users they block or
+	/// who block them, but anyone can remove their own.
 	private func fezPostReactionHandler(
 		_ req: Request,
 		addsReaction: Bool,
@@ -839,14 +840,23 @@ struct FezController: APIRouteCollection {
 		guard post.$author.id != cacheUser.userID else {
 			throw Abort(.forbidden, reason: "user cannot react to own post")
 		}
+		if addsReaction, cacheUser.getBlocks().contains(post.$author.id) {
+			throw Abort(.notFound, reason: "post is not available")
+		}
 		let userID = cacheUser.userID
 		let changed = try await PostReactionTransaction(post).run(on: req.db) { db in
 			try await change(post, userID, reaction, db)
 		}
-		let postData = try await buildFezPostData(post, for: cacheUser, on: req)
+		// Each member sees these reactions minus those of the users they block, so the broadcast starts from all
+		// of them.
+		let postID = try post.requireID()
+		let snapshot = try await PostReactionBuilder.fez(postIDs: [postID], hiding: [], on: req)[postID] ?? .init()
+		let visible = snapshot.hiding(cacheUser.getBlocks())
+		let postData = try FezPostData(post: post, author: req.userCache.getHeader(post.$author.id),
+			reactions: visible.reactions, reactionRevision: visible.revision)
 		if changed {
 			await dispatchEffect(on: req) {
-				try await forwardReactionChangeToSockets(fez, postData: postData, on: req)
+				try await forwardReactionChangeToSockets(fez, post: post, snapshot: snapshot, on: req)
 			}
 		}
 		return postData
@@ -1223,16 +1233,21 @@ struct FezController: APIRouteCollection {
 		}
 	}
 
-	/// Sends the complete reaction state for a post to members currently viewing the chat.
-	func forwardReactionChangeToSockets(_ fez: FriendlyFez, postData: FezPostData, on req: Request) async throws {
+	/// Sends a post's reactions to members currently viewing the chat, each without the reactions of users they block.
+	func forwardReactionChangeToSockets(_ fez: FriendlyFez, post: FezPost, snapshot: PostReactionBuilder.Snapshot,
+		on req: Request) async throws
+	{
+		let postID = try post.requireID()
+		let author = try req.userCache.getHeader(post.$author.id)
 		let sockets = try await req.webSocketStore.getChatSockets(fez.requireID())
 		for userSocket in sockets {
 			guard let socketOwner = req.userCache.getUser(userSocket.userID),
 				userCanViewMemberData(user: socketOwner, fez: fez, on: req),
-				!(socketOwner.getBlocks().contains(postData.author.userID)
-					|| socketOwner.getMutes().contains(postData.author.userID))
+				!(socketOwner.getBlocks().contains(author.userID) || socketOwner.getMutes().contains(author.userID))
 			else { continue }
-			var payload = SocketFezReactionData(postID: postData.postID, reactions: postData.reactions, reactionRevision: postData.reactionRevision)
+			let visible = snapshot.hiding(socketOwner.getBlocks())
+			var payload = SocketFezReactionData(postID: postID, reactions: visible.reactions,
+				reactionRevision: visible.revision)
 			if userSocket.htmlOutput {
 				struct ReactionFragmentContext: Encodable {
 					var reactions: [ReactionData]
@@ -1243,8 +1258,8 @@ struct FezController: APIRouteCollection {
 				}
 				payload.html = try await req.view.render(
 					"Fez/fezPostReactions",
-					ReactionFragmentContext(reactions: postData.reactions, userID: userSocket.userID,
-						author: postData.author, postID: postData.postID,
+					ReactionFragmentContext(reactions: visible.reactions, userID: userSocket.userID,
+						author: author, postID: postID,
 						reactionActionPrefix: fez.fezType == .closed ? "/seamail/post" : (fez.fezType.isPrivateEventType ? "/privateevent/post" : "/lfg/post"))
 				).flatMapThrowing { rendered -> String in
 					guard let data = rendered.data.getData(at: 0, length: rendered.data.readableBytes),
@@ -1745,9 +1760,11 @@ extension FezController {
 		return fezData
 	}
 
-	/// Builds one chat post response with all current reactions.
+	/// Builds one chat post response with the reactions `user` can see.
 	private func buildFezPostData(_ post: FezPost, for user: UserCacheData, on req: Request) async throws -> FezPostData {
-		let reactionData = try await PostReactionBuilder.fez(postIDs: [post.requireID()], on: req)[post.requireID()] ?? .init()
+		let postID = try post.requireID()
+		let reactionData =
+			try await PostReactionBuilder.fez(postIDs: [postID], hiding: user.getBlocks(), on: req)[postID] ?? .init()
 		return try FezPostData(
 			post: post,
 			author: req.userCache.getHeader(post.$author.id),
@@ -1784,7 +1801,7 @@ extension FezController {
 			.range(boundedPagination.range)
 			.all()
 		let postIDs = try posts.map { try $0.requireID() }
-		let postReactionMap = try await PostReactionBuilder.fez(postIDs: postIDs, on: req)
+		let postReactionMap = try await PostReactionBuilder.fez(postIDs: postIDs, hiding: user.getBlocks(), on: req)
 		let postDatas = try posts.map { post in
 			let postID = try post.requireID()
 			let reactionData = postReactionMap[postID] ?? .init()

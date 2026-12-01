@@ -711,7 +711,8 @@ struct ForumController: APIRouteCollection {
 		}
 		// get bookmark state and grouped reactions
 		let postLikes = try await PostLikes.query(on: req.db).filter(\.$post.$id == post.requireID()).all()
-		let snapshot = try await PostReactionBuilder.forum(postIDs: [post.requireID()], on: req)[post.requireID()] ?? .init()
+		let snapshot = try await PostReactionBuilder.forum(postIDs: [post.requireID()], hiding: cacheUser.getBlocks(),
+			on: req)[post.requireID()] ?? .init()
 		let reactions = snapshot.reactions
 		var isFavorite = false
 		for postLike in postLikes {
@@ -1376,8 +1377,16 @@ struct ForumController: APIRouteCollection {
 			try response.content.encode(PostData(post: forumPost, author: effectiveAuthor.makeHeader(), bookmarked: false, reactions: []))
 			return response
 		} catch let error as AlreadyExistsError<ForumPost> {
+			// A retry returns the post its first attempt created, which may have collected reactions since.
+			let postID = try error.existing.requireID()
+			let snapshot =
+				try await PostReactionBuilder.forum(postIDs: [postID], hiding: cacheUser.getBlocks(), on: req)[postID]
+				?? .init()
 			let response = Response(status: .ok)
-			try response.content.encode(PostData(post: error.existing, author: effectiveAuthor.makeHeader(), bookmarked: false, reactions: []))
+			try response.content.encode(
+				PostData(post: error.existing, author: effectiveAuthor.makeHeader(), bookmarked: false,
+					reactions: snapshot.reactions, reactionRevision: snapshot.revision)
+			)
 			return response
 		}
 	}
@@ -1540,7 +1549,7 @@ struct ForumController: APIRouteCollection {
 
 	/// Checks that the user may react to the post, applies `change` under the post's reaction lock, and returns the post
 	/// with its current reactions. `change` returns whether it altered the reactions. Only users who may post can add
-	/// reactions, but anyone can remove their own.
+	/// reactions, and not to posts by users they block or who block them, but anyone can remove their own.
 	private func forumPostReactionHandler(
 		_ req: Request,
 		addsReaction: Bool,
@@ -1558,6 +1567,9 @@ struct ForumController: APIRouteCollection {
 		try guardUserCanAccessCategory(cacheUser, category: post.forum.category)
 		guard post.$author.id != cacheUser.userID else {
 			throw Abort(.forbidden, reason: "user cannot react to own post")
+		}
+		if addsReaction, cacheUser.getBlocks().contains(post.$author.id) {
+			throw Abort(.notFound, reason: "post is not available")
 		}
 		let userID = cacheUser.userID
 		try await PostReactionTransaction(post).run(on: req.db) { db in
@@ -2038,7 +2050,8 @@ extension ForumController {
 		let postIDs = try filteredPosts.map { try $0.requireID() }
 		let userLikes = try await PostLikes.query(on: req.db).filter(\.$post.$id ~~ postIDs)
 			.filter(\.$user.$id == userID).all()
-		let postReactionMap = try await PostReactionBuilder.forum(postIDs: postIDs, on: req)
+		let postReactionMap = try await PostReactionBuilder.forum(postIDs: postIDs,
+			hiding: req.userCache.getBlocks(userID), on: req)
 		let userLikeDict = Dictionary(userLikes.map { ($0.$post.id, $0) }, uniquingKeysWith: { (first, _) in first })
 		let postDataArray = try filteredPosts.map { post -> PostData in
 			let postID = try post.requireID()
