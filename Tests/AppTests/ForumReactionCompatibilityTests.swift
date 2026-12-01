@@ -166,6 +166,62 @@ final class ForumReactionCompatibilityTests: XCTestCase, SwiftarrBaseTest {
 		}
 	}
 
+	/// Sends a reaction request to `path` and returns the response status.
+	private func reactionStatus(_ app: Application, token: String, path: String, emoji: String) async throws
+		-> HTTPStatus
+	{
+		var status = HTTPStatus.ok
+		try await app.test(.POST, path, headers: bearer(token),
+			beforeRequest: { req async throws in
+				req.headers.contentType = .json
+				req.body = ByteBuffer(data: try JSONEncoder().encode(PostReactionData(reaction: emoji)))
+			}, afterResponse: { res async throws in status = res.status })
+		return status
+	}
+
+	/// Creates a Seamail between the fixture's author and reactor, holding one post by the author.
+	private func makeChatPost(_ app: Application, fixture: Fixture) async throws -> FezPost {
+		let authorID = fixture.post.$author.id
+		let fez = FriendlyFez(owner: authorID, fezType: .closed, title: "Reaction chat fixture", location: nil,
+			startTime: nil, endTime: nil)
+		fez.participantArray = [authorID, try fixture.reactor.requireID()]
+		try await fez.save(on: app.db)
+		let post = try FezPost(fez: fez, authorID: authorID, text: "reaction chat fixture", image: nil)
+		try await post.save(on: app.db)
+		return post
+	}
+
+	/// Users who cannot post cannot add reactions either, but can still remove their own.
+	func testUsersWhoCannotPostCannotAddReactions() async throws {
+		try await withApp { app in
+			let fixture = try await makeFixture(app, suffix: UUID().uuidString.prefix(8).lowercased())
+			let chatPost = try await makeChatPost(app, fixture: fixture)
+			let paths = [
+				"/api/v3/forum/post/\(try fixture.post.requireID())",
+				"/api/v3/fez/post/\(try chatPost.requireID())",
+			]
+			for path in paths {
+				let status = try await reactionStatus(app, token: fixture.token, path: path + "/react", emoji: "👍")
+				XCTAssertEqual(status, .ok, path)
+			}
+			// Quarantined last: unverified users can't view forum categories at all, so only a quarantined user
+			// can show that removing a reaction still works.
+			for level in [UserAccessLevel.unverified, .quarantined] {
+				fixture.reactor.accessLevel = level
+				try await fixture.reactor.save(on: app.db)
+				try await app.initializeUserCache(app)
+				for path in paths {
+					let status = try await reactionStatus(app, token: fixture.token, path: path + "/react", emoji: "🎉")
+					XCTAssertEqual(status, .forbidden, "\(level) \(path)")
+				}
+			}
+			for path in paths {
+				let status = try await reactionStatus(app, token: fixture.token, path: path + "/unreact", emoji: "👍")
+				XCTAssertEqual(status, .ok, path)
+			}
+		}
+	}
+
 	/// Repeating a reaction or removing one that isn't there changes nothing, so the revision stays put.
 	func testNoOpReactionWritesKeepRevision() async throws {
 		try await withApp { app in

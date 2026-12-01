@@ -1477,7 +1477,7 @@ struct ForumController: APIRouteCollection {
 
 	/// Adds a reaction under a post lock, optionally replacing the user's legacy LikeType reaction atomically.
 	private func postReactHandler(_ req: Request, emoji: String, replaceLegacyReaction: Bool) async throws -> PostData {
-		return try await forumPostReactionHandler(req) { post, userID, db in
+		return try await forumPostReactionHandler(req, addsReaction: true) { post, userID, db in
 			// Old clients can hold one LikeType reaction: replace only those three emoji,
 			// retaining any unrelated reactions submitted by modern clients.
 			var replacedLegacyReaction = false
@@ -1521,7 +1521,7 @@ struct ForumController: APIRouteCollection {
 
 	/// Removes a specific reaction or all legacy reactions while serializing against additions to the post.
 	private func postUnreactHandler(_ req: Request, emoji: String?) async throws -> PostData {
-		return try await forumPostReactionHandler(req) { post, userID, db in
+		return try await forumPostReactionHandler(req, addsReaction: false) { post, userID, db in
 			let postReactions = try await ForumPostReaction.query(on: db).filter(\.$user.$id == userID)
 				.filter(\.$post.$id == post.requireID())
 				.all()
@@ -1539,12 +1539,17 @@ struct ForumController: APIRouteCollection {
 	}
 
 	/// Checks that the user may react to the post, applies `change` under the post's reaction lock, and returns the post
-	/// with its current reactions. `change` returns whether it altered the reactions.
+	/// with its current reactions. `change` returns whether it altered the reactions. Only users who may post can add
+	/// reactions, but anyone can remove their own.
 	private func forumPostReactionHandler(
 		_ req: Request,
+		addsReaction: Bool,
 		_ change: @escaping @Sendable (ForumPost, UUID, Database) async throws -> Bool
 	) async throws -> PostData {
 		let cacheUser = try req.auth.require(UserCacheData.self)
+		if addsReaction {
+			try cacheUser.guardCanCreateContent(customErrorString: "user cannot add reactions")
+		}
 		let post = try await ForumPost.findFromParameter(postIDParam, on: req) { query in
 			query.with(\.$forum) { forum in
 				forum.with(\.$category)

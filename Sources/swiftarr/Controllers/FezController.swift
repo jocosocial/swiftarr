@@ -783,7 +783,7 @@ struct FezController: APIRouteCollection {
 	/// - Throws: 400 error if the reaction is not a single emoji or a custom emoji token, or if the user already has
 	///   `PostReactionData.maxReactionsPerUserPerPost` different reactions on the post. 403 error if user is the post's creator.
 	func fezPostReactHandler(_ req: Request) async throws -> FezPostData {
-		return try await fezPostReactionHandler(req) { post, userID, reaction, db in
+		return try await fezPostReactionHandler(req, addsReaction: true) { post, userID, reaction, db in
 			let ownReactions = try await FezPostReaction.query(on: db)
 				.filter(\.$user.$id == userID)
 				.filter(\.$post.$id == post.requireID())
@@ -803,7 +803,7 @@ struct FezController: APIRouteCollection {
 	///
 	/// Removes the `PostReactionData` reaction from a chat post. This endpoint is idempotent.
 	func fezPostUnreactHandler(_ req: Request) async throws -> FezPostData {
-		return try await fezPostReactionHandler(req) { post, userID, reaction, db in
+		return try await fezPostReactionHandler(req, addsReaction: false) { post, userID, reaction, db in
 			guard let existing = try await FezPostReaction.query(on: db)
 				.filter(\.$user.$id == userID)
 				.filter(\.$post.$id == post.requireID())
@@ -819,12 +819,16 @@ struct FezController: APIRouteCollection {
 
 	/// Checks that the user may react to the post, applies `change` under the post's reaction lock, and returns the post
 	/// with its current reactions. `change` returns whether it altered the reactions; members viewing the chat are only
-	/// sent an update when it did.
+	/// sent an update when it did. Only users who may post can add reactions, but anyone can remove their own.
 	private func fezPostReactionHandler(
 		_ req: Request,
+		addsReaction: Bool,
 		_ change: @escaping @Sendable (FezPost, UUID, String, Database) async throws -> Bool
 	) async throws -> FezPostData {
 		let cacheUser = try req.auth.require(UserCacheData.self)
+		if addsReaction {
+			try cacheUser.guardCanCreateContent(customErrorString: "user cannot add reactions")
+		}
 		let reaction = try req.content.decode(PostReactionData.self).validatedReaction()
 		let post = try await FezPost.findFromParameter(fezPostIDParam, on: req)
 		let fez = try await post.$fez.get(on: req.db)
