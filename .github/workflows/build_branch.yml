@@ -107,9 +107,5 @@ jobs:
         # broken harness rather than a missing schema.
         run: ./.build/debug/swiftarr migrate --env testing --yes
       - name: Run tests
-        # SettingsTests is the one suite still excluded, and not for infrastructure reasons:
-        # it fails against a migrated database because its expectations are stale
-        # (testEmbarkationStartDate expects 2024-03-09, master produces 2025-03-02). Everything
-        # else in the suite passes with the services above.
         # Test discovery is the default on Swift 5.4+ (no LinuxMain.swift / entry point needed).
-        run: swift test --skip SettingsTests
+        run: swift test
