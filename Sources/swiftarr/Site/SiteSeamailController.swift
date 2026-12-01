@@ -349,7 +349,7 @@ struct SiteSeamailController: SiteControllerUtils {
 				let (title, tab) = titleAndTab(for: req, seamail: fez)
 				trunk = .init(req, title: title, tab: tab)
 				userID = trunk.userID
-				reactionActionPrefix = "/seamail/post"
+				reactionActionPrefix = fez.fezType.sitePostPath
 				self.fez = fez
 				oldPosts = []
 				newPosts = []

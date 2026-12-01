@@ -88,6 +88,16 @@ enum FezType: String, CaseIterable, Codable {
 		}
 	}
 
+	/// For use by the UI layer. The website path for this type's posts, which post actions extend, as in
+	/// `PATH/ID/react`.
+	var sitePostPath: String {
+		switch self {
+		case .closed, .open: return "/seamail/post"
+		case .privateEvent, .personalEvent: return "/privateevent/post"
+		default: return "/lfg/post"
+		}
+	}
+
 	/// This gives us a bit more control than `init(rawValue:)`. Since the strings for FezTypes are part of the API (specifically, they're URL query values),
 	/// they should be somewhat abstracted from internal representation.
 	/// URL Parameters that take a FezType string should use this function to make a `FezType` from the input.

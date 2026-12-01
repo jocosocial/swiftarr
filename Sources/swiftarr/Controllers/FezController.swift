@@ -1217,7 +1217,7 @@ struct FezController: APIRouteCollection {
 				}
 				let ctx = FezPostContext(fez: .init(fezType: fez.fezType), userID: userSocket.userID, fezPost: leafPost,
 						showModButton: socketOwner.accessLevel.hasAccess(.moderator) && fez.fezType != .closed,
-						reactionActionPrefix: fez.fezType == .closed ? "/seamail/post" : (fez.fezType.isPrivateEventType ? "/privateevent/post" : "/lfg/post"))
+						reactionActionPrefix: fez.fezType.sitePostPath)
 				leafPost.html = try await req.view.render("Fez/fezPost", ctx) .flatMapThrowing { postBuffer -> String? in
 					if let data = postBuffer.data.getData(at: 0, length: postBuffer.data.readableBytes),
 							let htmlString = String(data: data, encoding: .utf8) {
@@ -1260,7 +1260,7 @@ struct FezController: APIRouteCollection {
 					"Fez/fezPostReactions",
 					ReactionFragmentContext(reactions: visible.reactions, userID: userSocket.userID,
 						author: author, postID: postID,
-						reactionActionPrefix: fez.fezType == .closed ? "/seamail/post" : (fez.fezType.isPrivateEventType ? "/privateevent/post" : "/lfg/post"))
+						reactionActionPrefix: fez.fezType.sitePostPath)
 				).flatMapThrowing { rendered -> String in
 					guard let data = rendered.data.getData(at: 0, length: rendered.data.readableBytes),
 						let html = String(data: data, encoding: .utf8)
