@@ -60,6 +60,10 @@ final class ForumPost: Model, Searchable, @unchecked Sendable, Debouncable {
 	/// The child reaction pivots for this post.
 	@Children(for: \.$post) var reactions: [ForumPostReaction]
 
+	// `reactionRevision` has no field here on purpose. `PostReactionTransaction` increments it in SQL so the increment
+	// stays atomic, and leaving it unmapped means nobody reads it off a model loaded before a reaction write.
+	// `PostReactionBuilder` reads it alongside the reactions.
+
 	/// The sibling `User`s who have "liked" the post.
 	@Siblings(through: PostLikes.self, from: \.$post, to: \.$user) var likes
 
