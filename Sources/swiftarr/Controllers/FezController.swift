@@ -1752,8 +1752,7 @@ extension FezController {
 			post: post,
 			author: req.userCache.getHeader(post.$author.id),
 			reactions: reactionData.reactions,
-			reactionRevision: reactionData.revision,
-			overrideQuarantine: user.accessLevel.hasAccess(.moderator)
+			reactionRevision: reactionData.revision
 		)
 	}
 
@@ -1793,8 +1792,7 @@ extension FezController {
 				post: post,
 				author: req.userCache.getHeader(post.$author.id),
 				reactions: reactionData.reactions,
-				reactionRevision: reactionData.revision,
-				overrideQuarantine: user.accessLevel.hasAccess(.moderator)
+				reactionRevision: reactionData.revision
 			)
 		}
 		let paginator = Paginator(
