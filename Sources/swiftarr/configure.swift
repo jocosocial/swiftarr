@@ -605,7 +605,9 @@ struct SwiftarrConfigurator {
 		app.queues.add(OnDemandScheduleUpdateJob())
 		app.queues.add(OnDemandUpdateRedisJob())
 		try app.queues.startInProcessJobs(on: .default)
-		try app.queues.startScheduledJobs()
+		if app.environment != .testing {
+			try app.queues.startScheduledJobs()
+		}
 	}
 
 	// configurePrometheus can only be called once, which makes testing a problem.
