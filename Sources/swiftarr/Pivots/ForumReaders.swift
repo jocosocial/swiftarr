@@ -106,7 +106,7 @@ struct UpdateForumReadersLastPostReadSchema: AsyncMigration {
 	func revert(on database: Database) async throws {
 		try await database.schema("forum+readers")
 			.deleteField("last_post_read_id")
-			.field("read_count", .int, .required)
+			.field("read_count", .int, .required, .sql(.default(0)))
 			.update()
 	}
 }
