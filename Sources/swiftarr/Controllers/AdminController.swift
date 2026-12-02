@@ -462,7 +462,7 @@ struct AdminController: APIRouteCollection {
 		if let until = req.query[Date.self, at: "until"] {
 			query.filter(\.$createdAt < until)
 		}
-		if let typeStrings = req.query[[String].self, at: "type"], !typeStrings.isEmpty {
+		if let typeStrings = req.query[[String].self, at: "type"]?.filter({ !$0.isEmpty }), !typeStrings.isEmpty {
 			let types = try typeStrings.map { str -> AuditEventType in
 				guard let type = AuditEventType(rawValue: str) else {
 					throw Abort(.badRequest, reason: "Unknown audit event type '\(str)'.")

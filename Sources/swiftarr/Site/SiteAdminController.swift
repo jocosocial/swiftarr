@@ -76,6 +76,7 @@ struct SiteAdminController: SiteControllerUtils {
 		privateTTRoutes.get("serversettings", use: settingsViewHandler)
 		privateTTRoutes.post("serversettings", use: settingsPostHandler)
 		privateTTRoutes.get("rollup", use: rollupHandler)
+		privateTTRoutes.get("auditlog", use: auditLogPageHandler)
 
 		privateTTRoutes.get("timezonechanges", use: timeZonesViewHandler)
 		privateTTRoutes.post("serversettings", "reloadtzfile", use: settingsReloadTZFilePostHandler)
@@ -786,6 +787,63 @@ struct SiteAdminController: SiteControllerUtils {
 		}
 		let ctx = RollupContext(trunk: .init(req, title: "Server Counts", tab: .admin), tableRows: rows)
 		return try await req.view.render("admin/serverRollup", ctx)
+	}
+
+	/// `GET /admin/auditlog`
+	///
+	/// Shows a page with a table of audit log entries. TwitarrTeam and above. The optional `type` query parameter filters to a single `AuditEventType`.
+	func auditLogPageHandler(_ req: Request) async throws -> View {
+		let response = try await apiQuery(req, endpoint: "/admin/auditlog")
+		let logData = try response.content.decode(Paginated<AuditLogEntryData>.self)
+		struct EventTypeOption: Encodable {
+			var value: String
+			var label: String
+		}
+		struct DetailRow: Encodable {
+			var key: String
+			var value: String
+		}
+		struct EntryRow: Encodable {
+			var eventLabel: String
+			var subject: String
+			var timestamp: Date
+			var actor: UserHeader?
+			var targetUser: UserHeader?
+			var detailRows: [DetailRow]
+		}
+		struct AuditLogContext: Encodable {
+			var trunk: TrunkContext
+			var entries: [EntryRow]
+			var eventTypes: [EventTypeOption]
+			var selectedType: String
+			var paginator: PaginatorContext
+		}
+		let selectedType = req.query[String.self, at: "type"] ?? ""
+		let typeQuery = selectedType.isEmpty ? "" : "&type=\((selectedType.percentEncodeQueryValue() ?? ""))"
+		let ctx = AuditLogContext(
+			trunk: .init(req, title: "Audit Log", tab: .admin),
+			entries: logData.items.map { entry in
+				EntryRow(
+					eventLabel: entry.eventLabel,
+					subject: entry.subject,
+					timestamp: entry.timestamp,
+					actor: entry.actor,
+					targetUser: entry.targetUser,
+					detailRows: entry.details.sorted { $0.key < $1.key }.map { DetailRow(key: $0.key, value: $0.value) }
+				)
+			},
+			eventTypes: AuditEventType.allCases.map { EventTypeOption(value: $0.rawValue, label: $0.visibleName()) },
+			selectedType: selectedType,
+			paginator: PaginatorContext(
+				start: logData.paginator.start,
+				total: logData.paginator.total,
+				limit: logData.paginator.limit,
+				urlForPage: { pageIndex in
+					"/admin/auditlog?start=\(pageIndex * logData.paginator.limit)&limit=\(logData.paginator.limit)\(typeQuery)"
+				}
+			)
+		)
+		return try await req.view.render("admin/auditLog", ctx)
 	}
 
 // MARK: - TZ, Karaoke, Games, Hunts
