@@ -125,9 +125,6 @@ struct SiteAdminController: SiteControllerUtils {
 		privateHuntRoutes.post("hunt", huntIDParam, "edit", use: huntEditPostHandler).setUsedForPreregistration()
 		privateHuntRoutes.post("puzzle", puzzleIDParam, "edit", use: puzzleEditPostHandler).setUsedForPreregistration()
 
-		// Mods, TwitarrTeam, and THO levels can all be promoted to, but they all demote back to Verified.
-		let privateTHORoutes = getPrivateRoutes(app, minAccess: .tho, path: "admin")
-
 		let privateAdminRoutes = getPrivateRoutes(app, minAccess: .admin, path: "admin")
 		privateAdminRoutes.get("karaoke", use: karaokeHandler)
 		privateAdminRoutes.post("karaoke", "reload", use: karaokePostHandler)
