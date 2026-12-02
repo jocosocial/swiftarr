@@ -10,6 +10,7 @@ set -e
 USE_CACHE=false
 OUTPUT_DIR=./docs/Output
 SOURCEFILE=/tmp/doc.json
+BATCH_SIZE=25
 
 while [ -n "$1" ]; do
 	case "$1" in
@@ -26,9 +27,15 @@ if [ "${USE_CACHE}" = true ]; then
 	echo "Using cached Sourcekitten file at ${SOURCEFILE}"
 else
 	echo "Generating new Sourcekitten file at ${SOURCEFILE}"
-	# Name the module explicitly. SourceKitten 0.39+ with the swiftbuild backend (Swift 6.4+) otherwise guesses
-	# and can document a dependency instead of swiftarr, producing nearly empty docs.
-	sourcekitten doc --spm --module-name swiftarr > "${SOURCEFILE}"
+	# Document the module in batches via scripts/docs-driver rather than a single `sourcekitten doc --spm` run.
+	# sourcekitd holds ~100 MB per documented file for the life of the process, so one process over the whole
+	# module outgrows a GitHub-hosted runner's memory (the job is OOM-killed with exit 137). The driver restarts
+	# a worker process every BATCH_SIZE files and emits the same JSON. It names the module explicitly because
+	# SourceKitten 0.39+ with the swiftbuild backend (Swift 6.4+) otherwise guesses and can document a
+	# dependency instead of swiftarr, producing nearly empty docs.
+	swift build -c release --package-path scripts/docs-driver
+	scripts/docs-driver/.build/release/docs-driver --module-name swiftarr --batch-size "${BATCH_SIZE}" \
+		--output "${SOURCEFILE}"
 fi
 
 echo "Generating Jazzy docs to ${OUTPUT_DIR}"

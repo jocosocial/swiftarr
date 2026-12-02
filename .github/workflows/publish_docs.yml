@@ -24,11 +24,6 @@ jobs:
         run: |
           gem install mustache -v 1.1.2 --no-document
           gem install jazzy --no-document
-      - name: Install SourceKitten
-        run: |
-          git clone --depth 1 https://github.com/jpsim/SourceKitten.git /tmp/sourcekitten
-          cd /tmp/sourcekitten && swift build -c release
-          cp .build/release/sourcekitten /usr/local/bin/sourcekitten
       - name: Confirm Swift Version
         run: swift --version
       - name: Checkout Swiftarr
