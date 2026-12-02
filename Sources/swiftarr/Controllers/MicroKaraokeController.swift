@@ -153,7 +153,7 @@ struct MicroKaraokeController: APIRouteCollection {
 		guard let sql = db as? SQLDatabase else {
 			throw Abort(.internalServerError, reason: "Database does not support row locking.")
 		}
-		try await sql.select().column("id").from(MKSong.schema).where("id", .equal, offer.$song.id).for(.update).all()
+		_ = try await sql.select().column("id").from(MKSong.schema).where("id", .equal, offer.$song.id).for(.update).all()
 		guard let song = try await MKSong.find(offer.$song.id, on: db) else {
 			throw Abort(.internalServerError, reason: "Couldn't find the song for this snippet.")
 		}
