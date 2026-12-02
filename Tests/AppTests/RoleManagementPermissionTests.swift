@@ -176,27 +176,14 @@ final class RoleManagementPermissionTests: XCTestCase, SwiftarrBaseTest {
 			_ = try await status(tt, .POST, "/api/v3/admin/userroles/karaokemanager/addrole/\(auditTarget)")
 			_ = try await status(tt, .POST, "/api/v3/admin/userroles/karaokemanager/removerole/\(auditTarget)")
 			_ = try await status(tt, .POST, "/api/v3/admin/userroles/karaokemanager/removerole/\(auditTarget)")  // Already gone: no log entry
-			let logged = try await ModeratorAction.query(on: app.db).all().filter { $0.$target.id == auditTarget }
+			let logged = try await AuditLogEntry.query(on: app.db).all().filter { $0.$targetUser.id == auditTarget }
 			XCTAssertEqual(
-				Set(logged.map { $0.actionType }),
-				[.roleAdded, .roleRemoved],
-				"role changes should be logged"
+				Set(logged.map { $0.eventType }),
+				[.roleGranted, .roleRevoked],
+				"role changes should be audit logged"
 			)
 			XCTAssertEqual(logged.count, 2, "a no-op removal must not be logged")
-			XCTAssertEqual(Set(logged.map { $0.role }), [.karaokemanager], "role changes should record the role")
-			XCTAssertEqual(
-				ModeratorActionType.roleAdded.visibleName(role: .karaokemanager),
-				"Added User Role: Karaoke Manager"
-			)
-			XCTAssertEqual(ModeratorActionType.edit.visibleName(role: nil), "Edited")
-			// The moderator log API exposes the role.
-			var logRoles = [String]()
-			try await app.test(.GET, "/api/v3/mod/moderationlog?limit=50", headers: bearer(mod.token)) { res async throws in
-				XCTAssertEqual(res.status, .ok)
-				let data = try res.content.decode(ModeratorActionLogResponseData.self)
-				logRoles = data.actions.filter { $0.targetUser.userID == auditTarget }.compactMap { $0.role?.rawValue }
-			}
-			XCTAssertEqual(logRoles, ["karaokemanager", "karaokemanager"])
+			XCTAssertEqual(Set(logged.map { $0.details["role"] }), ["karaokemanager"], "role changes should record the role")
 		}
 	}
 }
