@@ -35,6 +35,7 @@ enum ModeratorActionType: String, Codable {
 	case accessLevelQuarantined
 	/// The mod set the `userAccessLevel` of a user to `.verified`
 	case accessLevelVerified
+	/// Legacy: promotions to staff levels are now recorded in the audit log. Kept so old log rows still decode.
 	/// The mod promoted a user to `.moderator`
 	case accessLevelModerator
 	/// The mod promoted a user to `.twitarrteam`

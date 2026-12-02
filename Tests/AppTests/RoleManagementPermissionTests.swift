@@ -184,6 +184,19 @@ final class RoleManagementPermissionTests: XCTestCase, SwiftarrBaseTest {
 			)
 			XCTAssertEqual(logged.count, 2, "a no-op removal must not be logged")
 			XCTAssertEqual(Set(logged.map { $0.details["role"] }), ["karaokemanager"], "role changes should record the role")
+
+			// Staff promotions and demotions are audit logged, not written to the moderator action log.
+			let staffTarget = try await makeActor(app, "rmstaff", .verified).id
+			_ = try await status(tt, .POST, "/api/v3/admin/moderator/promote/\(staffTarget)")
+			_ = try await status(tt, .POST, "/api/v3/admin/user/demote/\(staffTarget)")
+			let staffLogged = try await AuditLogEntry.query(on: app.db).all().filter { $0.$targetUser.id == staffTarget }
+			XCTAssertEqual(staffLogged.map { $0.eventType }, [.accessLevelChanged, .accessLevelChanged])
+			XCTAssertEqual(
+				Set(staffLogged.map { "\($0.details["from"] ?? "")>\($0.details["to"] ?? "")" }),
+				["verified>moderator", "moderator>verified"]
+			)
+			let staffModLog = try await ModeratorAction.query(on: app.db).all().filter { $0.$target.id == staffTarget }
+			XCTAssertTrue(staffModLog.isEmpty, "staff promote/demote must not use the moderator action log")
 		}
 	}
 }

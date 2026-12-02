@@ -692,8 +692,8 @@ struct AdminController: APIRouteCollection {
 	/// - Throws: forbidden if the caller's access level is below the level being granted; badRequest if the target user isn't verified, or if they're temp quarantined.
 	/// - Returns: 200 OK if the user was made a mod.
 	func makeModeratorHandler(_ req: Request) async throws -> HTTPStatus {
-		let moderator = try req.auth.require(UserCacheData.self)
-		try guardCanManageStaffLevel(moderator, .moderator)
+		let actor = try req.auth.require(UserCacheData.self)
+		try guardCanManageStaffLevel(actor, .moderator)
 		let targetUser = try await User.findFromParameter(userIDParam, on: req)
 		try guardNotSpecialAccount(targetUser)
 		if targetUser.accessLevel == .moderator {
@@ -710,10 +710,7 @@ struct AdminController: APIRouteCollection {
 				throw Abort(.badRequest, reason: "Temp Quarantined users may not be promoted to moderators.")
 			}
 		}
-		targetUser.accessLevel = .moderator
-		try await targetUser.save(on: req.db)
-		try await req.userCache.updateUser(targetUser.requireID())
-		await targetUser.logIfModeratorAction(.accessLevelModerator, user: moderator, on: req)
+		try await setStaffAccessLevel(.moderator, for: targetUser, by: actor, on: req)
 		return .ok
 	}
 
@@ -726,7 +723,7 @@ struct AdminController: APIRouteCollection {
 	/// - Throws: forbidden if the target user's access level is above the caller's; badRequest if the target user isn't a mod.
 	/// - Returns: 200 OK if the user was demoted successfully.
 	func demoteToVerifiedHandler(_ req: Request) async throws -> HTTPStatus {
-		let moderator = try req.auth.require(UserCacheData.self)
+		let actor = try req.auth.require(UserCacheData.self)
 		let targetUser = try await User.findFromParameter(userIDParam, on: req)
 		guard targetUser.accessLevel >= .moderator else {
 			throw Abort(
@@ -734,14 +731,11 @@ struct AdminController: APIRouteCollection {
 				reason: "User is not at moderator/twitarrteam/THO level: cannot demote to verified."
 			)
 		}
-		try guardCanManageStaffLevel(moderator, targetUser.accessLevel)
+		try guardCanManageStaffLevel(actor, targetUser.accessLevel)
 		try guardNotSpecialAccount(targetUser)
-		targetUser.accessLevel = .verified
-		try await targetUser.save(on: req.db)
-		try await req.userCache.updateUser(targetUser.requireID())
+		try await setStaffAccessLevel(.verified, for: targetUser, by: actor, on: req)
 		// Moderator/TwitarrTeam access is what let them read the shared mailboxes.
 		try await FezController().removeStaleMailboxPivots(for: targetUser.requireID(), on: req)
-		await targetUser.logIfModeratorAction(.accessLevelVerified, user: moderator, on: req)
 		return .ok
 	}
 
@@ -761,10 +755,10 @@ struct AdminController: APIRouteCollection {
 	/// be temp-quarantined.
 	///
 	/// - Throws: forbidden if the caller's access level is below the level being granted; badRequest if the target user isn't verified, or if they're temp quarantined.
-	/// - Returns: 200 OK if the user was made a mod.
+	/// - Returns: 200 OK if the user was made a member of TwitarrTeam.
 	func makeTwitarrTeamHandler(_ req: Request) async throws -> HTTPStatus {
-		let moderator = try req.auth.require(UserCacheData.self)
-		try guardCanManageStaffLevel(moderator, .twitarrteam)
+		let actor = try req.auth.require(UserCacheData.self)
+		try guardCanManageStaffLevel(actor, .twitarrteam)
 		let targetUser = try await User.findFromParameter(userIDParam, on: req)
 		try guardNotSpecialAccount(targetUser)
 		if targetUser.accessLevel == .twitarrteam {
@@ -781,10 +775,7 @@ struct AdminController: APIRouteCollection {
 				throw Abort(.badRequest, reason: "Temp Quarantined users may not be promoted to twitarrteam.")
 			}
 		}
-		targetUser.accessLevel = .twitarrteam
-		try await targetUser.save(on: req.db)
-		try await req.userCache.updateUser(targetUser.requireID())
-		await targetUser.logIfModeratorAction(.accessLevelTwitarrTeam, user: moderator, on: req)
+		try await setStaffAccessLevel(.twitarrteam, for: targetUser, by: actor, on: req)
 		return .ok
 	}
 
@@ -807,10 +798,10 @@ struct AdminController: APIRouteCollection {
 	/// be temp-quarantined.
 	///
 	/// - Throws: forbidden if the caller's access level is below the level being granted; badRequest if the target user isn't verified, or if they're temp quarantined.
-	/// - Returns: 200 OK if the user was made a mod.
+	/// - Returns: 200 OK if the user was made a member of THO.
 	func makeTHOHandler(_ req: Request) async throws -> HTTPStatus {
-		let moderator = try req.auth.require(UserCacheData.self)
-		try guardCanManageStaffLevel(moderator, .tho)
+		let actor = try req.auth.require(UserCacheData.self)
+		try guardCanManageStaffLevel(actor, .tho)
 		let targetUser = try await User.findFromParameter(userIDParam, on: req)
 		try guardNotSpecialAccount(targetUser)
 		if targetUser.accessLevel == .tho {
@@ -827,10 +818,7 @@ struct AdminController: APIRouteCollection {
 				throw Abort(.badRequest, reason: "Temp Quarantined users may not be promoted to THO.")
 			}
 		}
-		targetUser.accessLevel = .tho
-		try await targetUser.save(on: req.db)
-		try await req.userCache.updateUser(targetUser.requireID())
-		await targetUser.logIfModeratorAction(.accessLevelTHO, user: moderator, on: req)
+		try await setStaffAccessLevel(.tho, for: targetUser, by: actor, on: req)
 		return .ok
 	}
 

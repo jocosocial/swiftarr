@@ -179,6 +179,20 @@ extension APIRouteCollection {
 		}
 	}
 
+	/// Sets `targetUser`'s access level as part of promoting to, or demoting from, a staff level (moderator, TwitarrTeam, THO), and records the
+	/// change in the audit log. Callers are responsible for checking that the acting user may make this change.
+	func setStaffAccessLevel(_ level: UserAccessLevel, for targetUser: User, by actor: UserCacheData, on req: Request) async throws {
+		let targetUserID = try targetUser.requireID()
+		let previousLevel = targetUser.accessLevel
+		targetUser.accessLevel = level
+		try await req.db.transaction { db in
+			try await targetUser.save(on: db)
+			try await AuditLogEntry.record(.accessLevelChanged, subject: "accessLevel:\(level.rawValue)", actor: actor.userID,
+					target: targetUserID, details: ["from": previousLevel.rawValue, "to": level.rawValue], on: db)
+		}
+		try await req.userCache.updateUser(targetUserID)
+	}
+
 	// MARK: - User Roles
 
 	/// Parses the `:user_role` path parameter of the current route.
