@@ -11,6 +11,9 @@ enum AuditEventType: String, Codable, CaseIterable {
 	case roleGranted
 	/// A user's role was removed. `details["role"]` names it.
 	case roleRevoked
+	/// A user's access level was changed by promoting them to, or demoting them from, a staff level (moderator, TwitarrTeam, THO).
+	/// `details["from"]` and `details["to"]` hold the old and new access levels.
+	case accessLevelChanged
 	/// A TwitarrTeam member cleared all the auth rate limit lockouts. `details["cleared"]` is the number cleared.
 	case authRateLimitsCleared
 
@@ -21,6 +24,7 @@ enum AuditEventType: String, Codable, CaseIterable {
 		case .contentAutoQuarantined: return "Content Auto-Quarantined"
 		case .roleGranted: return "Role Granted"
 		case .roleRevoked: return "Role Revoked"
+		case .accessLevelChanged: return "Access Level Changed"
 		case .authRateLimitsCleared: return "Auth Rate Limits Cleared"
 		}
 	}

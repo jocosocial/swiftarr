@@ -1,0 +1,80 @@
+#extend("trunk"):
+    #export("body"):
+    	<div class="container-md ms-0 mt-2">
+    		<div class="row justify-content-between align-items-center my-1">
+    			<div class="col">
+					<nav aria-label="breadcrumb">
+						<ol class="breadcrumb">
+							<li class="breadcrumb-item"><a href="/admin">Admin</a></li>
+							<li class="breadcrumb-item active" aria-current="page">Audit Log</li>
+						</ol>
+					</nav>
+				</div>
+			</div>
+    		<div class="row align-items-end">
+    			<div class="col col-auto">
+			    	<h6><b>Audit Log</b></h6>
+				</div>
+				<div class="col col-auto ms-auto">
+					<form method="get" action="/admin/auditlog" class="row g-2 align-items-center">
+						<div class="col-auto">
+							<select class="form-select form-select-sm" name="type" aria-label="Event type">
+								<option value="">All events</option>
+								#for(eventType in eventTypes):
+									<option value="#(eventType.value)"#if(eventType.value == selectedType): selected#endif>#(eventType.label)</option>
+								#endfor
+							</select>
+						</div>
+						<div class="col-auto">
+							<button type="submit" class="btn btn-sm btn-primary">Filter</button>
+						</div>
+					</form>
+				</div>
+			</div>
+			#extend("paginator")
+    		<div class="row">
+    			<div class="col px-0">
+					<table class="table table-striped table-sm">
+						<thead>
+							<tr>
+								<th scope="col">Event</th>
+								<th scope="col">Actor</th>
+								<th scope="col">Target</th>
+								<th scope="col">Subject</th>
+								<th scope="col">Details</th>
+								<th scope="col">Time</th>
+							</tr>
+						</thead>
+						<tbody>
+						#for(entry in entries):
+							<tr>
+								<td>#(entry.eventLabel)</td>
+								<td>
+									#if(entry.actor):
+										#userByline(entry.actor, "short")
+									#else:
+										<i>Server</i>
+									#endif
+								</td>
+								<td>
+									#if(entry.targetUser):
+										#userByline(entry.targetUser, "short")
+									#endif
+								</td>
+								<td>#(entry.subject)</td>
+								<td>
+									#for(detail in entry.detailRows):
+										<div><span class="text-muted">#(detail.key):</span> #(detail.value)</div>
+									#endfor
+								</td>
+								<td>#staticTime(entry.timestamp)</td>
+							</tr>
+						#endfor
+						</tbody>
+					</table>
+				</div>
+			</div>
+			#extend("paginator")
+		</div>
+    #endexport
+#endextend
