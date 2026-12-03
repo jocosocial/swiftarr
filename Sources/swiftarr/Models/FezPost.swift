@@ -45,6 +45,13 @@ final class FezPost: Model, Searchable, @unchecked Sendable, Debouncable {
 	@OptionalField(key: "idempotency_key") var idempotencyKey: UUID?
 	static let idempotencyKeyKeyPath: IdempotencyKeyKeyPath = \.$idempotencyKey
 
+	/// The child reaction pivots for this post.
+	@Children(for: \.$post) var reactions: [FezPostReaction]
+
+	// `reactionRevision` has no field here on purpose. `PostReactionTransaction` increments it in SQL so the increment
+	// stays atomic, and leaving it unmapped means nobody reads it off a model loaded before a reaction write.
+	// `PostReactionBuilder` reads it alongside the reactions.
+
 	// MARK: Initialization
 
 	/// Used by Fluent

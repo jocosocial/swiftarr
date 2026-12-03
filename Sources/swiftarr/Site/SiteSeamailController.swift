@@ -137,6 +137,10 @@ struct SiteSeamailController: SiteControllerUtils {
 		privateRoutes.post("seamail", "create", use: seamailCreatePostHandler)
 		privateRoutes.post("seamail", fezIDParam, use: seamailViewPageHandler)
 		privateRoutes.post("seamail", fezIDParam, "post", use: seamailThreadPostHandler)
+		// Seamail posts are chat posts, so their reactions go through the same proxy as LFG and Private Event posts.
+		let chatController = SiteFriendlyFezController()
+		privateRoutes.post("seamail", "post", postIDParam, "react", use: chatController.fezPostReactHandler)
+		privateRoutes.post("seamail", "post", postIDParam, "unreact", use: chatController.fezPostUnreactHandler)
 		privateRoutes.post("seamail", fezIDParam, "markRead", use: seamailMarkReadPostHandler)
 		privateRoutes.post("seamail", fezIDParam, "mute", use: seamailAddMutePostHandler)
 		privateRoutes.delete("seamail", fezIDParam, "mute", use: seamailRemoveMutePostHandler)
@@ -340,10 +344,14 @@ struct SiteSeamailController: SiteControllerUtils {
 			var paginator: PaginatorContext
 			var breadcrumbTitle: String
 			var canEditTitle: Bool
+			var userID: UUID
+			var reactionActionPrefix: String
 
 			init(_ req: Request, fez: FezData) throws {
 				let (title, tab) = titleAndTab(for: req, seamail: fez)
 				trunk = .init(req, title: title, tab: tab)
+				userID = trunk.userID
+				reactionActionPrefix = fez.fezType.sitePostPath
 				self.fez = fez
 				oldPosts = []
 				newPosts = []

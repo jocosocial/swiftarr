@@ -547,6 +547,7 @@ struct SwiftarrConfigurator {
 
 		// Custom Leaf tags
 		app.leaf.tags["addJocomoji"] = AddJocomojiTag()
+		app.leaf.tags["reactionHasUser"] = ReactionHasUserTag()
 		app.leaf.tags["formatPostText"] = FormatPostTextTag(.forumpost)
 		app.leaf.tags["formatFezText"] = FormatPostTextTag(.fez)
 		app.leaf.tags["formatSeamailText"] = FormatPostTextTag(.seamail)
@@ -710,6 +711,10 @@ struct SwiftarrConfigurator {
 		app.migrations.add(AddCategoryDefaultSortSchema(), to: .psql)
 		app.migrations.add(CreateAuditLogSchema(), to: .psql)
 		app.migrations.add(CreateDailyReportSchema(), to: .psql)
+		app.migrations.add(CreateForumPostReactionSchema(), to: .psql)
+		app.migrations.add(CreateFezPostReactionSchema(), to: .psql)
+		app.migrations.add(MigratePostLikesToReactions(), to: .psql)
+		app.migrations.add(AddReactionRevisions(), to: .psql)
 
 		// At this point the db *schema* should be set, and the rest of these migrations operate on the db's *data*.
 

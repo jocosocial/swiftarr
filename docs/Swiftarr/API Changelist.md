@@ -326,7 +326,7 @@ additive; the existing count fields are unchanged and are now derived from these
 ## Oct 19, 2026
 
 - Added a Client Apps index (mostly for printed posters):
-  - Open: `GET /api/v3/admin/clients` `GET /api/v3/admin/clients/:client_app_id` 
+  - Open: `GET /api/v3/admin/clients` `GET /api/v3/admin/clients/:client_app_id`
   - TT and above: `POST /api/v3/admin/clients/create`, `POST /api/v3/admin/clients/:client_app_id/update`, `DELETE /api/v3/admin/clients/:client_app_id/update` `DELETE /api/v3/admin/clients/:client_app_id`.
 
 ## Oct 20, 2026
@@ -427,3 +427,10 @@ additive; the existing count fields are unchanged and are now derived from these
 - `GET /api/v3/admin/twitarrteam` and `GET /api/v3/admin/tho` are now available to TwitarrTeam and above (read-only). `POST /api/v3/admin/twitarrteam/promote/:user_id` and `POST /api/v3/admin/tho/promote/:user_id` are also now TwitarrTeam and above, but a caller can only promote to a level at or below their own, so promoting to THO requires THO.
 - Adding a role now returns 400 if the target user isn't verified (or higher). Removing a role now returns 404 if the target user doesn't exist.
 - Attempts to change the name or access level of a special account (`@admin`, `@THO`, `@TwitarrTeam`, `@moderator`, `@CommunitySupport`, or a Client account) now return 403 instead of 400. Affects `POST /api/v3/user/username`, `POST /api/v3/user/:user_id/username`, `POST /api/v3/mod/user/:user_id/setaccesslevel/:access_level`, and the promote/demote endpoints.
+
+## Dec 2, 2026
+
+- Emoji reactions on forum and chat posts: new `POST /api/v3/forum/post/ID/react`, `POST /api/v3/fez/post/ID/react` and `POST /api/v3/fez/post/ID/unreact` take a `PostReactionData` body naming one emoji, kept exactly as sent, or a custom emoji token. Each user may add up to 10 different reactions to a post.
+- `POST /api/v3/forum/post/ID/unreact` takes an optional `PostReactionData` body. Without one it still removes the user's legacy like, and the forum `laugh`, `like` and `love` routes and `PostData` like fields still work.
+- `PostData`, `PostDetailData`, `FezPostData` and `SocketFezPostData` gain `reactions` (`[ReactionData]`) and `reactionRevision`. Chat sockets send `SocketFezReactionData` when a post's reactions change; ignore any with a lower `reactionRevision` than the one shown.
+- New `GET /api/v3/client/emoji` returns the custom emoji catalog as `[CustomEmojiData]`.

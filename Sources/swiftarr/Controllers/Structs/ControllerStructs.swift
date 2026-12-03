@@ -1063,10 +1063,14 @@ public struct FezPostData: Content {
 	var timestamp: Date
 	/// The image content of the fez post.
 	var image: String?
+	/// Emoji reactions grouped by emoji.
+	var reactions: [ReactionData]
+	/// Monotonic version of this reaction snapshot.
+	var reactionRevision: Int = 0
 }
 
 extension FezPostData {
-	init(post: FezPost, author: UserHeader, overrideQuarantine: Bool = false) throws {
+	init(post: FezPost, author: UserHeader, reactions: [ReactionData] = [], reactionRevision: Int = 0, overrideQuarantine: Bool = false) throws {
 		guard author.userID == post.$author.id else {
 			throw Abort(.internalServerError, reason: "Internal server error--Post's author does not match.")
 		}
@@ -1076,6 +1080,8 @@ extension FezPostData {
 			post.moderationStatus.showsContent() || overrideQuarantine ? post.text : "Post is under moderator review."
 		self.timestamp = post.createdAt ?? post.updatedAt ?? Date()
 		self.image = post.moderationStatus.showsContent() || overrideQuarantine ? post.image : nil
+		self.reactions = reactions
+		self.reactionRevision = reactionRevision
 	}
 }
 
@@ -2186,6 +2192,153 @@ extension PostContentData: RCFValidatable {
 	}
 }
 
+/// Used to return grouped reaction metadata.
+public struct ReactionData: Content {
+	/// Emoji understood by clients using the original single LikeType reaction API.
+	static let allLegacy = Set([legacyEmoji(for: .laugh), legacyEmoji(for: .like), legacyEmoji(for: .love)])
+	/// A Unicode emoji or a custom emoji token such as `:arr:`.
+	var reaction: String
+	/// Users who reacted with this emoji.
+	var users: [UserHeader]
+}
+
+/// Payload for adding or removing a reaction from a forum or chat post.
+public struct PostReactionData: Content {
+	/// A Unicode emoji or a custom emoji token such as `:arr:`.
+	var reaction: String
+}
+
+extension PostReactionData {
+	/// The most distinct reactions one user may put on a single post. Enough to be expressive; small
+	/// enough that one person cannot bury a post under a wall of chips.
+	static let maxReactionsPerUserPerPost = 10
+
+	/// The most Unicode scalars an emoji reaction may have. The longest standard emoji, such as a kiss between
+	/// two people with skin tones, have 10.
+	static let maxReactionScalars = 16
+
+	/// Whether the value is something a reaction may be: a custom emoji token from the catalog, or exactly one emoji.
+	///
+	/// Reactions are shown beside other people's posts and cannot be reported like a post can, so free text is refused.
+	/// "One emoji" means a single grapheme cluster of emoji scalars, plus the joiners, skin tones, presentation
+	/// selectors, keycap mark and flag tags that combine them, each placed where it combines with something. A scalar
+	/// that combines with nothing renders as nothing, so allowing one anywhere would let invisible padding turn one
+	/// emoji into many distinct reactions that all look alike. Letters, bare digits and punctuation (which Unicode also
+	/// classes as emoji, for keycaps) are not enough alone.
+	static func isAllowedReaction(_ value: String) -> Bool {
+		if ReactionEmojiCatalog.tokens.contains(value) {
+			return true
+		}
+		let scalars = Array(value.unicodeScalars)
+		guard value.count == 1, scalars.count <= maxReactionScalars, let last = scalars.last else {
+			return false
+		}
+		let selectors: Set<UInt32> = [0xFE0E, 0xFE0F]
+		let tags: ClosedRange<UInt32> = 0xE0020...0xE007E
+		let keycapKeys = "0123456789#*".unicodeScalars
+		for (index, scalar) in scalars.enumerated() {
+			let previous = index > 0 ? scalars[index - 1] : nil
+			let next = index + 1 < scalars.count ? scalars[index + 1] : nil
+			let previousIsSelector = previous.map { selectors.contains($0.value) } == true
+			let previousIsModifier = previous?.properties.isEmojiModifier == true
+			let previousIsEmoji = previous.map(isEmojiCharacter) == true
+			switch scalar.value {
+			case 0xFE0E, 0xFE0F:
+				// A presentation selector styles the emoji, or emoji and skin tone, just before it.
+				guard previousIsEmoji || previousIsModifier else { return false }
+			case 0x200D:
+				// A zero-width joiner sits between two emoji.
+				guard previousIsEmoji || previousIsModifier || previousIsSelector, let next, isEmojiCharacter(next),
+					next.value > 0x7F
+				else { return false }
+			case 0x20E3:
+				// The keycap mark ends a digit, # or * keycap, optionally after a presentation selector.
+				let keyIndex = previous?.value == 0xFE0F ? index - 2 : index - 1
+				guard next == nil, keyIndex >= 0, keycapKeys.contains(scalars[keyIndex]) else { return false }
+			case tags:
+				// Tag characters spell a subdivision flag after the black flag.
+				guard let previous, previous.value == 0x1F3F4 || tags.contains(previous.value) else { return false }
+			case 0xE007F:
+				// The cancel tag closes a subdivision flag.
+				guard next == nil, let previous, tags.contains(previous.value) else { return false }
+			default:
+				if scalar.properties.isEmojiModifier {
+					// A skin tone modifies the emoji just before it, possibly with a presentation selector between them
+					// (some pickers put it there), or stands alone as a swatch.
+					let modified = previousIsSelector && index >= 2 ? scalars[index - 2] : previous
+					guard scalars.count == 1 || modified.map(isEmojiCharacter) == true else { return false }
+				}
+				else if !isEmojiCharacter(scalar) {
+					return false
+				}
+			}
+		}
+		let hasPictograph = scalars.contains {
+			(isEmojiCharacter($0) && $0.value > 0x7F) || $0.properties.isEmojiModifier || $0.value == 0x20E3
+		}
+		return !tags.contains(last.value) && hasPictograph
+	}
+
+	/// An emoji in its own right, as opposed to a skin tone, selector, joiner or other scalar that only combines
+	/// with one.
+	private static func isEmojiCharacter(_ scalar: Unicode.Scalar) -> Bool {
+		scalar.properties.isEmoji && !scalar.properties.isEmojiModifier
+	}
+
+	/// Validates a small, URL-independent payload while preserving the exact submitted reaction.
+	func validatedReaction() throws -> String {
+		guard Self.isAllowedReaction(reaction) else {
+			throw Abort(.badRequest, reason: "reaction must be a single emoji or a custom emoji such as :arr:")
+		}
+		return reaction
+	}
+
+	/// Refuses a new reaction once the user already has the maximum number of distinct reactions on the post.
+	static func guardBelowReactionLimit(_ existingCount: Int) throws {
+		guard existingCount < maxReactionsPerUserPerPost else {
+			throw Abort(.badRequest, reason: "You can add at most \(maxReactionsPerUserPerPost) different reactions to a post")
+		}
+	}
+}
+
+extension ReactionData {
+	static func legacyEmoji(for likeType: LikeType) -> String {
+		switch likeType {
+		case .laugh: return "😆"
+		case .like: return "👍"
+		case .love: return "❤️"
+		}
+	}
+
+	static func legacyLikeType(for emoji: String) -> LikeType? {
+		switch emoji {
+		case "😆": return .laugh
+		case "👍": return .like
+		case "❤️": return .love
+		default: return nil
+		}
+	}
+
+	static func users(in reactions: [ReactionData], for likeType: LikeType) -> [UserHeader] {
+		return reactions.first(where: { $0.reaction == legacyEmoji(for: likeType) })?.users ?? []
+	}
+
+	static func legacyLikeCount(in reactions: [ReactionData]) -> Int {
+		return users(in: reactions, for: .laugh).count
+			+ users(in: reactions, for: .like).count
+			+ users(in: reactions, for: .love).count
+	}
+
+	static func legacyLikeType(in reactions: [ReactionData], for userID: UUID) -> LikeType? {
+		for likeType in [LikeType.like, LikeType.laugh, LikeType.love] {
+			if users(in: reactions, for: likeType).contains(where: { $0.userID == userID }) {
+				return likeType
+			}
+		}
+		return nil
+	}
+}
+
 /// Used to return a `ForumPost`'s data.
 ///
 /// Returned by:
@@ -2195,10 +2348,14 @@ extension PostContentData: RCFValidatable {
 /// * `POST /api/v3/forum/post/ID/image/remove`
 /// * `GET /api/v3/forum/ID/search/STRING`
 /// * `GET /api/v3/forum/post/search/STRING`
+/// * `POST /api/v3/forum/post/ID/react`
 /// * `POST /api/v3/forum/post/ID/laugh`
 /// * `POST /api/v3/forum/post/ID/like`
 /// * `POST /api/v3/forum/post/ID/love`
 /// * `POST /api/v3/forum/post/ID/unreact`
+/// * `DELETE /api/v3/forum/post/ID/laugh`
+/// * `DELETE /api/v3/forum/post/ID/like`
+/// * `DELETE /api/v3/forum/post/ID/love`
 /// * `GET /api/v3/forum/bookmarks`
 /// * `GET /api/v3/forum/likes`
 /// * `GET /api/v3/forum/mentions`
@@ -2208,8 +2365,10 @@ extension PostContentData: RCFValidatable {
 /// See `ForumController.postCreateHandler(_:data:)`, `ForumController.postUpdateHandler(_:data:)`,
 /// `ForumController.imageHandler(_:data:)`, `ForumController.imageRemoveHandler(_:)`,
 /// `ForumController.forumSearchHandler(_:)`, `ForumController.postSearchHandler(_:)`
-/// `ForumController.postLaughHandler(_:)`, `ForumController.postLikeHandler(_:)`
-/// `ForumController.postLoveHandler(_:)`, `ForumController.postUnreactHandler(_:)`,
+/// `ForumController.postReactHandler(_:)`, `ForumController.postLaughHandler(_:)`,
+/// `ForumController.postLikeHandler(_:)`, `ForumController.postLoveHandler(_:)`,
+/// `ForumController.postUnreactHandler(_:)`, `ForumController.postUnlaughHandler(_:)`,
+/// `ForumController.postUnlikeHandler(_:)`, `ForumController.postUnloveHandler(_:)`,
 /// `ForumController.bookmarksHandler(_:)`, `ForumCOntroller.likesHandler(_:)`,
 /// `ForumController.mentionsHandler(_:)`, `ForumController.postsHandler(_:)`,
 /// `ForumController.postHashtagHandler(_:)`.
@@ -2226,10 +2385,14 @@ public struct PostData: Content {
 	var images: [String]?
 	/// Whether the current user has bookmarked the post.
 	var isBookmarked: Bool
-	/// The current user's `LikeType` reaction on the post.
+	/// Legacy `LikeType` reaction for backward-compatible clients.
 	var userLike: LikeType?
-	/// The total number of `LikeType` reactions on the post.
+	/// Legacy total like count for backward-compatible clients.
 	var likeCount: Int
+	/// Emoji reactions grouped by emoji.
+	var reactions: [ReactionData]
+	/// Monotonic version of this reaction snapshot.
+	var reactionRevision: Int = 0
 	/// Whether the post has been pinned to the forum.
 	var isPinned: Bool?
 }
@@ -2239,8 +2402,10 @@ extension PostData {
 		post: ForumPost,
 		author: UserHeader,
 		bookmarked: Bool,
-		userLike: LikeType?,
-		likeCount: Int,
+		userLike: LikeType? = nil,
+		likeCount: Int = 0,
+		reactions: [ReactionData],
+		reactionRevision: Int = 0,
 		overrideQuarantine: Bool = false
 	) throws {
 		postID = try post.requireID()
@@ -2251,6 +2416,8 @@ extension PostData {
 		isBookmarked = bookmarked
 		self.userLike = userLike
 		self.likeCount = likeCount
+		self.reactions = reactions
+		self.reactionRevision = reactionRevision
 		self.isPinned = post.pinned
 	}
 
@@ -2264,6 +2431,7 @@ extension PostData {
 		isBookmarked = false
 		self.userLike = nil
 		self.likeCount = 0
+		self.reactions = []
 	}
 }
 
@@ -2282,7 +2450,7 @@ public struct PostSearchData: Content {
 	var paginator: Paginator
 }
 
-/// Used to return a `ForumPost`'s data with full user `LikeType` info.
+/// Used to return a `ForumPost`'s data with full reaction info.
 ///
 /// Returned by: `GET /api/v3/forum/post/ID`
 ///
@@ -2302,18 +2470,20 @@ public struct PostDetailData: Content {
 	var images: [String]?
 	/// Whether the current user has bookmarked the post.
 	var isBookmarked: Bool
-	/// The current user's `LikeType` reaction on the post.
+	/// Legacy `LikeType` reaction for backward-compatible clients.
 	var userLike: LikeType?
-	/// The users with "laugh" reactions on the post.
+	/// Legacy grouped users for backward-compatible clients.
 	var laughs: [UserHeader]
-	/// The users with "like" reactions on the post.
 	var likes: [UserHeader]
-	/// The users with "love" reactions on the post.
 	var loves: [UserHeader]
+	/// Emoji reactions grouped by emoji.
+	var reactions: [ReactionData]
+	/// Monotonic version of this reaction snapshot.
+	var reactionRevision: Int = 0
 }
 
 extension PostDetailData {
-	// Does not fill in isBookmarked, userLike, and reaction arrays.
+	// Does not fill in isBookmarked and reaction arrays.
 	init(post: ForumPost, author: UserHeader, overrideQuarantine: Bool = false) throws {
 		postID = try post.requireID()
 		forumID = post.$forum.id
@@ -2322,10 +2492,11 @@ extension PostDetailData {
 		text = post.isQuarantined && !overrideQuarantine ? "This post is under moderator review." : post.text
 		images = post.isQuarantined && !overrideQuarantine ? nil : post.images
 		isBookmarked = false
-		self.userLike = nil
+		userLike = nil
 		laughs = []
 		likes = []
 		loves = []
+		reactions = []
 	}
 
 }
