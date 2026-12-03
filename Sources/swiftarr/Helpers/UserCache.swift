@@ -218,9 +218,9 @@ extension UserCacheData {
 			guard PrivilegedUser.serviceAccountsWithPasswords.contains(basic.username.lowercased()) else {
 				return
 			}
-			// These accounts' passwords also work on the login route, so guesses here count against the same limits.
+			// Guesses are limited per client IP, sharing those buckets with the login route.
 			let attempt = try await AuthRateLimiter.reserve(
-				AuthRateLimiter.Bucket.login(basic.username, ip: request.rateLimitClientIP),
+				AuthRateLimiter.Bucket.serviceAccountLogin(basic.username, ip: request.rateLimitClientIP),
 				on: request
 			)
 
