@@ -1,10 +1,10 @@
 import Testing
-import XCTVapor
+import Vapor
 
 @testable import swiftarr
 
-// Has to be serialized because user cache is global, not instance-specific.
-@Suite(.serialized)
+extension SharedAppTests {
+
 class DebounceTests {
 	static func suffix() -> String { UUID().uuidString.prefix(8).lowercased() }
     static func makeUser(_ app: Application, username: String, accessLevel: UserAccessLevel) async throws -> User {
@@ -370,4 +370,5 @@ class DebounceTests {
             }
         }
     }
+}
 }
