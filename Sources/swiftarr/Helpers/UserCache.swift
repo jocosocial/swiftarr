@@ -83,6 +83,24 @@ public struct UserCacheData: Authenticatable, SessionAuthenticatable, Sendable {
 		}
 	}
 
+	/// Whether this user may view the registration code of, or unlock recovery for, an account at `level`. A registration
+	/// code can reset the account's password, so staff accounts may only be managed by someone who could also promote
+	/// or demote them (see `UserAccessLevel.canManageStaffLevel(_:)`).
+	func canManageAccount(atLevel level: UserAccessLevel) -> Bool {
+		guard canManageAccounts else {
+			return false
+		}
+		return level < .moderator || accessLevel == .admin || accessLevel.canManageStaffLevel(level)
+	}
+
+	/// Throws unless this user may manage every account in `accounts` (a primary account and its alts).
+	func guardCanManageAccounts(_ accounts: [User]) throws {
+		try guardCanManageAccounts()
+		guard accounts.allSatisfy({ canManageAccount(atLevel: $0.accessLevel) }) else {
+			throw Abort(.forbidden, reason: "You cannot manage accounts with a higher access level than your own.")
+		}
+	}
+
 	/// TwitarrTeam and above (so THO and admin too) may assign and remove any user role.
 	var canManageRoles: Bool {
 		accessLevel.hasAccess(.twitarrteam)
@@ -200,6 +218,11 @@ extension UserCacheData {
 			guard PrivilegedUser.serviceAccountsWithPasswords.contains(basic.username.lowercased()) else {
 				return
 			}
+			// These accounts' passwords also work on the login route, so guesses here count against the same limits.
+			let attempt = try await AuthRateLimiter.reserve(
+				AuthRateLimiter.Bucket.login(basic.username, ip: request.rateLimitClientIP),
+				on: request
+			)
 
 			guard let cacheUser = request.userCache.getUser(username: basic.username),
 				let user = try await User.query(on: request.db).filter(\.$id == cacheUser.userID).first()
@@ -209,6 +232,7 @@ extension UserCacheData {
 
 			if try await request.password.async.verify(basic.password, created: user.password) {
 				request.auth.login(cacheUser)
+				await attempt.refund(on: request)
 			}
 		}
 	}

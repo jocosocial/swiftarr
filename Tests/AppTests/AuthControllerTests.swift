@@ -693,4 +693,29 @@ class AuthControllerTests: XCTestCase, SwiftarrBaseTest {
 			try await user.delete(on: app.db)
 		}
 	}
+
+	// `_` is a valid username character but also an ILIKE wildcard. Recovery must match it literally, or "a_min" would
+	// recover "admin" while counting attempts against a different rate-limit bucket.
+	func testRecovery_UnderscoreIsNotAWildcard() async throws {
+		try await withApp { app in
+			let suffix = UUID().uuidString.prefix(8).lowercased()
+			let username = "wild-\(suffix)"
+			let user = try await makeRecoveryUser(app, username: username, verification: nil)
+			let pattern = "w_ld-\(suffix)"
+
+			try await app.test(
+				.POST,
+				"/api/v3/auth/recovery",
+				beforeRequest: { req async throws in
+					try req.content.encode(recoveryBody(username: pattern, key: "password1"))
+				},
+				afterResponse: { res async throws in
+					XCTAssertEqual(res.status, .badRequest, "an underscore must not match other characters")
+				}
+			)
+			let reloaded = try await User.find(user.requireID(), on: app.db)
+			XCTAssertEqual(reloaded?.password, user.password, "the password must be unchanged")
+			try await user.delete(on: app.db)
+		}
+	}
 }

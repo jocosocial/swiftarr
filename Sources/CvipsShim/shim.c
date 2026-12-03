@@ -1,7 +1,15 @@
 #include "shim.h"
 
 int swiftarr_vips_init(void) {
-    return VIPS_INIT("swiftarr");
+    int result = VIPS_INIT("swiftarr");
+    if (result == 0) {
+        // Uploaded images are untrusted. Turn off the loaders libvips flags as unsafe for untrusted input (SVG, PDF,
+        // ImageMagick, and others), so format sniffing can't route an upload to one of them. JPEG XL is flagged too,
+        // but we accept JXL uploads, so it's turned back on.
+        vips_block_untrusted_set(TRUE);
+        vips_operation_block_set("VipsForeignLoadJxl", FALSE);
+    }
+    return result;
 }
 
 VipsImage *swiftarr_vips_load_buffer(const void *buf, size_t len) {

@@ -127,6 +127,26 @@ class AuthRateLimiterTests: XCTestCase, SwiftarrBaseTest {
 		}
 	}
 
+	// The service-account Basic auth routes check the same passwords as login, so they must count failures too.
+	func testServiceAccountBasicAuth_CountsFailedLogins() async throws {
+		Settings.shared.authRateLimitLoginFailures = 3
+		try await withApp { app in
+			try await app.asyncBoot()
+			try await app.initializeUserCache(app)
+			let headers = loginHeaders("admin", "wrong", ip: "10.0.4.1")
+			for _ in 0..<3 {
+				try await app.test(.GET, "/api/v3/client/metrics", headers: headers) { res async in
+					XCTAssertEqual(res.status, .unauthorized)
+				}
+			}
+			try await app.test(.GET, "/api/v3/client/metrics", headers: headers) { res async in
+				XCTAssertEqual(res.status, .tooManyRequests)
+			}
+			// The lockout is shared with the login route.
+			try await login(app, "admin", "wrong", ip: "10.0.4.1", expect: .tooManyRequests)
+		}
+	}
+
 	// MARK: - Password change
 
 	func testPasswordChange_WrongCurrentPasswordCountsAsFailedLogin() async throws {

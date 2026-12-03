@@ -586,6 +586,7 @@ struct AdminController: APIRouteCollection {
 		let cacheUser = try req.auth.require(UserCacheData.self)
 		try cacheUser.guardCanManageAccounts()
 		let user = try await User.findFromParameter(userIDParam, on: req)
+		try cacheUser.guardCanManageAccounts(try await user.allAccounts(on: req.db))
 		await user.logIfModeratorAction(.regCodeViewed, user: cacheUser, on: req)
 		return try await registrationCodeUserData(for: user, on: req)
 	}
@@ -604,6 +605,7 @@ struct AdminController: APIRouteCollection {
 		try cacheUser.guardCanManageAccounts()
 		let user = try await User.findFromParameter(userIDParam, on: req)
 		let allAccounts = try await user.allAccounts(on: req.db)
+		try cacheUser.guardCanManageAccounts(allAccounts)
 		for account in allAccounts {
 			account.unlockVerification()
 			try await account.save(on: req.db)
