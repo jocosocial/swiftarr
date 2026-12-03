@@ -1785,6 +1785,8 @@ extension NoteData {
 
 /// Normalizes the common `start` and `limit` URL query parameters before they are used to build database ranges.
 struct Pagination {
+	/// The largest `start` value that will be honored. Offsets this large are far beyond any real result set.
+	static let maxStart = 1_000_000_000_000
 	/// The normalized index of the first item to return.
 	let start: Int
 	/// The normalized maximum number of items to return.
@@ -1802,7 +1804,8 @@ struct Pagination {
 		defaultLimit: Int = 50,
 		maxPageSize: Int
 	) {
-		self.start = max(start ?? defaultStart, 0)
+		// Capped so `start + limit` can never overflow `Int` (which would trap and crash the process).
+		self.start = (start ?? defaultStart).clamped(to: 0...Pagination.maxStart)
 		self.limit = (limit ?? defaultLimit).clamped(to: 1...max(maxPageSize, 1))
 	}
 
