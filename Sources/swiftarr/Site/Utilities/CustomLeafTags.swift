@@ -818,12 +818,17 @@ struct AvatarTag: UnsafeUnescapedLeafTag {
 		else {
 			throw "Leaf: avatarTag tag unable to get user header."
 		}
-		let imgLoadSize = imgSize > Settings.shared.imageThumbnailSize ? "full" : "thumb"
-		var imagePath = "/api/v3/image/user/identicon/\(userID)"
-		if let customImage = userHeader["userImage"]?.string {
-			imagePath = "/api/v3/image/\(imgLoadSize)/\(customImage)"
+		return LeafData.string(Self.imgTag(userID: userID, userImage: userHeader["userImage"]?.string, size: imgSize))
+	}
+
+	/// The `<img>` tag for a user's avatar. As an UnsafeUnescaped tag, this must escape the values it puts into the attribute itself.
+	static func imgTag(userID: String, userImage: String?, size: Int) -> String {
+		let imgLoadSize = size > Settings.shared.imageThumbnailSize ? "full" : "thumb"
+		var imagePath = "/api/v3/image/user/identicon/\(userID.htmlEscaped())"
+		if let userImage {
+			imagePath = "/api/v3/image/\(imgLoadSize)/\(userImage.htmlEscaped())"
 		}
-		return LeafData.string("<img src=\"\(imagePath)\" width=\(imgSize) height=\(imgSize) alt=\"Avatar\">")
+		return "<img src=\"\(imagePath)\" width=\(size) height=\(size) alt=\"Avatar\">"
 	}
 }
 

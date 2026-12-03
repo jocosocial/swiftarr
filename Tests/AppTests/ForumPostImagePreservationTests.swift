@@ -122,4 +122,29 @@ class ForumPostImagePreservationTests: XCTestCase, SwiftarrBaseTest {
 			}
 		}
 	}
+
+	// A filename that isn't already on the post is refused, so a post can't take on another user's image or an
+	// arbitrary string.
+	func testEditRejectsAFilenameNotOnThePost() async throws {
+		try await withApp { app in
+			let fixture = try await makeFixture(app, suffix: suffix())
+			let body = """
+				{"text":"edited text","images":[{"filename":"someone-elses.jpg"}],"postAsModerator":false,"postAsTwitarrTeam":false}
+				"""
+			try await app.test(
+				.POST,
+				"/api/v3/forum/post/\(fixture.postID)/update",
+				headers: bearer(fixture.token),
+				beforeRequest: { req async throws in
+					req.headers.contentType = .json
+					req.body = ByteBuffer(string: body)
+				},
+				afterResponse: { res async throws in
+					XCTAssertEqual(res.status, .badRequest)
+				}
+			)
+			let post = try await ForumPost.find(fixture.postID, on: app.db)
+			XCTAssertEqual(post?.images, [self.existingImage], "a refused edit must leave the post's images alone")
+		}
+	}
 }

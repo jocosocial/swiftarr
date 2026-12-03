@@ -463,6 +463,9 @@ struct UserController: APIRouteCollection {
 		let data = try req.content.decode(ImageUploadData.self)
 		// get generated filename
 		let processedImageName = try await processImage(data: data.image, usage: .userProfile, on: req)
+		if processedImageName == nil, let filename = data.filename {
+			try guardExistingImage(filename, in: [user.userImage])
+		}
 		let newImageName = processedImageName ?? data.filename
 		// Keep a record of the existing image if there was one and we're changing it.
 		var replacedImage: String? = nil

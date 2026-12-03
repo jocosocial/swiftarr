@@ -169,7 +169,7 @@ struct QuartermasterController: APIRouteCollection {
 		var images: [(filename: String?, isNew: Bool)] = []
 		do {
 			for entry in data.items {
-				images.append(try await resolvedImage(from: entry.image, on: req))
+				images.append(try await resolvedImage(from: entry.image, existing: nil, on: req))
 			}
 		}
 		catch {
@@ -229,7 +229,7 @@ struct QuartermasterController: APIRouteCollection {
 		// `data.image` always describes the item's full desired image state (see QuartermasterContentData),
 		// so this resolves to the new filename whenever a photo was uploaded, the existing filename when
 		// the caller echoed it back unchanged, or nil to clear the photo.
-		let newImage = try await resolvedImage(from: data.image, on: req)
+		let newImage = try await resolvedImage(from: data.image, existing: item.image, on: req)
 		let newImageFilename = newImage.filename
 
 		// Snapshot the current text fields before applying changes, only when the content actually changed.
@@ -306,13 +306,18 @@ struct QuartermasterController: APIRouteCollection {
 
 	/// Resolves an optional `ImageUploadData` to the filename that should be stored on the item: processes
 	/// and saves new image data when present, otherwise passes an existing filename through unchanged
-	/// (or `nil`, when there's no image at all). `isNew` is true when a file was written, so the caller can
-	/// delete it if the item never gets saved.
-	private func resolvedImage(from upload: ImageUploadData?, on req: Request) async throws -> (filename: String?, isNew: Bool) {
+	/// (or `nil`, when there's no image at all). An existing filename must be `existing`, the item's current image.
+	/// `isNew` is true when a file was written, so the caller can delete it if the item never gets saved.
+	private func resolvedImage(from upload: ImageUploadData?, existing: String?, on req: Request) async throws
+		-> (filename: String?, isNew: Bool)
+	{
 		guard let upload else { return (nil, false) }
 		if let newData = upload.image {
 			let filename = try await processImage(data: newData, usage: .quartermasterItem, on: req)
 			return (filename, filename != nil)
+		}
+		if let filename = upload.filename {
+			try guardExistingImage(filename, in: [existing])
 		}
 		return (upload.filename, false)
 	}

@@ -1603,7 +1603,7 @@ struct ForumController: APIRouteCollection {
 		try guardUserCanPostInForum(cacheUser, in: post.forum, editingPost: post)
 		let normalizedText = newPostData.text.replacingOccurrences(of: "\r\n", with: "\r")
 		let previousPost: ForumPost? = try await withProcessedImages(newPostData.images, usage: .forumPost,
-				maxImages: Settings.shared.getMaxForumPostImages(for: cacheUser), on: req) { filenames in
+				maxImages: Settings.shared.getMaxForumPostImages(for: cacheUser), existing: post.images ?? [], on: req) { filenames in
 			// update if there are changes
 			guard post.text != normalizedText || post.images != filenames else {
 				return nil
