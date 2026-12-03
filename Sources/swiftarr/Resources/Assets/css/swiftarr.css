@@ -295,9 +295,11 @@ html[data-theme-pref="dark"]  #themeToggle .theme-icon-dark  { display: inline; 
   line-height: 1;
 }
 
-.reaction-chip-emoji img {
-  width: 28px;
-  height: 28px;
+.reaction-chip-emoji img[src^="/img/emoji/small/"] {
+  /* !important to beat the global jocomoji rule, which would size this at 1.5em of the chip's font-size. */
+  width: 28px !important;
+  height: 28px !important;
+  vertical-align: baseline;
   object-fit: contain;
 }
 
