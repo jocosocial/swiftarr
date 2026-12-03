@@ -63,6 +63,8 @@ fileprivate struct SharedAppTrait: SuiteTrait, TestScoping {
     ) async throws {
         let app = try await Application.testable()
         do {
+            try await app.asyncBoot()
+            try await app.initializeUserCache(app)
             try await SharedAppTrait.$sharedApp.withValue(app) {
                 try await function()
             }
