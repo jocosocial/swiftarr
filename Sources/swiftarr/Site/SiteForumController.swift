@@ -505,12 +505,22 @@ struct SiteForumController: SiteControllerUtils {
 
 	//	GET /forum/:forum_ID
 	//
-	// Shows an individual forum thread
+	// Shows an individual forum thread.
+	//
+	// With `?post=:post_ID`, shows the regular page of the thread that contains that post, so the page boundaries
+	// match the thread's normal paginator. Link with a `#post-:post_ID` fragment to scroll to the post on that page.
 	func forumThreadPageHandler(_ req: Request) async throws -> View {
 		guard let forumID = req.parameters.get(forumIDParam.paramString)?.percentEncodeFilePathEntry() else {
 			throw "Invalid forum category ID"
 		}
-		let response = try await apiQuery(req, endpoint: "/forum/\(forumID)")
+		let response: ClientResponse
+		if let postID = req.query[Int.self, at: "post"] {
+			let endpoint = try await pageContainingPostEndpoint(forumID: forumID, postID: postID, on: req)
+			response = try await apiQuery(req, endpoint: endpoint, passThroughQuery: false)
+		}
+		else {
+			response = try await apiQuery(req, endpoint: "/forum/\(forumID)")
+		}
 		let forum = try response.content.decode(ForumData.self)
 		let catResponse = try await apiQuery(req, endpoint: "/forum/categories?cat=\(forum.categoryID)", passThroughQuery: false)
 		let cats = try catResponse.content.decode([CategoryData].self)
@@ -520,6 +530,23 @@ struct SiteForumController: SiteControllerUtils {
 
 		let ctx = try ForumPageContext(req, forum: forum, cat: cats, pinnedPosts: pinnedPosts)
 		return try await req.view.render("Forums/forum", ctx)
+	}
+
+	// Returns the API endpoint for the page of the forum that contains the given post, aligned to the page size the
+	// request asks for. The API's `startPost` gives the post's index among the posts this user can see; asking for
+	// a single post keeps that lookup from marking more of the thread as read than the page that is then shown.
+	func pageContainingPostEndpoint(forumID: String, postID: Int, on req: Request) async throws -> String {
+		let limit = Pagination(on: req, maxPageSize: Settings.shared.maximumForumPosts).limit
+		let locateResponse = try await apiQuery(
+			req,
+			endpoint: "/forum/\(forumID)?startPost=\(postID)&limit=1",
+			passThroughQuery: false
+		)
+		let located = try locateResponse.content.decode(ForumData.self).paginator
+		// A hidden or deleted post after every visible post would otherwise land on an empty page past the end.
+		let lastPageStart = (max(located.total - 1, 0) / limit) * limit
+		let pageStart = min((located.start / limit) * limit, lastPageStart)
+		return "/forum/\(forumID)?start=\(pageStart)&limit=\(limit)"
 	}
 
 	//	GET /forum/containingpost/:post_ID
