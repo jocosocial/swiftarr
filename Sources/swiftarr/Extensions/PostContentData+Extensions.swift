@@ -6,7 +6,9 @@ extension PostContentData {
 			if postAsModerator, let modUser = req.userCache.getUser(username: "moderator") {
 				return modUser
 			}
-			if postAsTwitarrTeam, let ttUser = req.userCache.getUser(username: "TwitarrTeam") {
+			if postAsTwitarrTeam, actualAuthor.accessLevel.hasAccess(.twitarrteam),
+				let ttUser = req.userCache.getUser(username: "TwitarrTeam")
+			{
 				return ttUser
 			}
 		}

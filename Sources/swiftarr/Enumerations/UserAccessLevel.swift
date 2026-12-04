@@ -92,6 +92,12 @@ extension UserAccessLevel {
 		return self >= UserAccessLevel.moderator
 	}
 
+	/// Returns TRUE if moderators may act on an account at this level (temp quarantine, profile moderation). Staff and client
+	/// accounts are exempt; a staff member has to be demoted first.
+	var isSubjectToUserModeration: Bool {
+		return self < .moderator && self != .client
+	}
+
 	/// The staff access levels that users can be promoted to or demoted from through the promote/demote endpoints, lowest to highest.
 	static let staffLevels: [UserAccessLevel] = [.moderator, .twitarrteam, .tho]
 
