@@ -623,6 +623,9 @@ struct ModerationController: APIRouteCollection {
 			throw Abort(.badRequest, reason: "Request parameter `Moderation_State` is missing.")
 		}
 		let targetUser = try await User.findFromParameter(userIDParam, on: req)
+		guard targetUser.accessLevel.isSubjectToUserModeration else {
+			throw Abort(.badRequest, reason: "You cannot moderate this user's profile.")
+		}
 		try targetUser.moderationStatus.setFromParameterString(modState)
 		try await req.db.transaction { db in
 			try await targetUser.logIfModeratorAction(
@@ -765,8 +768,7 @@ struct ModerationController: APIRouteCollection {
 			throw Abort(.badRequest, reason: "Invalid temp quarantine length.")
 		}
 		let targetUser = try await User.findFromParameter(userIDParam, on: req)
-		guard targetUser.accessLevel < UserAccessLevel.moderator, targetUser.accessLevel != UserAccessLevel.client
-		else {
+		guard targetUser.accessLevel.isSubjectToUserModeration else {
 			throw Abort(.badRequest, reason: "You cannot temp quarantine Target user.")
 		}
 		let allAccounts = try await targetUser.allAccounts(on: req.db)

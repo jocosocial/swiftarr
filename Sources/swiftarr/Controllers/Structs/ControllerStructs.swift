@@ -2143,8 +2143,8 @@ public struct PostContentData: Content {
 	/// If the poster has moderator privileges and this field is TRUE, this post will be authored by 'moderator' instead of the author.
 	/// Set this to FALSE unless the user is a moderator who specifically chooses this option.
 	var postAsModerator: Bool = false
-	/// If the poster has moderator privileges and this field is TRUE, this post will be authored by 'TwitarrTeam' instead of the author.
-	/// Set this to FALSE unless the user is a moderator who specifically chooses this option.
+	/// If the poster has TwitarrTeam privileges and this field is TRUE, this post will be authored by 'TwitarrTeam' instead of the author.
+	/// Set this to FALSE unless the user is TwitarrTeam or above and specifically chooses this option.
 	var postAsTwitarrTeam: Bool = false
 	/// If the poster holds the Community Support role (or is TwitarrTeam or above) and this field is TRUE, this post will be authored by 'CommunitySupport'
 	/// instead of the author. Set this to FALSE unless the user specifically chooses this option.

@@ -458,4 +458,78 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 			XCTAssertEqual(actionCount, 0, "searching for an unused reg code has no target user, so nothing is logged")
 		}
 	}
+
+	// MARK: - Staff targets
+
+	/// Returns the status of `findbyuser` and `unlock` against `target` when called by `caller`.
+	private func manageStatuses(_ app: Application, token: String, target: User) async throws -> [HTTPStatus] {
+		try await bootCache(app)
+		var statuses: [HTTPStatus] = []
+		let targetID = try target.requireID()
+		try await app.test(.GET, "/api/v3/admin/regcodes/findbyuser/\(targetID)", headers: bearer(token)) { res async in
+			statuses.append(res.status)
+		}
+		try await app.test(.POST, "/api/v3/admin/regcodes/unlock/\(targetID)", headers: bearer(token)) { res async in
+			statuses.append(res.status)
+		}
+		return statuses
+	}
+
+	// A registration code resets the account's password, so an Account Manager must not see or unlock a staff account's code.
+	func testAccountManager_CannotManageStaffAccounts() async throws {
+		try await withApp { app in
+			let suffix = UUID().uuidString.prefix(8).lowercased()
+			let manager = try await makeUser(app, username: "acctmgr-\(suffix)", accessLevel: .verified)
+			try await UserRole(user: manager.requireID(), role: .accountmanager).create(on: app.db)
+			let token = try await makeToken(app, for: manager)
+			for level: UserAccessLevel in [.moderator, .twitarrteam, .tho] {
+				let target = try await makeUser(
+					app,
+					username: "staff-\(level.rawValue)-\(suffix)",
+					accessLevel: level,
+					verification: "*abc123"
+				)
+				let statuses = try await manageStatuses(app, token: token, target: target)
+				XCTAssertEqual(statuses, [.forbidden, .forbidden], "account manager vs \(level)")
+				let reloaded = try await User.find(target.requireID(), on: app.db)
+				XCTAssertEqual(reloaded?.verification, "*abc123", "a refused unlock must not un-spend the code")
+			}
+		}
+	}
+
+	// A staff alt account protects the whole family, since the alts share a registration code.
+	func testAccountManager_CannotManageUserWithStaffAlt() async throws {
+		try await withApp { app in
+			let suffix = UUID().uuidString.prefix(8).lowercased()
+			let manager = try await makeUser(app, username: "acctmgr-\(suffix)", accessLevel: .verified)
+			try await UserRole(user: manager.requireID(), role: .accountmanager).create(on: app.db)
+			let primary = try await makeUser(app, username: "primary-\(suffix)", accessLevel: .verified, verification: "abc123")
+			let alt = User(
+				username: "alt-\(suffix)",
+				password: try Bcrypt.hash("password1"),
+				recoveryKey: try Bcrypt.hash("recovery key"),
+				verification: "abc123",
+				parent: primary,
+				accessLevel: .moderator
+			)
+			try await alt.save(on: app.db)
+			let token = try await makeToken(app, for: manager)
+			let statuses = try await manageStatuses(app, token: token, target: primary)
+			XCTAssertEqual(statuses, [.forbidden, .forbidden])
+		}
+	}
+
+	func testTwitarrTeam_CanManageModeratorButNotTHO() async throws {
+		try await withApp { app in
+			let suffix = UUID().uuidString.prefix(8).lowercased()
+			let tt = try await makeUser(app, username: "tt-\(suffix)", accessLevel: .twitarrteam)
+			let mod = try await makeUser(app, username: "mod-\(suffix)", accessLevel: .moderator, verification: "*abc123")
+			let tho = try await makeUser(app, username: "tho-\(suffix)", accessLevel: .tho, verification: "*bcd234")
+			let token = try await makeToken(app, for: tt)
+			let modStatuses = try await manageStatuses(app, token: token, target: mod)
+			XCTAssertEqual(modStatuses, [.ok, .ok])
+			let thoStatuses = try await manageStatuses(app, token: token, target: tho)
+			XCTAssertEqual(thoStatuses, [.forbidden, .forbidden])
+		}
+	}
 }

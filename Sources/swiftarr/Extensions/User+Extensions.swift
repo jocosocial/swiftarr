@@ -146,3 +146,15 @@ extension User: Reportable {
 
 	var autoQuarantineThreshold: Int { Settings.shared.userAutoQuarantineThreshold }
 }
+
+extension QueryBuilder where Model == User {
+	/// Filters to the user whose username matches `username`, ignoring case. `_` is a valid username character but also
+	/// an ILIKE wildcard, so it's escaped here; otherwise "a_min" would match "admin".
+	@discardableResult
+	func filter(usernameMatching username: String) -> Self {
+		let escaped = username.replacingOccurrences(of: "\\", with: "\\\\")
+			.replacingOccurrences(of: "%", with: "\\%")
+			.replacingOccurrences(of: "_", with: "\\_")
+		return filter(\.$username, .custom("ilike"), escaped)
+	}
+}

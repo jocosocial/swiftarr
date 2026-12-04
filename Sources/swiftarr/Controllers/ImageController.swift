@@ -30,7 +30,7 @@ struct ImageController: APIRouteCollection {
 	/// Even though the path for this API call says 'full', images may be downsized when uploaded (currently, images get downsized to a max edge length of 2048).
 	///
 	/// Image filenames should have a form of: `UUIDString.typeExtension` where the UUIDString matches the output of `UUID().string` and `typeExtension`
-	/// matches one of : "bmp", "gif", "jpg", "png", "tiff", "wbmp", "webp". Example: `F818D809-AAB9-4C92-8AAD-6AE483C8AB82.jpg` The `thumb` and `full`
+	/// is an extension images are stored with (see `storedImageExtensions`). Example: `F818D809-AAB9-4C92-8AAD-6AE483C8AB82.jpg` The `thumb` and `full`
 	/// versions of this call return differently-sized versions of the same image when called with the same filename.
 	///
 	/// User Avatar Images: UserHeader.image will be nil for a user that has not set an avatar image; clients should display a default avatar image instead. Or, clients may
@@ -49,7 +49,7 @@ struct ImageController: APIRouteCollection {
 	/// FezPosts, User Avatars, and Daily Theme images. The exact size of the thumbnail may vary based on the usage given at upload time.
 	///
 	/// Image filenames should have a form of: `UUIDString.typeExtension` where the UUIDString matches the output of `UUID().string` and `typeExtension`
-	/// matches one of : "bmp", "gif", "jpg", "png", "tiff", "wbmp", "webp". Example: `F818D809-AAB9-4C92-8AAD-6AE483C8AB82.jpg`. The `thumb` and `full`
+	/// is an extension images are stored with (see `storedImageExtensions`). Example: `F818D809-AAB9-4C92-8AAD-6AE483C8AB82.jpg`. The `thumb` and `full`
 	/// versions of this call return differently-sized versions of the same image when called with the same filename.
 	///
 	/// User Avatar Images: UserHeader.image will be nil for a user that has not set an avatar image; clients should display a default avatar image instead. Or, clients may
@@ -68,7 +68,7 @@ struct ImageController: APIRouteCollection {
 	/// ForumPosts, FezPosts, User Avatars, and Daily Theme images. Archived images are only accessible by Moderators and above.
 	///
 	/// Image filenames should have a form of: `UUIDString.typeExtension` where the UUIDString matches the output of `UUID().string` and `typeExtension`
-	/// matches one of : "bmp", "gif", "jpg", "png", "tiff", "wbmp", "webp". Example: `F818D809-AAB9-4C92-8AAD-6AE483C8AB82.jpg`. The `thumb` and `full`
+	/// is an extension images are stored with (see `storedImageExtensions`). Example: `F818D809-AAB9-4C92-8AAD-6AE483C8AB82.jpg`. The `thumb` and `full`
 	/// versions of this call return differently-sized versions of the same image when called with the same filename.
 	///
 	/// - Parameter STRING: A reference to the image, returned from another API call.
@@ -192,10 +192,7 @@ struct ImageController: APIRouteCollection {
 		}
 
 		// Check the extension
-		var fileExtension = URL(fileURLWithPath: fileParam).pathExtension
-		if !["bmp", "gif", "jpg", "png", "tiff", "wbmp", "webp"].contains(fileExtension) {
-			fileExtension = "jpg"
-		}
+		let fileExtension = storedImageExtension(URL(fileURLWithPath: fileParam).pathExtension)
 
 		// Strip extension and any other gunk off the filename. Eject if two extensions detected (.php.jpg, for example).
 		let noFiletype = URL(fileURLWithPath: fileParam).deletingPathExtension()

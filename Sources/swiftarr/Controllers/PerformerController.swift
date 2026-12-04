@@ -1100,7 +1100,11 @@ struct PerformerController: APIRouteCollection {
 		performer.pronouns = uploadData.pronouns
 		performer.bio = uploadData.bio
 		let photoFilename = uploadData.photo.filename == "" ? nil : uploadData.photo.filename
-		performer.photo = try await processImage(data: uploadData.photo.image, usage: .userProfile, on: req) ?? photoFilename
+		let processedPhoto = try await processImage(data: uploadData.photo.image, usage: .userProfile, on: req)
+		if processedPhoto == nil, let photoFilename {
+			try guardExistingImage(photoFilename, in: [performer.photo])
+		}
+		performer.photo = processedPhoto ?? photoFilename
 		performer.organization = uploadData.organization
 		performer.title = uploadData.title
 		performer.yearsAttended = uploadData.yearsAttended.sorted()

@@ -63,6 +63,12 @@ struct AuthRateLimiter {
 		static func login(_ username: String, ip: String) -> [Bucket] {
 			[.clientIP(ip), .usernameAndIP(username, ip), .username(username)]
 		}
+
+		/// The buckets for a service account Basic auth attempt. These leave out the all-IPs `username` bucket, so guessing
+		/// a service account's password from one client can't lock out the service (such as Prometheus) everywhere else.
+		static func serviceAccountLogin(_ username: String, ip: String) -> [Bucket] {
+			[.clientIP(ip), .usernameAndIP(username, ip)]
+		}
 	}
 
 	/// Attempts counted by `reserve`. Call `refund` once the attempt succeeds.

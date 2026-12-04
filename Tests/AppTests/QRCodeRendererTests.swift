@@ -69,12 +69,12 @@ class QRCodeRendererTests {
 		/// Every style combination must still scan back to the original text.
 		@Test
 		func testAllStylesDecode() throws {
-			let detector = try XCTUnwrap(
+			let detector = try #require(
 				CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
 			)
 			for (rounded, icon) in [(true, true), (true, false), (false, true), (false, false)] {
 				let png = try QRCodeRenderer(rounded: rounded, icon: icon, moduleSize: 16).render(longURL).png
-				let image = try XCTUnwrap(CIImage(data: png))
+				let image = try #require(CIImage(data: png))
 				let decoded = (detector.features(in: image).first as? CIQRCodeFeature)?.messageString
 				#expect(decoded == longURL, "rounded=\(rounded) icon=\(icon)")
 			}

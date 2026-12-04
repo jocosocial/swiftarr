@@ -136,7 +136,8 @@ struct AdminController: APIRouteCollection {
 	func clientAppUpdateHandler(_ req: Request) async throws -> Response {
 		let data = try ValidatingJSONDecoder().decode(ClientAppUploadData.self, fromBodyOf: req)
 		let app = try await ClientApp.findFromParameter(clientAppIDParam, on: req)
-		try await withProcessedImages(data.image.map { [$0] } ?? [], usage: .clientApp, maxImages: 1, on: req) { filenames in
+		try await withProcessedImages(data.image.map { [$0] } ?? [], usage: .clientApp, maxImages: 1,
+				existing: app.image.map { [$0] } ?? [], on: req) { filenames in
 			app.name = data.name
 			app.appDescription = data.description
 			app.image = filenames.first
@@ -203,7 +204,8 @@ struct AdminController: APIRouteCollection {
 		try user.guardCanCreateContent(customErrorString: "user cannot add daily themes")
 		let data = try ValidatingJSONDecoder().decode(DailyThemeUploadData.self, fromBodyOf: req)
 		let dailyTheme = try await DailyTheme.findFromParameter(dailyThemeIDParam, on: req)
-		try await withProcessedImages(data.image != nil ? [data.image!] : [], usage: .dailyTheme, on: req) { filenames in
+		try await withProcessedImages(data.image != nil ? [data.image!] : [], usage: .dailyTheme,
+				existing: dailyTheme.image.map { [$0] } ?? [], on: req) { filenames in
 			dailyTheme.title = data.title
 			dailyTheme.info = data.info
 			dailyTheme.image = filenames.isEmpty ? nil : filenames[0]
@@ -586,6 +588,7 @@ struct AdminController: APIRouteCollection {
 		let cacheUser = try req.auth.require(UserCacheData.self)
 		try cacheUser.guardCanManageAccounts()
 		let user = try await User.findFromParameter(userIDParam, on: req)
+		try cacheUser.guardCanManageAccounts(try await user.allAccounts(on: req.db))
 		await user.logIfModeratorAction(.regCodeViewed, user: cacheUser, on: req)
 		return try await registrationCodeUserData(for: user, on: req)
 	}
@@ -604,6 +607,7 @@ struct AdminController: APIRouteCollection {
 		try cacheUser.guardCanManageAccounts()
 		let user = try await User.findFromParameter(userIDParam, on: req)
 		let allAccounts = try await user.allAccounts(on: req.db)
+		try cacheUser.guardCanManageAccounts(allAccounts)
 		for account in allAccounts {
 			account.unlockVerification()
 			try await account.save(on: req.db)
@@ -1706,6 +1710,11 @@ struct AdminController: APIRouteCollection {
 
 	// Copy an image from the uploaded data bundle to the expected location on the filesystem.
 	func copyImage(_ image: String, verifyOnly: Bool, on req: Request) async throws -> String {
+		// The name comes from the uploaded userfile and is used to build both paths below, so it must not be able to
+		// reach outside either directory.
+		guard isServerImageFilename(image) else {
+			throw Abort(.badRequest, reason: "Invalid image filename")
+		}
 		let archiveSource = try uploadUserDirPath().appendingPathComponent("Twitarr_userfile/userImages", isDirectory: true)
 				.appendingPathComponent(image)
 		let serverImageDestDir = Settings.shared.userImagesRootPath.appendingPathComponent(ImageSizeGroup.full.rawValue)

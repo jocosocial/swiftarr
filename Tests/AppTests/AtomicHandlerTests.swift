@@ -256,7 +256,7 @@ class AtomicHandlerTests: XCTestCase, SwiftarrBaseTest {
 				struct Boom: Error {}
 
 				do {
-					_ = try await controller.withProcessedImages([ImageUploadData(existing[0], nil)], usage: .forumPost, on: req) { _ -> Void in
+					_ = try await controller.withProcessedImages([ImageUploadData(existing[0], nil)], usage: .forumPost, existing: existing, on: req) { _ -> Void in
 						throw Boom()
 					}
 				}

@@ -152,7 +152,7 @@ struct UserController: APIRouteCollection {
 		}
 		// check for existing username so we can return 409 Conflict status instead
 		// of the default super-unfriendly 500 for unique constraint violation
-		if let _ = try await User.query(on: req.db).filter(\.$username, .custom("ilike"), data.username).first() {
+		if let _ = try await User.query(on: req.db).filter(usernameMatching: data.username).first() {
 			throw Abort(.conflict, reason: "username '\(data.username)' is not available")
 		}
 
@@ -299,7 +299,7 @@ struct UserController: APIRouteCollection {
 			throw Abort(.badRequest, reason: "Maximum number of alternate accounts reached.")
 		}
 		// check if existing username
-		let existingUser = try await User.query(on: req.db).filter(\.$username, .custom("ilike"), data.username).first()
+		let existingUser = try await User.query(on: req.db).filter(usernameMatching: data.username).first()
 		guard existingUser == nil else {
 			throw Abort(.conflict, reason: "username '\(data.username)' is not available")
 		}
@@ -414,7 +414,7 @@ struct UserController: APIRouteCollection {
 		// see `UserUsernameData.validations()`
 		let data = try ValidatingJSONDecoder().decode(UserUsernameData.self, fromBodyOf: req)
 		// check for existing username (case-insensitive)
-		if let existingUser = try await User.query(on: req.db).filter(\.$username, .custom("ilike"), data.username).first() {
+		if let existingUser = try await User.query(on: req.db).filter(usernameMatching: data.username).first() {
 			// Allow case-only changes: if the found user is the same user, allow the change
 			guard existingUser.id == targetUser.id else {
 				throw Abort(.conflict, reason: "username '\(data.username)' is not available")
@@ -463,6 +463,9 @@ struct UserController: APIRouteCollection {
 		let data = try req.content.decode(ImageUploadData.self)
 		// get generated filename
 		let processedImageName = try await processImage(data: data.image, usage: .userProfile, on: req)
+		if processedImageName == nil, let filename = data.filename {
+			try guardExistingImage(filename, in: [user.userImage])
+		}
 		let newImageName = processedImageName ?? data.filename
 		// Keep a record of the existing image if there was one and we're changing it.
 		var replacedImage: String? = nil

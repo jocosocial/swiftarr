@@ -665,4 +665,28 @@ class SwiftarrImageTests: XCTestCase {
 	func testIsAnimatableFormat_GarbageIsNot() {
 		XCTAssertFalse(isAnimatableFormat(Data([0xDE, 0xAD, 0xBE, 0xEF])))
 	}
+
+	// MARK: - Untrusted Loaders
+
+	// SVG is decoded by librsvg, which libvips flags as unsafe for untrusted input. Uploads must not reach it.
+	func testUntrustedLoader_SVGIsRejected() {
+		let svg = Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>"#.utf8)
+		XCTAssertThrowsError(try SwiftarrImage(data: svg))
+	}
+
+	// JPEG XL is also flagged untrusted by libvips, but we accept JXL uploads, so it stays enabled.
+	func testUntrustedLoader_JXLStillLoads() throws {
+		let jxl = try XCTUnwrap(Data(base64Encoded: """
+			AAAADEpYTCANCocKAAAAFGZ0eXBqeGwgAAAAAGp4bCAAAAAUanhscAAAAAD/CggQkBQ3AgAAAHticm9iRXhpZhu3AACEh/+u331v+nFZ\
+			gXSi2SjQBQl/P6K0wMYxsdXJKfxAeKC03a4QRhDnPFT+pMiOdx/o+40ZJuZRxFeAZhljeY9V9wHrXSQWCQy8PyM92LK78i/5nPCdGqFu\
+			uxo/UmShRe1qjXaVhoFsM1FQAAAAADhqeGxwgAAAAQGkAPNDEwCACpVRxg1ezvV8+aHDYtrGdYa22rawhLHZXhgkJJQKbTAIKkkA
+			"""))
+		let image = try SwiftarrImage(data: jxl)
+		XCTAssertEqual(image.size.width, 2)
+		XCTAssertEqual(image.size.height, 2)
+	}
+
+	func testUntrustedLoader_JPEGStillLoads() throws {
+		XCTAssertNoThrow(try SwiftarrImage(data: makeTestJPEG()))
+	}
 }

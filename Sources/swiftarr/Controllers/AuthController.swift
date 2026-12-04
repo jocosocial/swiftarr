@@ -111,7 +111,7 @@ struct AuthController: APIRouteCollection {
 			on: req
 		)
 		// find data.username user
-		guard let user = try await User.query(on: req.db).filter(\.$username, .custom("ilike"), data.username).first()
+		guard let user = try await User.query(on: req.db).filter(usernameMatching: data.username).first()
 		else {
 			// Spend the same bcrypt time as the wrong-key path below (password, then recovery key), so an unknown
 			// username can't be told apart from a real one.

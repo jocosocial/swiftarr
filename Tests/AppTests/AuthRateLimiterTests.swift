@@ -127,6 +127,43 @@ class AuthRateLimiterTests: XCTestCase, SwiftarrBaseTest {
 		}
 	}
 
+	// The service-account Basic auth routes check the same passwords as login, so they must count failures too.
+	func testServiceAccountBasicAuth_CountsFailedLogins() async throws {
+		Settings.shared.authRateLimitLoginFailures = 3
+		try await withApp { app in
+			try await app.asyncBoot()
+			try await app.initializeUserCache(app)
+			let headers = loginHeaders("admin", "wrong", ip: "10.0.4.1")
+			for _ in 0..<3 {
+				try await app.test(.GET, "/api/v3/client/metrics", headers: headers) { res async in
+					XCTAssertEqual(res.status, .unauthorized)
+				}
+			}
+			try await app.test(.GET, "/api/v3/client/metrics", headers: headers) { res async in
+				XCTAssertEqual(res.status, .tooManyRequests)
+			}
+			// The lockout is shared with the login route.
+			try await login(app, "admin", "wrong", ip: "10.0.4.1", expect: .tooManyRequests)
+		}
+	}
+
+	// Failures from some clients must not lock a service account out for everyone, or anyone could stop Prometheus scraping.
+	func testServiceAccountBasicAuth_NoAccountWideLockout() async throws {
+		Settings.shared.authRateLimitUsernameFailures = 3
+		try await withApp { app in
+			try await app.asyncBoot()
+			try await app.initializeUserCache(app)
+			for octet in 1...4 {
+				let headers = loginHeaders("prometheus", "wrong", ip: "10.0.5.\(octet)")
+				try await app.test(.GET, "/api/v3/client/metrics", headers: headers) { res async in
+					XCTAssertEqual(res.status, .unauthorized, "a new client IP must not inherit other IPs' failures")
+				}
+			}
+			let attempts = await authRateLimitCount(app, .username("prometheus"))
+			XCTAssertEqual(attempts, 0, "service account guesses don't count toward the account-wide bucket")
+		}
+	}
+
 	// MARK: - Password change
 
 	func testPasswordChange_WrongCurrentPasswordCountsAsFailedLogin() async throws {
