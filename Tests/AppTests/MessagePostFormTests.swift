@@ -1,10 +1,12 @@
-import XCTVapor
+import Foundation
+import Testing
+import Vapor
 
 @testable import swiftarr
 
 // Tests the Site layer's post form -> PostContentData mapping, driven by multipart bodies shaped the
 // way a browser actually submits them. Pure Swift -- no DB or network required.
-class MessagePostFormTests: XCTestCase {
+class MessagePostFormTests {
 
 	private typealias FormPart = (name: String, filename: String?, body: String)
 
@@ -45,32 +47,36 @@ class MessagePostFormTests: XCTestCase {
 		("serverPhoto2", nil, ""),
 	]
 
+	@Test
 	func testEditKeepsAnExistingImage() throws {
 		let content = try decodeForm(editFormWithOneExistingImage).buildPostContentData()
-		XCTAssertEqual(content.images.count, 1)
-		XCTAssertEqual(content.images.first?.filename, "existing.jpg")
+		#expect(content.images.count == 1)
+		#expect(content.images.first?.filename == "existing.jpg")
 		// The image has to be nil, not merely empty. processImages checks `image` first and only
 		// falls back to `filename` when it is nil, so a zero-byte image here drops the photo.
-		XCTAssertNil(content.images.first?.image)
+		#expect(content.images.first?.image == nil)
 	}
 
+	@Test
 	func testUntouchedFileInputDecodesAsEmptyData() throws {
 		// Pins the decoder behavior the test above guards against: the part is present in the body,
 		// so an optional Data decodes to empty Data rather than to nil.
 		let form = try decodeForm(editFormWithOneExistingImage)
-		XCTAssertEqual(form.localPhoto1, Data())
+		#expect(form.localPhoto1 == Data())
 	}
 
+	@Test
 	func testChoosingAPhotoUploadsIt() throws {
 		let content = try decodeForm([
 			("postText", nil, "first post"),
 			("localPhoto1", "photo.jpg", "JPEGBYTES"),
 			("serverPhoto1", nil, ""),
 		]).buildPostContentData()
-		XCTAssertEqual(content.images.count, 1)
-		XCTAssertEqual(content.images.first?.image, Data("JPEGBYTES".utf8))
+		#expect(content.images.count == 1)
+		#expect(content.images.first?.image == Data("JPEGBYTES".utf8))
 	}
 
+	@Test
 	func testUnusedPhotoSlotsAreDropped() throws {
 		let content = try decodeForm([
 			("postText", nil, "no photos here"),
@@ -79,7 +85,7 @@ class MessagePostFormTests: XCTestCase {
 			("localPhoto2", "", ""),
 			("serverPhoto2", nil, ""),
 		]).buildPostContentData()
-		XCTAssertTrue(content.images.isEmpty, "got \(content.images)")
+		#expect(content.images.isEmpty, "got \(content.images)")
 	}
 
 	private func header(username: String) -> UserHeader {
@@ -103,55 +109,60 @@ class MessagePostFormTests: XCTestCase {
 		)
 	}
 
+	@Test
 	func testCreateAnnouncementPostAsUserIsSelf() {
-		XCTAssertEqual(MessagePostContext(forType: .announcement).postAsUser, "self")
+		#expect(MessagePostContext(forType: .announcement).postAsUser == "self")
 	}
 
+	@Test
 	func testEditAnnouncementPostAsUserIsAlwaysUnselected() {
-		XCTAssertEqual(
+		#expect(
 			MessagePostContext(forType: .announcementEdit(announcement(authorUsername: PrivilegedUser.TwitarrTeam.rawValue)))
-				.postAsUser,
+				.postAsUser ==
 			""
 		)
-		XCTAssertEqual(
+		#expect(
 			MessagePostContext(forType: .announcementEdit(announcement(authorUsername: PrivilegedUser.THO.rawValue)))
-				.postAsUser,
+				.postAsUser ==
 			""
 		)
-		XCTAssertEqual(
+		#expect(
 			MessagePostContext(forType: .announcementEdit(announcement(authorUsername: PrivilegedUser.admin.rawValue)))
-				.postAsUser,
+				.postAsUser ==
 			""
 		)
-		XCTAssertEqual(
-			MessagePostContext(forType: .announcementEdit(announcement(authorUsername: "someuser"))).postAsUser,
+		#expect(
+			MessagePostContext(forType: .announcementEdit(announcement(authorUsername: "someuser"))).postAsUser ==
 			""
 		)
 	}
 
+	@Test
 	func testEditAnnouncementOmitsPostAsRadios() {
 		let ttEdit = MessagePostContext(
 			forType: .announcementEdit(announcement(authorUsername: PrivilegedUser.TwitarrTeam.rawValue))
 		)
-		XCTAssertFalse(ttEdit.showsPostAsRadios(userIsTHO: true, userIsAdmin: false))
-		XCTAssertFalse(ttEdit.showsPostAsRadios(userIsTHO: true, userIsAdmin: true))
-		XCTAssertFalse(ttEdit.showsPostAsRadios(userIsTHO: false, userIsAdmin: false))
+		#expect(!ttEdit.showsPostAsRadios(userIsTHO: true, userIsAdmin: false))
+		#expect(!ttEdit.showsPostAsRadios(userIsTHO: true, userIsAdmin: true))
+		#expect(!ttEdit.showsPostAsRadios(userIsTHO: false, userIsAdmin: false))
 
 		let thoEdit = MessagePostContext(
 			forType: .announcementEdit(announcement(authorUsername: PrivilegedUser.THO.rawValue))
 		)
-		XCTAssertFalse(thoEdit.showsPostAsRadios(userIsTHO: false, userIsAdmin: false))
-		XCTAssertFalse(thoEdit.showsPostAsRadios(userIsTHO: true, userIsAdmin: false))
+		#expect(!thoEdit.showsPostAsRadios(userIsTHO: false, userIsAdmin: false))
+		#expect(!thoEdit.showsPostAsRadios(userIsTHO: true, userIsAdmin: false))
 	}
 
+	@Test
 	func testShowsPostAsRadiosOnCreate() {
-		XCTAssertTrue(
+		#expect(
 			MessagePostContext(forType: .announcement).showsPostAsRadios(userIsTHO: true, userIsAdmin: false)
 		)
 	}
 
+	@Test
 	func testPostAsAdminRadioIsHiddenForTheAdminUser() {
-		XCTAssertFalse(MessagePostContext.showsAdminPostAsRadio(userIsAdmin: true))
-		XCTAssertTrue(MessagePostContext.showsAdminPostAsRadio(userIsAdmin: false))
+		#expect(!MessagePostContext.showsAdminPostAsRadio(userIsAdmin: true))
+		#expect(MessagePostContext.showsAdminPostAsRadio(userIsAdmin: false))
 	}
 }

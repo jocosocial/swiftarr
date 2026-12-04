@@ -1,8 +1,8 @@
 import Foundation
-import XCTVapor
+import Testing
 @testable import swiftarr
 
-final class ICSHelperTests: XCTestCase {
+final class ICSHelperTests{
 	private let owner = try! JSONDecoder().decode(
 		UserHeader.self, from: Data(#"{"userID": "\#(UUID().uuidString)", "username": "owner"}"#.utf8))
 
@@ -38,30 +38,33 @@ final class ICSHelperTests: XCTestCase {
 		return ics.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("UID:") }.map { String($0.dropFirst(4)) }
 	}
 
+	@Test
 	func testPersonalEventUIDMatchesDayPlannerUID() throws {
 		let id = UUID()
 		let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
 		let download = ICSHelper.buildPersonalEventICS(personalEvents: [makePersonalEvent(id: id, start: start)])
 		let dayPlanner = ICSHelper.buildICSFile(lfgs: [try makeFez(id: id, start: start)], contentType: .dayplanner)
-		XCTAssertEqual(uids(in: download).count, 1)
-		XCTAssertEqual(uids(in: download), uids(in: dayPlanner))
+		#expect(uids(in: download).count == 1)
+		#expect(uids(in: download) == uids(in: dayPlanner))
 	}
 
+	@Test
 	func testUIDDoesNotChangeWhenRescheduled() throws {
 		let id = UUID()
 		let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
 		let later = start.addingTimeInterval(7200)
-		XCTAssertEqual(
-			uids(in: ICSHelper.buildPersonalEventICS(personalEvents: [makePersonalEvent(id: id, start: start)])),
+		#expect(
+			uids(in: ICSHelper.buildPersonalEventICS(personalEvents: [makePersonalEvent(id: id, start: start)])) ==
 			uids(in: ICSHelper.buildPersonalEventICS(personalEvents: [makePersonalEvent(id: id, start: later)]))
 		)
-		XCTAssertEqual(
-			uids(in: ICSHelper.buildICSFile(lfgs: [try makeFez(id: id, start: start)], contentType: .dayplanner)),
+		#expect(
+			uids(in: ICSHelper.buildICSFile(lfgs: [try makeFez(id: id, start: start)], contentType: .dayplanner)) ==
 			uids(in: ICSHelper.buildICSFile(lfgs: [try makeFez(id: id, start: later)], contentType: .dayplanner))
 		)
 	}
 
+	@Test
 	func testDifferentEventsHaveDifferentUIDs() {
-		XCTAssertNotEqual(ICSHelper.stableUID(for: UUID()), ICSHelper.stableUID(for: UUID()))
+		#expect(ICSHelper.stableUID(for: UUID()) != ICSHelper.stableUID(for: UUID()))
 	}
 }

@@ -1,9 +1,9 @@
-import XCTVapor
+import Testing
 @testable import swiftarr
 
 // Tests for the RCFValidatable conformances on user-facing request structs.
 // These exercise the validation logic by feeding JSON through ValidatingJSONDecoder.
-class UserStructValidationTests: XCTestCase {
+class UserStructValidationTests {
 
 	private let decoder = ValidatingJSONDecoder()
 
@@ -15,100 +15,109 @@ class UserStructValidationTests: XCTestCase {
 
 	// MARK: - UserPasswordData
 
+	@Test
 	func testUserPassword_Valid() throws {
 		let errs = try validationErrors(
 			UserPasswordData.self,
 			#"{"currentPassword":"old","newPassword":"newPass1"}"#
 		)
-		XCTAssertEqual(errs, [])
+		#expect(errs == [])
 	}
 
+	@Test
 	func testUserPassword_TooShort_FlagsMin() throws {
 		let errs = try validationErrors(
 			UserPasswordData.self,
 			#"{"currentPassword":"old","newPassword":"\#(String(repeating: "a", count: passwordLengthRange.lowerBound - 1))"}"#
 		)
-		XCTAssertTrue(errs.contains(passwordLengthError), "errs=\(errs)")
+		#expect(errs.contains(passwordLengthError))
 	}
 
+	@Test
 	func testUserPassword_TooLong_FlagsMax() throws {
 		let longPw = String(repeating: "a", count: passwordLengthRange.upperBound + 1)
 		let errs = try validationErrors(
 			UserPasswordData.self,
 			#"{"currentPassword":"old","newPassword":"\#(longPw)"}"#
 		)
-		XCTAssertTrue(errs.contains(passwordLengthError), "errs=\(errs)")
+		#expect(errs.contains(passwordLengthError))
 	}
 
 	// MARK: - UserUsernameData
 
+	@Test
 	func testUsername_Valid() throws {
 		let errs = try validationErrors(UserUsernameData.self, #"{"username":"skyler"}"#)
-		XCTAssertEqual(errs, [])
+		#expect(errs == [])
 	}
 
+	@Test
 	func testUsername_ValidWithSeparator() throws {
 		let errs = try validationErrors(UserUsernameData.self, #"{"username":"sky.ler"}"#)
-		XCTAssertEqual(errs, [])
+		#expect(errs == [])
 	}
 
+	@Test
 	func testUsername_TooShort() throws {
 		let errs = try validationErrors(UserUsernameData.self, #"{"username":"a"}"#)
-		XCTAssertTrue(errs.contains("username has a 2 character minimum"), "errs=\(errs)")
+		#expect(errs.contains("username has a 2 character minimum"))
 	}
 
+	@Test
 	func testUsername_TooLong() throws {
 		let long = String(repeating: "a", count: 51)
 		let errs = try validationErrors(UserUsernameData.self, #"{"username":"\#(long)"}"#)
-		XCTAssertTrue(errs.contains("username has a 50 character limit"), "errs=\(errs)")
+		#expect(errs.contains("username has a 50 character limit"))
 	}
 
+	@Test
 	func testUsername_InvalidCharacters() throws {
 		let errs = try validationErrors(UserUsernameData.self, #"{"username":"sky ler"}"#)
-		XCTAssertTrue(
-			errs.contains(where: { $0.starts(with: "username can only contain alphanumeric") }),
-			"errs=\(errs)"
-		)
+		#expect(errs.contains(where: { $0.starts(with: "username can only contain alphanumeric") }))
 	}
 
+	@Test
 	func testUsername_StartsWithSeparator() throws {
 		let errs = try validationErrors(UserUsernameData.self, #"{"username":".skyler"}"#)
-		XCTAssertTrue(errs.contains("username must start with a letter or number"), "errs=\(errs)")
+		#expect(errs.contains("username must start with a letter or number"))
 	}
 
+	@Test
 	func testUsername_EndsWithSeparator() throws {
 		let errs = try validationErrors(UserUsernameData.self, #"{"username":"skyler."}"#)
-		XCTAssertTrue(
-			errs.contains(where: { $0.starts(with: "Username separator chars") }),
-			"errs=\(errs)"
-		)
+		#expect(errs.contains(where: { $0.starts(with: "Username separator chars") }))
 	}
 
 	// MARK: - UserVerifyData
 
+	@Test
 	func testUserVerify_Valid6Char() throws {
 		let errs = try validationErrors(UserVerifyData.self, #"{"verification":"abc123"}"#)
-		XCTAssertEqual(errs, [])
+		#expect(errs == [])
 	}
 
+	@Test
 	func testUserVerify_ValidWithSpace() throws {
 		let errs = try validationErrors(UserVerifyData.self, #"{"verification":"abc 123"}"#)
-		XCTAssertEqual(errs, [])
+		#expect(errs == [])
 	}
 
+	@Test
 	func testUserVerify_SevenAlphanumeric_Fails() throws {
 		let errs = try validationErrors(UserVerifyData.self, #"{"verification":"abc1234"}"#)
-		XCTAssertEqual(errs.count, 1)
+		#expect(errs.count == 1)
 	}
 
+	@Test
 	func testUserVerify_TooShort_Fails() throws {
 		let errs = try validationErrors(UserVerifyData.self, #"{"verification":"abc"}"#)
-		XCTAssertEqual(errs.count, 1)
+		#expect(errs.count == 1)
 	}
 
+	@Test
 	func testUserVerify_TooLong_Fails() throws {
 		let errs = try validationErrors(UserVerifyData.self, #"{"verification":"abc12345"}"#)
-		XCTAssertEqual(errs.count, 1)
+		#expect(errs.count == 1)
 	}
 
 	// MARK: - UserCreateData
@@ -128,41 +137,48 @@ class UserStructValidationTests: XCTestCase {
 		return "{" + fields.joined(separator: ",") + "}"
 	}
 
+	@Test
 	func testUserCreate_Valid_NoVerification() throws {
-		XCTAssertEqual(try validationErrors(UserCreateData.self, userCreateJSON()), [])
+		#expect(try validationErrors(UserCreateData.self, userCreateJSON()) == [])
 	}
 
+	@Test
 	func testUserCreate_Valid_WithVerification() throws {
 		let json = userCreateJSON(verification: "abc123")
-		XCTAssertEqual(try validationErrors(UserCreateData.self, json), [])
+		#expect(try validationErrors(UserCreateData.self, json) == [])
 	}
 
+	@Test
 	func testUserCreate_Valid_VerificationWithSpaces_NormalizedThenAccepted() throws {
 		// "abc 123" → "abc123" after lowercased + space-strip; 6 alphanumeric → valid
 		let json = userCreateJSON(verification: "abc 123")
-		XCTAssertEqual(try validationErrors(UserCreateData.self, json), [])
+		#expect(try validationErrors(UserCreateData.self, json) == [])
 	}
 
+	@Test
 	func testUserCreate_PasswordTooShort() throws {
 		let errs = try validationErrors(UserCreateData.self, userCreateJSON(password: "abc"))
-		XCTAssertTrue(errs.contains(passwordLengthError), "errs=\(errs)")
+		#expect(errs.contains(passwordLengthError))
 	}
 
+	@Test
 	func testUserCreate_BadUsername_PropagatesUsernameValidations() throws {
 		let errs = try validationErrors(UserCreateData.self, userCreateJSON(username: "x"))
-		XCTAssertTrue(errs.contains("username has a 2 character minimum"), "errs=\(errs)")
+		#expect(errs.contains("username has a 2 character minimum"))
 	}
 
+	@Test
 	func testUserCreate_VerificationWrongLength_Fails() throws {
 		let json = userCreateJSON(verification: "abc1234")
 		let errs = try validationErrors(UserCreateData.self, json)
-		XCTAssertTrue(errs.contains(where: { $0.contains("Malformed registration code") }), "errs=\(errs)")
+		#expect(errs.contains(where: { $0.contains("Malformed registration code") }))
 	}
 
+	@Test
 	func testUserCreate_VerificationNonAlphanumeric_Fails() throws {
 		let json = userCreateJSON(verification: "abc-12")
 		let errs = try validationErrors(UserCreateData.self, json)
-		XCTAssertTrue(errs.contains(where: { $0.contains("Malformed registration code") }), "errs=\(errs)")
+		#expect(errs.contains(where: { $0.contains("Malformed registration code") }))
 	}
 
 	// MARK: - UserUsernameLookupData
@@ -171,71 +187,71 @@ class UserStructValidationTests: XCTestCase {
 		#"{"registrationCode":"\#(registrationCode)","recoveryKey":"\#(recoveryKey)"}"#
 	}
 
+	@Test
 	func testUsernameLookup_ValidPassword() throws {
-		XCTAssertEqual(try validationErrors(UserUsernameLookupData.self, usernameLookupJSON()), [])
+		#expect(try validationErrors(UserUsernameLookupData.self, usernameLookupJSON()) == [])
 	}
 
+	@Test
 	func testUsernameLookup_ValidRecoveryKey() throws {
-		XCTAssertEqual(
-			try validationErrors(UserUsernameLookupData.self, usernameLookupJSON(recoveryKey: "word word word")),
+		#expect(
+			try validationErrors(UserUsernameLookupData.self, usernameLookupJSON(recoveryKey: "word word word")) ==
 			[]
 		)
 	}
 
+	@Test
 	func testUsernameLookup_SpacedRegistrationCode_Accepted() throws {
-		XCTAssertEqual(
-			try validationErrors(UserUsernameLookupData.self, usernameLookupJSON(registrationCode: "abc 123")),
+		#expect(
+			try validationErrors(UserUsernameLookupData.self, usernameLookupJSON(registrationCode: "abc 123")) ==
 			[]
 		)
 	}
 
+	@Test
 	func testUsernameLookup_MalformedRegistrationCode() throws {
 		let errs = try validationErrors(UserUsernameLookupData.self, usernameLookupJSON(registrationCode: "abc"))
-		XCTAssertTrue(errs.contains(where: { $0.contains("Malformed registration code") }), "errs=\(errs)")
+		#expect(errs.contains(where: { $0.contains("Malformed registration code") }))
 	}
 
+	@Test
 	func testUsernameLookup_RecoveryKeyTooShort() throws {
 		let errs = try validationErrors(UserUsernameLookupData.self, usernameLookupJSON(recoveryKey: "abcde"))
-		XCTAssertTrue(errs.contains("password/recovery code has a 6 character minimum"), "errs=\(errs)")
+		#expect(errs.contains("password/recovery code has a 6 character minimum"))
 	}
 
+	@Test
 	func testUsernameLookup_RegistrationCodeAsBothFactors_Rejected() throws {
 		let errs = try validationErrors(
 			UserUsernameLookupData.self,
 			usernameLookupJSON(registrationCode: "abc123", recoveryKey: "abc123")
 		)
-		XCTAssertTrue(
-			errs.contains("recovery key cannot be a registration code; provide your password or recovery key"),
-			"errs=\(errs)"
-		)
+		#expect(errs.contains("recovery key cannot be a registration code; provide your password or recovery key"))
 	}
 
+	@Test
 	func testUsernameLookup_DifferentRegistrationCodeAsSecondFactor_Rejected() throws {
 		let errs = try validationErrors(
 			UserUsernameLookupData.self,
 			usernameLookupJSON(registrationCode: "abc123", recoveryKey: "xyz789")
 		)
-		XCTAssertTrue(
-			errs.contains("recovery key cannot be a registration code; provide your password or recovery key"),
-			"errs=\(errs)"
-		)
+		#expect(errs.contains("recovery key cannot be a registration code; provide your password or recovery key"))
 	}
 
+	@Test
 	func testUsernameLookup_SpacedRegistrationCodeAsSecondFactor_Rejected() throws {
 		let errs = try validationErrors(
 			UserUsernameLookupData.self,
 			usernameLookupJSON(registrationCode: "abc123", recoveryKey: "ABC 123")
 		)
-		XCTAssertTrue(
-			errs.contains("recovery key cannot be a registration code; provide your password or recovery key"),
-			"errs=\(errs)"
-		)
+		#expect(errs.contains("recovery key cannot be a registration code; provide your password or recovery key"))
 	}
 
 	// MARK: - User.storedVerificationValues
 
+	@Test
 	func testStoredVerificationValues_IncludesSpentAndUnspentForms() {
-		XCTAssertEqual(User.storedVerificationValues(for: "AbC 123"), ["abc123", "*abc123"])
-		XCTAssertEqual(User.storedVerificationValues(for: "*abc123"), ["abc123", "*abc123"])
+		#expect(User.storedVerificationValues(for: "AbC 123") == ["abc123", "*abc123"])
+		#expect(User.storedVerificationValues(for: "*abc123") == ["abc123", "*abc123"])
 	}
 }
