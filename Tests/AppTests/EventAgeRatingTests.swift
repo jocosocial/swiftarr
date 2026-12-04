@@ -1,10 +1,13 @@
 import Fluent
-import XCTVapor
+import Testing
+import Vapor
 
 @testable import swiftarr
 
+extension SharedAppTests {
+
 // Optional age rating on schedule events (issue #489).
-class EventAgeRatingTests: XCTestCase, SwiftarrBaseTest {
+class EventAgeRatingTests: SwiftarrBaseTest {
 
 	private func makeEvent(
 		_ app: Application,
@@ -27,16 +30,18 @@ class EventAgeRatingTests: XCTestCase, SwiftarrBaseTest {
 		return event
 	}
 
+	@Test
 	func testEventDataIncludesAgeRating() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.prefix(8).lowercased()
 			let rated = try await makeEvent(app, title: "Rated \(suffix)", ageRating: .adultsOnly, uid: "age-rated-\(suffix)")
 			let unrated = try await makeEvent(app, title: "Unrated \(suffix)", ageRating: nil, uid: "age-unrated-\(suffix)")
-			XCTAssertEqual(try EventData(rated).ageRating, .adultsOnly)
-			XCTAssertNil(try EventData(unrated).ageRating)
+			#expect(try EventData(rated).ageRating == .adultsOnly)
+			#expect(try EventData(unrated).ageRating == nil)
 		}
 	}
 
+	@Test
 	func testAgeRatingFilter() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.prefix(8).lowercased()
@@ -48,12 +53,12 @@ class EventAgeRatingTests: XCTestCase, SwiftarrBaseTest {
 				.GET,
 				"/api/v3/events?ageRating=adultsOnly&search=\(suffix)",
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok)
+					try #require(res.status == .ok)
 					let events = try res.content.decode([EventData].self)
-					XCTAssertTrue(events.contains { $0.eventID == adults.id })
-					XCTAssertFalse(events.contains { $0.eventID == all.id })
-					XCTAssertFalse(events.contains { $0.eventID == none.id })
-					XCTAssertEqual(events.first { $0.eventID == adults.id }?.ageRating, .adultsOnly)
+					#expect(events.contains { $0.eventID == adults.id })
+					#expect(!events.contains { $0.eventID == all.id })
+					#expect(!events.contains { $0.eventID == none.id })
+					#expect(events.first { $0.eventID == adults.id }?.ageRating == .adultsOnly)
 				}
 			)
 
@@ -61,11 +66,11 @@ class EventAgeRatingTests: XCTestCase, SwiftarrBaseTest {
 				.GET,
 				"/api/v3/events?ageRating=unrated&search=\(suffix)",
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok)
+					try #require(res.status == .ok)
 					let events = try res.content.decode([EventData].self)
-					XCTAssertTrue(events.contains { $0.eventID == none.id })
-					XCTAssertFalse(events.contains { $0.eventID == adults.id })
-					XCTAssertFalse(events.contains { $0.eventID == all.id })
+					#expect(events.contains { $0.eventID == none.id })
+					#expect(!events.contains { $0.eventID == adults.id })
+					#expect(!events.contains { $0.eventID == all.id })
 				}
 			)
 
@@ -73,9 +78,11 @@ class EventAgeRatingTests: XCTestCase, SwiftarrBaseTest {
 				.GET,
 				"/api/v3/events?ageRating=bogus",
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .badRequest)
+					#expect(res.status == .badRequest)
 				}
 			)
 		}
 	}
+}
+
 }

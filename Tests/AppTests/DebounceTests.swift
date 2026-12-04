@@ -1,10 +1,10 @@
 import Testing
-import XCTVapor
+import Vapor
 
 @testable import swiftarr
 
-// Has to be serialized because user cache is global, not instance-specific.
-@Suite(.serialized)
+extension SharedAppTests {
+
 class DebounceTests {
 	static func suffix() -> String { UUID().uuidString.prefix(8).lowercased() }
     static func makeUser(_ app: Application, username: String, accessLevel: UserAccessLevel) async throws -> User {
@@ -54,10 +54,7 @@ class DebounceTests {
             )
             try await post.save(on: app.db)
             let token = try await tokenFor(app, user: poster)
-            
-            // The cache is built from Redis, which is not reachable until the app has booted.
-            try await app.asyncBoot()
-            try await app.initializeUserCache(app)
+            try await app.updateUser(poster.requireID())
 
             return Fixture(category: category, forum: forum, post: post, poster: poster, token: token)
         }
@@ -177,6 +174,7 @@ class DebounceTests {
                 let postText = "Post the same thing"
                 let poster2 = try await makeUser(app, username: "debounce-poster-\(suffix)-2", accessLevel: .verified)
                 let token2 = try await tokenFor(app, user: poster2)
+                try await app.updateUser(poster2.requireID())
                 let fixture = try await makeFixture(app, suffix: suffix, postText: postText, idempotencyKey: UUID())
                 let body = """
                     {"text":"\(postText)", "images": [], "idempotencyKey": "\(fixture.post.idempotencyKey!)"}
@@ -226,10 +224,7 @@ class DebounceTests {
             try await post.save(on: app.db)
             let token = try await tokenFor(app, user: poster)
             let participantToken = try await tokenFor(app, user: participant)
-            
-            // The cache is built from Redis, which is not reachable until the app has booted.
-            try await app.asyncBoot()
-            try await app.initializeUserCache(app)
+            try await app.updateUsers([poster.requireID(), participant.requireID()])
 
             return Fixture(fez: fez, post: post, poster: poster, posterToken: token, participant: participant, participantToken: participantToken)
         }
@@ -370,4 +365,5 @@ class DebounceTests {
             }
         }
     }
+}
 }

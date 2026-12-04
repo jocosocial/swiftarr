@@ -1,9 +1,10 @@
-import XCTVapor
-import XCTest
-
+import Testing
+import Vapor
 @testable import swiftarr
 
-final class BoardgameControllerTests: XCTestCase, SwiftarrBaseTest {
+extension SharedAppTests {
+
+final class BoardgameControllerTests: SwiftarrBaseTest {
 
 	private func makeGame(_ name: String, expands: UUID? = nil) -> Boardgame {
 		let game = Boardgame()
@@ -18,6 +19,7 @@ final class BoardgameControllerTests: XCTestCase, SwiftarrBaseTest {
 
 	// The expansions endpoint documents the base game as the first element. Expansions are
 	// saved before the base game here so an unordered query returns them first.
+	@Test
 	func testExpansions_BaseGameComesFirst() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.prefix(8).lowercased()
@@ -37,12 +39,14 @@ final class BoardgameControllerTests: XCTestCase, SwiftarrBaseTest {
 				.GET,
 				"/api/v3/boardgames/expansions/\(try expansionB.requireID())",
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok)
+					try #require(res.status == .ok)
 					let data = try res.content.decode(BoardgameResponseData.self)
-					XCTAssertEqual(data.gameArray.count, 3)
-					XCTAssertEqual(data.gameArray.first?.gameID, baseID)
+					#expect(data.gameArray.count == 3)
+					#expect(data.gameArray.first?.gameID == baseID)
 				}
 			)
 		}
 	}
+}
+
 }

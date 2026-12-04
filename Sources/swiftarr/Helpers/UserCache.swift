@@ -334,6 +334,53 @@ extension Application {
 		}
 		return nil
 	}
+		@discardableResult
+		public func updateUser(_ userUUID: UUID) async throws -> UserCacheData {
+			let cacheData = try await getUpdatedUserCacheData(userUUID)
+			let cacheLock = locks.lock(for: Application.UserCacheLockKey.self)
+			// It's possible another thread could add this cache entry while this thread is
+			// building it. That's okay.
+			cacheLock.withLock {
+				Application.userCacheStorage.cacheUser(cacheData)
+			}
+			return cacheData
+		}
+
+		public func updateUsers(_ uuids: [UUID]) async throws {
+			let cacheData = try await withThrowingTaskGroup(of: UserCacheData.self, returning: [UserCacheData].self) {
+				group in
+				for userID in uuids {
+					group.addTask { try await self.getUpdatedUserCacheData(userID) }
+				}
+				var results = [UserCacheData]()
+				for try await ucd in group {
+					results.append(ucd)
+				}
+				return results
+			}
+
+			let cacheLock = locks.lock(for: Application.UserCacheLockKey.self)
+			cacheLock.withLock {
+				cacheData.forEach { userCacheData in
+					Application.userCacheStorage.cacheUser(userCacheData)
+				}
+			}
+		}
+
+		private func getUpdatedUserCacheData(_ userID: UUID) async throws -> UserCacheData {
+			async let user = User.query(on: db).filter(\.$id == userID)
+				.with(\.$token)
+				.with(\.$roles)
+				.with(\.$muteWords)
+				.first()
+			async let blocks = try redis.getBlocks(for: userID)
+			guard let user = try await user else {
+				throw Abort(.internalServerError, reason: "user not found")
+			}
+			let mutewords = user.muteWords.map { $0.word }
+			let cacheData = try await UserCacheData(userID: userID, user: user, blocks: blocks, mutewords: mutewords)
+			return cacheData
+		}
 }
 
 extension Request {
@@ -482,50 +529,11 @@ extension Request {
 		// MARK: updating
 		@discardableResult
 		public func updateUser(_ userUUID: UUID) async throws -> UserCacheData {
-			let cacheData = try await getUpdatedUserCacheData(userUUID)
-			let cacheLock = request.application.locks.lock(for: Application.UserCacheLockKey.self)
-			// It's possible another thread could add this cache entry while this thread is
-			// building it. That's okay.
-			cacheLock.withLock {
-				Application.userCacheStorage.cacheUser(cacheData)
-			}
-			return cacheData
+			return try await request.application.updateUser(userUUID)
 		}
 
 		public func updateUsers(_ uuids: [UUID]) async throws {
-			let cacheData = try await withThrowingTaskGroup(of: UserCacheData.self, returning: [UserCacheData].self) {
-				group in
-				for userID in uuids {
-					group.addTask { try await getUpdatedUserCacheData(userID) }
-				}
-				var results = [UserCacheData]()
-				for try await ucd in group {
-					results.append(ucd)
-				}
-				return results
-			}
-
-			let cacheLock = request.application.locks.lock(for: Application.UserCacheLockKey.self)
-			cacheLock.withLock {
-				cacheData.forEach { userCacheData in
-					Application.userCacheStorage.cacheUser(userCacheData)
-				}
-			}
-		}
-
-		private func getUpdatedUserCacheData(_ userID: UUID) async throws -> UserCacheData {
-			async let user = User.query(on: request.db).filter(\.$id == userID)
-				.with(\.$token)
-				.with(\.$roles)
-				.with(\.$muteWords)
-				.first()
-			async let blocks = try request.redis.getBlocks(for: userID)
-			guard let user = try await user else {
-				throw Abort(.internalServerError, reason: "user not found")
-			}
-			let mutewords = user.muteWords.map { $0.word }
-			let cacheData = try await UserCacheData(userID: userID, user: user, blocks: blocks, mutewords: mutewords)
-			return cacheData
+			return try await request.application.updateUsers(uuids)
 		}
 	}
 }

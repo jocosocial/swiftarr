@@ -2,6 +2,8 @@
 import XCTVapor
 import Testing
 
+extension SharedAppTests {
+
 struct RobotsTests: SwiftarrBaseTest {
 	@Test("robots.txt lets search engines crawl (to see noindex) but blocks AI crawlers")
 	func testRobotsTxt() async throws {
@@ -30,4 +32,6 @@ struct RobotsTests: SwiftarrBaseTest {
 			})
 		}
 	}
+}
+
 }
