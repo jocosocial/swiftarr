@@ -1,35 +1,41 @@
-import XCTVapor
+import Testing
+import Vapor
 @testable import swiftarr
 
-class PaginationTests: XCTestCase {
+class PaginationTests {
 
+	@Test
 	func testDefaults() {
 		let pagination = Pagination(start: nil, limit: nil, maxPageSize: 200)
-		XCTAssertEqual(pagination.start, 0)
-		XCTAssertEqual(pagination.limit, 50)
-		XCTAssertEqual(pagination.range, 0..<50)
+		#expect(pagination.start == 0)
+		#expect(pagination.limit == 50)
+		#expect(pagination.range == 0..<50)
 	}
 
+	@Test
 	func testStartClampsNegativeValues() {
-		XCTAssertEqual(Pagination(start: -1, limit: nil, maxPageSize: 200).start, 0)
-		XCTAssertEqual(Pagination(start: nil, limit: nil, defaultStart: -5, maxPageSize: 200).start, 0)
+		#expect(Pagination(start: -1, limit: nil, maxPageSize: 200).start == 0)
+		#expect(Pagination(start: nil, limit: nil, defaultStart: -5, maxPageSize: 200).start == 0)
 	}
 
+	@Test
 	func testPreservesValuesAndBuildsRange() {
 		let pagination = Pagination(start: 12, limit: 25, maxPageSize: 200)
-		XCTAssertEqual(pagination.start, 12)
-		XCTAssertEqual(pagination.limit, 25)
-		XCTAssertEqual(pagination.range, 12..<37)
+		#expect(pagination.start == 12)
+		#expect(pagination.limit == 25)
+		#expect(pagination.range == 12..<37)
 	}
 
+	@Test
 	func testLimitClampsToNonzeroBounds() {
-		XCTAssertEqual(Pagination(start: nil, limit: 0, maxPageSize: 200).limit, 1)
-		XCTAssertEqual(Pagination(start: nil, limit: -10, maxPageSize: 200).limit, 1)
-		XCTAssertEqual(Pagination(start: nil, limit: nil, defaultLimit: 0, maxPageSize: 200).limit, 1)
-		XCTAssertEqual(Pagination(start: nil, limit: 201, maxPageSize: 200).limit, 200)
-		XCTAssertEqual(Pagination(start: nil, limit: 10, maxPageSize: 0).limit, 1)
+		#expect(Pagination(start: nil, limit: 0, maxPageSize: 200).limit == 1)
+		#expect(Pagination(start: nil, limit: -10, maxPageSize: 200).limit == 1)
+		#expect(Pagination(start: nil, limit: nil, defaultLimit: 0, maxPageSize: 200).limit == 1)
+		#expect(Pagination(start: nil, limit: 201, maxPageSize: 200).limit == 200)
+		#expect(Pagination(start: nil, limit: 10, maxPageSize: 0).limit == 1)
 	}
 
+	@Test
 	func testDecodesRequestQuery() {
 		let app = Application(.testing)
 		defer { app.shutdown() }
@@ -40,8 +46,8 @@ class PaginationTests: XCTestCase {
 			on: app.eventLoopGroup.next()
 		)
 		let pagination = Pagination(on: req, defaultLimit: 30, maxPageSize: 200)
-		XCTAssertEqual(pagination.start, 12)
-		XCTAssertEqual(pagination.limit, 200)
-		XCTAssertEqual(pagination.range, 12..<212)
+		#expect(pagination.start == 12)
+		#expect(pagination.limit == 200)
+		#expect(pagination.range == 12..<212)
 	}
 }

@@ -63,8 +63,12 @@ final class PerformerSearchTests: XCTestCase, SwiftarrBaseTest {
 			try await app.asyncBoot()
 			try await app.initializeUserCache(app)
 
-			try await makeOfficialPerformer(app, name: "Sam Reich", organization: "Dropout")
-			try await makeOfficialPerformer(app, name: "Someone Else", organization: "Other Company")
+			let sam = try await makeOfficialPerformer(app, name: "Sam Reich", organization: "Dropout")
+			let someone = try await makeOfficialPerformer(app, name: "Someone Else", organization: "Other Company")
+			defer {
+				try? await sam.delete(force: true, on: app.db)
+				try? await someone.delete(force: true, on: app.db)
+			}
 
 			try await app.test(.GET, "/api/v3/performer/official?search=dropout", headers: bearer(token)) { res async throws in
 				XCTAssertEqual(res.status, .ok, "body=\(String(buffer: res.body))")
@@ -84,8 +88,12 @@ final class PerformerSearchTests: XCTestCase, SwiftarrBaseTest {
 			try await app.asyncBoot()
 			try await app.initializeUserCache(app)
 
-			try await makeOfficialPerformer(app, name: "Jonathan Coulton", title: "Musician")
-			try await makeOfficialPerformer(app, name: "Bio Person", bio: "Known for narwhal-related folk songs.")
+			let joco = try await makeOfficialPerformer(app, name: "Jonathan Coulton", title: "Musician")
+			let bio = try await makeOfficialPerformer(app, name: "Bio Person", bio: "Known for narwhal-related folk songs.")
+			defer {
+				try? await joco.delete(force: true, on: app.db)
+				try? await bio.delete(force: true, on: app.db)
+			}
 
 			try await app.test(.GET, "/api/v3/performer/official?search=musician", headers: bearer(token)) { res async throws in
 				XCTAssertEqual(res.status, .ok, "body=\(String(buffer: res.body))")
@@ -110,7 +118,10 @@ final class PerformerSearchTests: XCTestCase, SwiftarrBaseTest {
 			try await app.asyncBoot()
 			try await app.initializeUserCache(app)
 
-			try await makeOfficialPerformer(app, name: "Zzyzx Performer")
+			let zzyzx = try await makeOfficialPerformer(app, name: "Zzyzx Performer")
+			defer {
+				try? await zzyzx.delete(force: true, on: app.db)
+			}
 
 			try await app.test(.GET, "/api/v3/performer/official?search=nonexistentsearchterm", headers: bearer(token)) { res async throws in
 				XCTAssertEqual(res.status, .ok, "body=\(String(buffer: res.body))")

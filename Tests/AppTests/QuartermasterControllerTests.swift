@@ -1,4 +1,5 @@
 import Fluent
+import Testing
 import XCTVapor
 @testable import swiftarr
 
@@ -10,7 +11,7 @@ import XCTVapor
 
 // MARK: - DTO Validation
 
-class QuartermasterValidationTests: XCTestCase {
+class QuartermasterValidationTests {
 
 	private let decoder = ValidatingJSONDecoder()
 
@@ -25,175 +26,189 @@ class QuartermasterValidationTests: XCTestCase {
 
 	// MARK: - QuartermasterCreateData — location required when hiding name
 
-	func testCreate_HideOwnerNameWithoutLocation_Throws() {
+	@Test
+	func testCreate_HideOwnerNameWithoutLocation_Throws() throws {
 		let json = #"{"category":"have","hideOwnerName":true,"items":[{"itemName":"Widget"}]}"#
-		XCTAssertThrowsError(try validationErrors(QuartermasterCreateData.self, json)) { err in
-			let abort = err as? Abort
-			XCTAssertEqual(abort?.status, .badRequest)
-			XCTAssertTrue(abort?.reason.contains("location") ?? false)
-		}
+		let abort = try #require(throws: Abort.self) { try validationErrors(QuartermasterCreateData.self, json) }
+		#expect(abort.status == .badRequest)
+		#expect(abort.reason.contains("location"))
 	}
 
+	@Test
 	func testCreate_NoLocationNoHide_PassesCrossFieldCheck() throws {
 		let json = #"{"category":"have","items":[{"itemName":"Widget"}]}"#
 		let errs = try validationErrors(QuartermasterCreateData.self, json)
-		XCTAssertFalse(errs.contains { $0.contains("location") },
+		#expect(!errs.contains { $0.contains("location") },
 			"location should not be required when hideOwnerName is absent/false")
 	}
 
+	@Test
 	func testCreate_HideOwnerNameWithLocation_PassesCrossFieldCheck() throws {
 		let json = #"{"category":"need","location":"Deck 5","hideOwnerName":true,"items":[{"itemName":"Widget"}]}"#
 		let errs = try validationErrors(QuartermasterCreateData.self, json)
-		XCTAssertFalse(errs.contains { $0.contains("location") && $0.contains("hid") })
+		#expect(!errs.contains { $0.contains("location") && $0.contains("hid") })
 	}
 
 	// MARK: - QuartermasterCreateData — items array bounds
 
+	@Test
 	func testCreate_EmptyItemsArray_FailsValidation() throws {
 		let json = #"{"category":"have","location":"Deck 5","items":[]}"#
 		let errs = try validationErrors(QuartermasterCreateData.self, json)
-		XCTAssertTrue(errs.contains("must include at least one item"), "errs=\(errs)")
+		#expect(errs.contains("must include at least one item"))
 	}
 
+	@Test
 	func testCreate_11Items_FailsValidation() throws {
 		let items = Array(repeating: #"{"itemName":"Widget"}"#, count: 11).joined(separator: ",")
 		let json = #"{"category":"have","location":"Deck 5","items":[\#(items)]}"#
 		let errs = try validationErrors(QuartermasterCreateData.self, json)
-		XCTAssertTrue(errs.contains("cannot create more than 10 items at once"), "errs=\(errs)")
+		#expect(errs.contains("cannot create more than 10 items at once"))
 	}
 
+	@Test
 	func testCreate_10Items_PassesValidation() throws {
 		let items = Array(repeating: #"{"itemName":"Widget"}"#, count: 10).joined(separator: ",")
 		let json = #"{"category":"have","location":"Deck 5","items":[\#(items)]}"#
-		XCTAssertNoThrow(try validationErrors(QuartermasterCreateData.self, json))
+		try validationErrors(QuartermasterCreateData.self, json)
 	}
 
 	// MARK: - QuartermasterCreateData — per-item itemName bounds
 
-	func testCreate_ItemNameTooShort_Throws() {
+	@Test
+	func testCreate_ItemNameTooShort_Throws() throws {
 		let json = #"{"category":"have","location":"Deck 5","items":[{"itemName":"x"}]}"#
-		XCTAssertThrowsError(try validationErrors(QuartermasterCreateData.self, json)) { err in
-			let abort = err as? Abort
-			XCTAssertEqual(abort?.status, .badRequest)
-			XCTAssertTrue(abort?.reason.contains("2 character minimum") ?? false, "reason=\(abort?.reason ?? "")")
-		}
+		let abort = try #require(throws: Abort.self) { try validationErrors(QuartermasterCreateData.self, json) }
+		#expect(abort.status == .badRequest)
+		#expect(abort.reason.contains("2 character minimum"))
 	}
 
-	func testCreate_ItemNameTooLong_Throws() {
+	@Test
+	func testCreate_ItemNameTooLong_Throws() throws {
 		let name = String(repeating: "a", count: 101)
 		let json = #"{"category":"have","location":"Deck 5","items":[{"itemName":"\#(name)"}]}"#
-		XCTAssertThrowsError(try validationErrors(QuartermasterCreateData.self, json)) { err in
-			let abort = err as? Abort
-			XCTAssertEqual(abort?.status, .badRequest)
-			XCTAssertTrue(abort?.reason.contains("100 character limit") ?? false)
-		}
+		let abort = try #require(throws: Abort.self) {try validationErrors(QuartermasterCreateData.self, json) }
+		#expect(abort.status == .badRequest)
+		#expect(abort.reason.contains("100 character limit"))
 	}
 
-	func testCreate_ItemDescriptionTooLong_Throws() {
+	@Test
+	func testCreate_ItemDescriptionTooLong_Throws() throws {
 		let desc = String(repeating: "a", count: 2049)
 		let json = #"{"category":"have","location":"Deck 5","items":[{"itemName":"Widget","itemDescription":"\#(desc)"}]}"#
-		XCTAssertThrowsError(try validationErrors(QuartermasterCreateData.self, json)) { err in
-			let abort = err as? Abort
-			XCTAssertEqual(abort?.status, .badRequest)
-			XCTAssertTrue(abort?.reason.contains("2048 character limit") ?? false)
-		}
+		let abort = try #require(throws: Abort.self) { try validationErrors(QuartermasterCreateData.self, json) }
+		#expect(abort.status == .badRequest)
+		#expect(abort.reason.contains("2048 character limit"))
 	}
 
 	// MARK: - QuartermasterCreateData — shared location bounds
 
+	@Test
 	func testCreate_LocationTooShort_FailsValidation() throws {
 		let json = #"{"category":"have","location":"ab","items":[{"itemName":"Widget"}]}"#
 		let errs = try validationErrors(QuartermasterCreateData.self, json)
-		XCTAssertTrue(errs.contains("location field has a 3 character minimum"), "errs=\(errs)")
+		#expect(errs.contains("location field has a 3 character minimum"))
 	}
 
+	@Test
 	func testCreate_LocationTooLong_FailsValidation() throws {
 		let loc = String(repeating: "a", count: 101)
 		let json = #"{"category":"have","location":"\#(loc)","items":[{"itemName":"Widget"}]}"#
 		let errs = try validationErrors(QuartermasterCreateData.self, json)
-		XCTAssertTrue(errs.contains("location field has a 100 character limit"), "errs=\(errs)")
+		#expect(errs.contains("location field has a 100 character limit"))
 	}
 
 	// MARK: - QuartermasterCreateData — happy paths
 
+	@Test
 	func testCreate_HappyPath_WithLocation() throws {
 		let json = #"{"category":"have","location":"Deck 5","items":[{"itemName":"Widget","itemDescription":"Nice widget"}]}"#
 		let errs = try validationErrors(QuartermasterCreateData.self, json)
-		XCTAssertEqual(errs, [], "unexpected validation errors: \(errs)")
+		#expect(errs == [])
 	}
 
+	@Test
 	func testCreate_HappyPath_NoLocationNoHide() throws {
 		let json = #"{"category":"need","items":[{"itemName":"Sunscreen"}]}"#
 		let errs = try validationErrors(QuartermasterCreateData.self, json)
-		XCTAssertEqual(errs, [], "unexpected validation errors: \(errs)")
+		#expect(errs == [])
 	}
 
+	@Test
 	func testCreate_HappyPath_WithLocationAndHide() throws {
 		let json = #"{"category":"have","location":"Lido Deck","hideOwnerName":true,"items":[{"itemName":"Sunscreen"},{"itemName":"Hat"}]}"#
 		let errs = try validationErrors(QuartermasterCreateData.self, json)
-		XCTAssertEqual(errs, [], "unexpected validation errors: \(errs)")
+		#expect(errs == [])
 	}
 
 	// MARK: - QuartermasterContentData (update) — location required when hiding name
 
-	func testUpdate_HideOwnerNameWithoutLocation_Throws() {
+	@Test
+	func testUpdate_HideOwnerNameWithoutLocation_Throws() throws {
 		let json = #"{"category":"have","itemName":"Widget","hideOwnerName":true}"#
-		XCTAssertThrowsError(try validationErrors(QuartermasterContentData.self, json)) { err in
-			XCTAssertEqual((err as? Abort)?.status, .badRequest)
-		}
+		let err = try #require(throws: Abort.self) { try validationErrors(QuartermasterContentData.self, json) }
+		#expect(err.status == .badRequest)
 	}
 
+	@Test
 	func testUpdate_NoLocationNoHide_PassesCrossFieldCheck() throws {
 		let json = #"{"category":"have","itemName":"Widget"}"#
 		let errs = try validationErrors(QuartermasterContentData.self, json)
-		XCTAssertFalse(errs.contains { $0.contains("location") },
+		#expect(!errs.contains { $0.contains("location") },
 			"location should not be required when hideOwnerName is absent/false")
 	}
 
 	// MARK: - QuartermasterContentData — itemName bounds
 
+	@Test
 	func testUpdate_ItemNameTooShort_FailsValidation() throws {
 		let json = #"{"category":"have","itemName":"x","location":"Deck 5"}"#
 		let errs = try validationErrors(QuartermasterContentData.self, json)
-		XCTAssertTrue(errs.contains("itemName field has a 2 character minimum"), "errs=\(errs)")
+		#expect(errs.contains("itemName field has a 2 character minimum"))
 	}
 
+	@Test
 	func testUpdate_ItemNameTooLong_FailsValidation() throws {
 		let name = String(repeating: "a", count: 101)
 		let json = #"{"category":"have","itemName":"\#(name)","location":"Deck 5"}"#
 		let errs = try validationErrors(QuartermasterContentData.self, json)
-		XCTAssertTrue(errs.contains("itemName field has a 100 character limit"), "errs=\(errs)")
+		#expect(errs.contains("itemName field has a 100 character limit"))
 	}
 
+	@Test
 	func testUpdate_DescriptionTooLong_FailsValidation() throws {
 		let desc = String(repeating: "a", count: 2049)
 		let json = #"{"category":"have","itemName":"Widget","location":"Deck 5","itemDescription":"\#(desc)"}"#
 		let errs = try validationErrors(QuartermasterContentData.self, json)
-		XCTAssertTrue(errs.first(where: { $0.contains("2048 character limit") }) != nil, "errs=\(errs)")
+		#expect(errs.first(where: { $0.contains("2048 character limit") }) != nil)
 	}
 
+	@Test
 	func testUpdate_HappyPath() throws {
 		let json = #"{"category":"need","itemName":"Widget","location":"Deck 5"}"#
 		let errs = try validationErrors(QuartermasterContentData.self, json)
-		XCTAssertEqual(errs, [], "unexpected validation errors: \(errs)")
+		#expect(errs == [])
 	}
 
 	// MARK: - QuartermasterContentData — image decoding
 
+	@Test
 	func testUpdate_ImageOmitted_DecodesNil() throws {
 		let json = #"{"category":"need","itemName":"Widget"}"#
 		let data = try JSONDecoder().decode(QuartermasterContentData.self, from: json.data(using: .utf8)!)
-		XCTAssertNil(data.image)
+		#expect(data.image == nil)
 	}
 
+	@Test
 	func testUpdate_ImageWithFilename_DecodesFilename() throws {
 		let json = #"{"category":"need","itemName":"Widget","image":{"filename":"existing.jpg"}}"#
 		let data = try JSONDecoder().decode(QuartermasterContentData.self, from: json.data(using: .utf8)!)
-		XCTAssertEqual(data.image?.filename, "existing.jpg")
+		#expect(data.image?.filename == "existing.jpg")
 	}
 
 	// MARK: - QuartermasterData — quarantine masks the image
 
+	@Test
 	func testQuartermasterData_Quarantined_MasksImage() throws {
 		let ownerID = UUID()
 		let item = QuartermasterItem(
@@ -203,9 +218,10 @@ class QuartermasterValidationTests: XCTestCase {
 		item.moderationStatus = .quarantined
 		let owner = UserHeader(userID: ownerID, username: "tester", displayName: nil, userImage: "", preferredPronoun: nil)
 		let data = try QuartermasterData(item: item, owner: owner, showOwner: true)
-		XCTAssertNil(data.image, "image should be masked while quarantined")
+		#expect(data.image == nil, "image should be masked while quarantined")
 	}
 
+	@Test
 	func testQuartermasterData_Normal_ShowsImage() throws {
 		let ownerID = UUID()
 		let item = QuartermasterItem(
@@ -214,7 +230,7 @@ class QuartermasterValidationTests: XCTestCase {
 		item.id = UUID()
 		let owner = UserHeader(userID: ownerID, username: "tester", displayName: nil, userImage: "", preferredPronoun: nil)
 		let data = try QuartermasterData(item: item, owner: owner, showOwner: true)
-		XCTAssertEqual(data.image, "photo.jpg")
+		#expect(data.image == "photo.jpg")
 	}
 }
 

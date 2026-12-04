@@ -1,10 +1,10 @@
-import XCTVapor
+import Testing
 @testable import swiftarr
 
 // Tests for FezContentData and PersonalEventContentData validation logic.
 // FezContentData has interesting branching by fezType plus startTime/endTime
 // throw-based 24-hour cap; PersonalEventContentData has a similar 24-hour cap.
-class FezAndEventValidationTests: XCTestCase {
+class FezAndEventValidationTests {
 
 	private let decoder = ValidatingJSONDecoder()
 
@@ -40,71 +40,82 @@ class FezAndEventValidationTests: XCTestCase {
 
 	// MARK: - FezContentData — title bounds (always checked)
 
+	@Test
 	func testFez_TitleTooShort() throws {
 		let errs = try validationErrors(FezContentData.self, fezJSON(title: "x"))
-		XCTAssertTrue(errs.contains("title field has a 2 character minimum"), "errs=\(errs)")
+		#expect(errs.contains("title field has a 2 character minimum"))
 	}
 
+	@Test
 	func testFez_TitleTooLong() throws {
 		let title = String(repeating: "a", count: 101)
 		let errs = try validationErrors(FezContentData.self, fezJSON(title: title))
-		XCTAssertTrue(errs.contains("title field has a 100 character limit"), "errs=\(errs)")
+		#expect(errs.contains("title field has a 100 character limit"))
 	}
 
 	// MARK: - FezContentData — info/location only validated for non-chat types
 
+	@Test
 	func testFez_OpenChatType_SkipsInfoCheck() throws {
 		// 'open' chat type → info not required to be ≥2 chars
 		let errs = try validationErrors(FezContentData.self, fezJSON(fezType: "open", info: "x"))
-		XCTAssertFalse(errs.contains("info field has a 2 character minimum"), "errs=\(errs)")
+		#expect(!errs.contains("info field has a 2 character minimum"))
 	}
 
+	@Test
 	func testFez_ClosedChatType_SkipsInfoCheck() throws {
 		let errs = try validationErrors(FezContentData.self, fezJSON(fezType: "closed", info: ""))
-		XCTAssertFalse(errs.contains("info field has a 2 character minimum"), "errs=\(errs)")
+		#expect(!errs.contains("info field has a 2 character minimum"))
 	}
 
+	@Test
 	func testFez_ActivityType_InfoTooShort() throws {
 		let errs = try validationErrors(FezContentData.self, fezJSON(fezType: "activity", info: "x"))
-		XCTAssertTrue(errs.contains("info field has a 2 character minimum"), "errs=\(errs)")
+		#expect(errs.contains("info field has a 2 character minimum"))
 	}
 
+	@Test
 	func testFez_ActivityType_LocationTooShort() throws {
 		let errs = try validationErrors(FezContentData.self, fezJSON(fezType: "activity", location: "ab"))
-		XCTAssertTrue(errs.contains("location field has a 3 character minimum"), "errs=\(errs)")
+		#expect(errs.contains("location field has a 3 character minimum"))
 	}
 
+	@Test
 	func testFez_ActivityType_HappyPath() throws {
-		XCTAssertEqual(try validationErrors(FezContentData.self, fezJSON()), [])
+		#expect((try validationErrors(FezContentData.self, fezJSON())).isEmpty)
 	}
 
+	@Test
 	func testFez_BothCreatorFlagsAreRejected() throws {
 		let json = fezJSON().dropLast() + #","createdByModerator":true,"createdByTwitarrTeam":true}"#
 		let errs = try validationErrors(FezContentData.self, String(json))
-		XCTAssertTrue(errs.contains("cannot create as both @moderator and @TwitarrTeam"), "errs=\(errs)")
+		#expect(errs.contains("cannot create as both @moderator and @TwitarrTeam"))
 	}
 
 	// MARK: - FezContentData — startTime/endTime throw paths
 
+	@Test
 	func testFez_StartTimeWithoutEndTime_Throws() {
 		let json = fezJSON(startTime: "2024-03-12T15:00:00.000Z")
-		XCTAssertThrowsError(try validationErrors(FezContentData.self, json))
+		#expect(throws: (any Error).self) { try validationErrors(FezContentData.self, json) }
 	}
 
+	@Test
 	func testFez_EndMoreThan24HoursAfterStart_Throws() {
 		let json = fezJSON(
 			startTime: "2024-03-12T15:00:00.000Z",
 			endTime: "2024-03-13T16:00:00.000Z" // 25h later
 		)
-		XCTAssertThrowsError(try validationErrors(FezContentData.self, json))
+		#expect(throws: (any Error).self) { try validationErrors(FezContentData.self, json) }
 	}
 
+	@Test
 	func testFez_EndExactly24HoursAfterStart_OK() throws {
 		let json = fezJSON(
 			startTime: "2024-03-12T15:00:00.000Z",
 			endTime: "2024-03-13T15:00:00.000Z" // exactly 24h
 		)
-		XCTAssertEqual(try validationErrors(FezContentData.self, json), [])
+		#expect((try validationErrors(FezContentData.self, json)).isEmpty)
 	}
 
 	// MARK: - FezContentData — optional firstPost (nested PostContentData validation)
@@ -116,24 +127,28 @@ class FezAndEventValidationTests: XCTestCase {
 		return String(base.dropLast()) + "," + firstPostJSON + "}"
 	}
 
+	@Test
 	func testFez_NoFirstPost_HappyPath() throws {
 		// Regression check: omitting firstPost entirely still validates cleanly.
-		XCTAssertEqual(try validationErrors(FezContentData.self, fezJSON()), [])
+		#expect((try validationErrors(FezContentData.self, fezJSON())).isEmpty)
 	}
 
+	@Test
 	func testFez_FirstPost_HappyPath() throws {
-		XCTAssertEqual(try validationErrors(FezContentData.self, fezJSONWithFirstPost(firstPostText: "Hello there!")), [])
+		#expect((try validationErrors(FezContentData.self, fezJSONWithFirstPost(firstPostText: "Hello there!"))).isEmpty)
 	}
 
+	@Test
 	func testFez_FirstPost_EmptyText_PropagatesPostContentDataValidation() throws {
 		let errs = try validationErrors(FezContentData.self, fezJSONWithFirstPost(firstPostText: ""))
-		XCTAssertTrue(errs.contains("post text cannot be empty."), "errs=\(errs)")
+		#expect(errs.contains("post text cannot be empty."))
 	}
 
+	@Test
 	func testFez_FirstPost_TextTooLong_PropagatesPostContentDataValidation() throws {
 		let text = String(repeating: "a", count: 2048)
 		let errs = try validationErrors(FezContentData.self, fezJSONWithFirstPost(firstPostText: text))
-		XCTAssertTrue(errs.contains("post length of \(text.count) is over the 2048 character limit"), "errs=\(errs)")
+		#expect(errs.contains("post length of \(text.count) is over the 2048 character limit"))
 	}
 
 	// MARK: - PersonalEventContentData
@@ -146,66 +161,78 @@ class FezAndEventValidationTests: XCTestCase {
 		return #"{"title":"\#(title)","startTime":"\#(startTime)","endTime":"\#(endTime)","participants":[]}"#
 	}
 
+	@Test
 	func testPersonalEvent_HappyPath() throws {
-		XCTAssertEqual(try validationErrors(PersonalEventContentData.self, eventJSON()), [])
+		#expect((try validationErrors(PersonalEventContentData.self, eventJSON())).isEmpty)
 	}
 
+	@Test
 	func testPersonalEvent_TitleTooShort() throws {
 		let errs = try validationErrors(PersonalEventContentData.self, eventJSON(title: "x"))
-		XCTAssertTrue(errs.contains("title field has a 2 character minimum"), "errs=\(errs)")
+		#expect(errs.contains("title field has a 2 character minimum"))
 	}
 
+	@Test
 	func testPersonalEvent_TitleTooLong() throws {
 		let title = String(repeating: "a", count: 101)
 		let errs = try validationErrors(PersonalEventContentData.self, eventJSON(title: title))
-		XCTAssertTrue(errs.contains("title field has a 100 character limit"), "errs=\(errs)")
+		#expect(errs.contains("title field has a 100 character limit"))
 	}
 
+	@Test
 	func testPersonalEvent_LongerThan24Hours_Throws() {
 		let json = eventJSON(
 			startTime: "2024-03-12T15:00:00.000Z",
 			endTime: "2024-03-13T16:00:00.000Z"
 		)
-		XCTAssertThrowsError(try validationErrors(PersonalEventContentData.self, json))
+		#expect(throws: (any Error).self) { try validationErrors(PersonalEventContentData.self, json) }
 	}
 
 	// MARK: - FezController.resolveVisibilityForCreate (issue #470 "unlisted" Private Events)
 
+	@Test
 	func testResolveVisibilityForCreate_LFG_DefaultsToPublic() throws {
 		let visibility = try FezController().resolveVisibilityForCreate(fezType: .activity, requested: nil)
-		XCTAssertEqual(visibility, .public)
+		#expect(visibility == .public)
 	}
 
+	@Test
 	func testResolveVisibilityForCreate_Seamail_DefaultsToPrivate() throws {
 		let visibility = try FezController().resolveVisibilityForCreate(fezType: .closed, requested: nil)
-		XCTAssertEqual(visibility, .private)
+		#expect(visibility == .private)
 	}
 
+	@Test
 	func testResolveVisibilityForCreate_PersonalEvent_DefaultsToPrivate() throws {
 		let visibility = try FezController().resolveVisibilityForCreate(fezType: .personalEvent, requested: nil)
-		XCTAssertEqual(visibility, .private)
+		#expect(visibility == .private)
 	}
 
+	@Test
 	func testResolveVisibilityForCreate_PrivateEvent_DefaultsToPrivate() throws {
 		let visibility = try FezController().resolveVisibilityForCreate(fezType: .privateEvent, requested: nil)
-		XCTAssertEqual(visibility, .private)
+		#expect(visibility == .private)
 	}
 
+	@Test
 	func testResolveVisibilityForCreate_PrivateEvent_CanRequestUnlisted() throws {
 		let visibility = try FezController().resolveVisibilityForCreate(fezType: .privateEvent, requested: .unlisted)
-		XCTAssertEqual(visibility, .unlisted)
+		#expect(visibility == .unlisted)
 	}
 
+	@Test
 	func testResolveVisibilityForCreate_PrivateEvent_RejectsPublic() {
-		XCTAssertThrowsError(try FezController().resolveVisibilityForCreate(fezType: .privateEvent, requested: .public))
+		#expect(throws: (any Error).self) { try FezController().resolveVisibilityForCreate(fezType: .privateEvent, requested: .public) }
 	}
 
+	@Test
 	func testResolveVisibilityForCreate_LFG_RejectsNonDefault() {
-		XCTAssertThrowsError(try FezController().resolveVisibilityForCreate(fezType: .activity, requested: .private))
+		#expect(throws: (any Error).self) { try FezController().resolveVisibilityForCreate(fezType: .activity, requested: .private) }
 	}
 
+	@Test
 	func testResolveVisibilityForCreate_Seamail_RejectsNonDefault() {
-		XCTAssertThrowsError(try FezController().resolveVisibilityForCreate(fezType: .closed, requested: .unlisted))
+		#expect(throws: (any Error).self) { try FezController().resolveVisibilityForCreate(fezType: .closed, requested: .unlisted) }
 	}
 
 	// MARK: - UserRecoveryData
@@ -214,22 +241,26 @@ class FezAndEventValidationTests: XCTestCase {
 		return #"{"username":"\#(username)","recoveryKey":"\#(recoveryKey)","newPassword":"\#(newPassword)"}"#
 	}
 
+	@Test
 	func testRecovery_HappyPath() throws {
-		XCTAssertEqual(try validationErrors(UserRecoveryData.self, recoveryJSON()), [])
+		#expect((try validationErrors(UserRecoveryData.self, recoveryJSON())).isEmpty)
 	}
 
+	@Test
 	func testRecovery_RecoveryKeyTooShort() throws {
 		let errs = try validationErrors(UserRecoveryData.self, recoveryJSON(recoveryKey: "abc"))
-		XCTAssertTrue(errs.contains("password/recovery code has a 6 character minimum"), "errs=\(errs)")
+		#expect(errs.contains("password/recovery code has a 6 character minimum"))
 	}
 
+	@Test
 	func testRecovery_NewPasswordTooShort() throws {
 		let errs = try validationErrors(UserRecoveryData.self, recoveryJSON(newPassword: "abc"))
-		XCTAssertTrue(errs.contains(passwordLengthError), "errs=\(errs)")
+		#expect(errs.contains(passwordLengthError))
 	}
 
+	@Test
 	func testRecovery_BadUsername_PropagatesUsernameValidations() throws {
 		let errs = try validationErrors(UserRecoveryData.self, recoveryJSON(username: "x"))
-		XCTAssertTrue(errs.contains("username has a 2 character minimum"), "errs=\(errs)")
+		#expect(errs.contains("username has a 2 character minimum"))
 	}
 }

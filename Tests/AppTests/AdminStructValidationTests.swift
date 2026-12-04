@@ -1,7 +1,8 @@
-import XCTVapor
+import Foundation
+import Testing
 @testable import swiftarr
 
-class AdminStructValidationTests: XCTestCase {
+class AdminStructValidationTests {
 
 	private let decoder = ValidatingJSONDecoder()
 
@@ -17,36 +18,41 @@ class AdminStructValidationTests: XCTestCase {
 
 	// MARK: - AnnouncementCreateData
 
+	@Test
 	func testAnnouncement_Valid() throws {
 		let future = iso8601ms(Date().addingTimeInterval(3600))
 		let json = #"{"text":"hello","displayUntil":"\#(future)"}"#
-		XCTAssertEqual(try validationErrors(AnnouncementCreateData.self, json), [])
+		#expect(try validationErrors(AnnouncementCreateData.self, json) == [])
 	}
 
+	@Test
 	func testAnnouncement_TextEmpty() throws {
 		let future = iso8601ms(Date().addingTimeInterval(3600))
 		let json = #"{"text":"","displayUntil":"\#(future)"}"#
 		let errs = try validationErrors(AnnouncementCreateData.self, json)
-		XCTAssertTrue(errs.contains("Text cannot be empty"), "errs=\(errs)")
+		#expect(errs.contains("Text cannot be empty"))
 	}
 
+	@Test
 	func testAnnouncement_TextTooLong() throws {
 		let long = String(repeating: "a", count: 2000)
 		let future = iso8601ms(Date().addingTimeInterval(3600))
 		let json = #"{"text":"\#(long)","displayUntil":"\#(future)"}"#
 		let errs = try validationErrors(AnnouncementCreateData.self, json)
-		XCTAssertTrue(errs.contains("Announcement text has a 2000 char limit"), "errs=\(errs)")
+		#expect(errs.contains("Announcement text has a 2000 char limit"))
 	}
 
+	@Test
 	func testAnnouncement_DisplayUntilInPast_Fails() throws {
 		let past = iso8601ms(Date().addingTimeInterval(-3600))
 		let json = #"{"text":"hello","displayUntil":"\#(past)"}"#
 		let errs = try validationErrors(AnnouncementCreateData.self, json)
-		XCTAssertTrue(errs.contains("Announcement DisplayUntil date must be in the future."), "errs=\(errs)")
+		#expect(errs.contains("Announcement DisplayUntil date must be in the future."))
 	}
 
 	// MARK: - HuntCreateData
 
+	@Test
 	func testHunt_Valid_OnePuzzle() throws {
 		let json = #"""
 		{
@@ -55,12 +61,13 @@ class AdminStructValidationTests: XCTestCase {
 			"puzzles":[{"title":"P1","body":"clue","answer":"42","hints":{}}]
 		}
 		"""#
-		XCTAssertEqual(try validationErrors(HuntCreateData.self, json), [])
+		#expect(try validationErrors(HuntCreateData.self, json) == [])
 	}
 
+	@Test
 	func testHunt_NoPuzzles_Fails() throws {
 		let json = #"{"title":"Hunt","description":"desc","puzzles":[]}"#
 		let errs = try validationErrors(HuntCreateData.self, json)
-		XCTAssertTrue(errs.contains("Puzzles cannot be empty"), "errs=\(errs)")
+		#expect(errs.contains("Puzzles cannot be empty"))
 	}
 }

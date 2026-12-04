@@ -1,8 +1,10 @@
-import XCTVapor
+import Foundation
+import NIOCore
+import Testing
 @testable import swiftarr
 
 // Converting sched.com API speakers into PerformerData for bulk performer import.
-class SchedSpeakerTests: XCTestCase {
+class SchedSpeakerTests {
 
 	private func testData(_ name: String) throws -> ByteBuffer {
 		let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -23,25 +25,33 @@ class SchedSpeakerTests: XCTestCase {
 				position: position, sessions: sessions)
 	}
 
+	@Test
 	func testFixture_DecodesAndLinksToScheduleSessions() throws {
 		let speakers = try SchedSpeaker.decodeSpeakers(from: try testData("SchedSpeakers2026.json"))
 		let performers = try speakers.map { try $0.makePerformerData() }
-		XCTAssertEqual(performers.count, 37)
-		XCTAssertTrue(performers.allSatisfy { $0.header.isOfficialPerformer && !$0.header.name.isEmpty })
+		#expect(performers.count == 37)
+		performers.forEach { performer in
+			#expect(performer.header.isOfficialPerformer)
+			#expect(!performer.header.name.isEmpty)
+		}
 
 		let sessionUIDs = Set(try SchedSession.decodeSessions(from: try testData("SchedExport2026.json")).map(\.id))
 		let refs = performers.flatMap(\.scrapedEventRefs)
-		XCTAssertEqual(refs.count, 149)
-		XCTAssertTrue(refs.allSatisfy { $0.uid.map(sessionUIDs.contains) == true && $0.startTime == nil })
+		#expect(refs.count == 149)
+		refs.forEach { ref in
+			#expect(ref.uid.map(sessionUIDs.contains) == true)  // it's Bool? so this comparison isn't spurious
+			#expect(ref.startTime == nil)
+		}
 
-		let coulton = try XCTUnwrap(performers.first { $0.header.name == "Jonathan Coulton" })
-		XCTAssertEqual(coulton.scrapedEventRefs.count, 6)
-		XCTAssertTrue(coulton.bio?.hasPrefix("**Jonathan Coulton** is from the Internet.") == true)
-		XCTAssertNil(coulton.website)
-		XCTAssertNil(coulton.pronouns)
-		XCTAssertNil(coulton.xURL)
+		let coulton = try #require(performers.first { $0.header.name == "Jonathan Coulton" })
+		#expect(coulton.scrapedEventRefs.count == 6)
+		#expect(coulton.bio?.hasPrefix("**Jonathan Coulton** is from the Internet.") == true)
+		#expect(coulton.website == nil)
+		#expect(coulton.pronouns == nil)
+		#expect(coulton.xURL == nil)
 	}
 
+	@Test
 	func testMakePerformerData_MapsFields() throws {
 		let performer = try speaker(
 			about: "<p>Hello <a href=\"https://x.test\">there</a>.</p>",
@@ -51,28 +61,31 @@ class SchedSpeakerTests: XCTestCase {
 			position: " ",
 			sessions: ["abc"]
 		).makePerformerData()
-		XCTAssertEqual(performer.bio, "Hello [there](https://x.test).")
-		XCTAssertEqual(performer.website, "https://www.example.com")
-		XCTAssertEqual(performer.header.photo, "https://avatars.sched.co/a.jpg")
-		XCTAssertEqual(performer.organization, "Paul and Storm")
-		XCTAssertNil(performer.title)
-		XCTAssertEqual(performer.scrapedEventRefs.map(\.uid), ["abc"])
+		#expect(performer.bio == "Hello [there](https://x.test).")
+		#expect(performer.website == "https://www.example.com")
+		#expect(performer.header.photo == "https://avatars.sched.co/a.jpg")
+		#expect(performer.organization == "Paul and Storm")
+		#expect(performer.title == nil)
+		#expect(performer.scrapedEventRefs.map(\.uid) == ["abc"])
 	}
 
+	@Test
 	func testMakePerformerData_KeepsWebsiteScheme() throws {
-		XCTAssertEqual(try speaker(url: "http://www.paulandstorm.com/").makePerformerData().website, "http://www.paulandstorm.com/")
+		#expect(try speaker(url: "http://www.paulandstorm.com/").makePerformerData().website == "http://www.paulandstorm.com/")
 	}
 
+	@Test
 	func testMakePerformerData_EmptyFieldsAreNil() throws {
 		let performer = try speaker(about: "", url: "", avatar: "", company: "").makePerformerData()
-		XCTAssertNil(performer.bio)
-		XCTAssertNil(performer.website)
-		XCTAssertNil(performer.header.photo)
-		XCTAssertNil(performer.organization)
-		XCTAssertEqual(performer.scrapedEventRefs.count, 0)
+		#expect(performer.bio == nil)
+		#expect(performer.website == nil)
+		#expect(performer.header.photo == nil)
+		#expect(performer.organization == nil)
+		#expect(performer.scrapedEventRefs.count == 0)
 	}
 
+	@Test
 	func testDecodeSpeakers_SchedErrorBodyThrows() {
-		XCTAssertThrowsError(try SchedSpeaker.decodeSpeakers(from: ByteBuffer(string: "ERR: Authorization failed.")))
+		#expect(throws: (any Error).self) { try SchedSpeaker.decodeSpeakers(from: ByteBuffer(string: "ERR: Authorization failed.")) }
 	}
 }
