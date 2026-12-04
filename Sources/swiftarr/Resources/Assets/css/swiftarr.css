@@ -385,3 +385,12 @@ html[data-theme-pref="dark"]  #themeToggle .theme-icon-dark  { display: inline; 
   --category-font-color: var(--bs-secondary-color);
   --button-hover-background: var(--bs-tertiary-bg);
 }
+
+/* A forum post linked with #post-ID scrolls clear of the sticky navbar and is marked on the page */
+.list-group-item[id^="post-"] {
+  scroll-margin-top: 4.5rem;
+}
+
+.list-group-item[id^="post-"]:target {
+  box-shadow: inset 4px 0 0 var(--bs-primary);
+}
