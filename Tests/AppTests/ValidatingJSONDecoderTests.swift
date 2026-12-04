@@ -1,7 +1,7 @@
-import XCTVapor
+import Testing
 @testable import swiftarr
 
-class ValidatingJSONDecoderTests: XCTestCase {
+class ValidatingJSONDecoderTests {
 
 	// MARK: - Test fixtures
 
@@ -25,79 +25,81 @@ class ValidatingJSONDecoderTests: XCTestCase {
 
 	// MARK: - Decode without validation
 
+	@Test
 	func testValidate_NonValidatable_ReturnsNil() throws {
 		let json = #"{"name":"foo","count":3}"#.data(using: .utf8)!
 		let result = try ValidatingJSONDecoder().validate(PlainPayload.self, from: json)
-		XCTAssertNil(result)
+		#expect(result == nil)
 	}
 
 	// MARK: - Validatable payload — happy path
 
+	@Test
 	func testValidate_AllRulesPass_ReturnsNil() throws {
 		let json = #"{"name":"foo","count":3}"#.data(using: .utf8)!
 		let result = try ValidatingJSONDecoder().validate(ValidatedPayload.self, from: json)
-		XCTAssertNil(result)
+		#expect(result == nil)
 	}
 
 	// MARK: - Validatable payload — failures
 
+	@Test
 	func testValidate_StringTooShort_ReturnsValidationError() throws {
 		let json = #"{"name":"a","count":3}"#.data(using: .utf8)!
-		let result = try ValidatingJSONDecoder().validate(ValidatedPayload.self, from: json)
-		XCTAssertNotNil(result)
-		XCTAssertEqual(result?.validationFailures.count, 1)
-		XCTAssertEqual(result?.validationFailures.first?.field, "name")
+		let result = try #require(try ValidatingJSONDecoder().validate(ValidatedPayload.self, from: json))
+		#expect(result.validationFailures.count == 1)
+		#expect(result.validationFailures.first?.field == "name")
 	}
 
+	@Test
 	func testValidate_StringTooLong_ReturnsValidationError() throws {
 		let json = #"{"name":"thisIsTooLongAName","count":3}"#.data(using: .utf8)!
-		let result = try ValidatingJSONDecoder().validate(ValidatedPayload.self, from: json)
-		XCTAssertNotNil(result)
-		XCTAssertEqual(result?.validationFailures.first?.field, "name")
+		let result = try #require(try ValidatingJSONDecoder().validate(ValidatedPayload.self, from: json))
+		#expect(result.validationFailures.first?.field == "name")
 	}
 
+	@Test
 	func testValidate_PredicateFails_ReturnsValidationError() throws {
 		let json = #"{"name":"foo","count":-5}"#.data(using: .utf8)!
-		let result = try ValidatingJSONDecoder().validate(ValidatedPayload.self, from: json)
-		XCTAssertNotNil(result)
-		XCTAssertEqual(result?.validationFailures.first?.errorString, "count must be non-negative")
+		let result = try #require(try ValidatingJSONDecoder().validate(ValidatedPayload.self, from: json))
+		#expect(result.validationFailures.first?.errorString == "count must be non-negative")
 	}
 
+	@Test
 	func testValidate_MultipleFailures_AllReported() throws {
 		let json = #"{"name":"a","count":-1}"#.data(using: .utf8)!
-		let result = try ValidatingJSONDecoder().validate(ValidatedPayload.self, from: json)
-		XCTAssertNotNil(result)
-		XCTAssertEqual(result?.validationFailures.count, 2)
+		let result = try #require(try ValidatingJSONDecoder().validate(ValidatedPayload.self, from: json))
+		#expect(result.validationFailures.count == 2)
 	}
 
 	// MARK: - Decode failure (not a validation failure)
 
+	@Test
 	func testValidate_MissingRequiredKey_ThrowsDecodeError() {
 		let json = #"{"count":3}"#.data(using: .utf8)!
-		XCTAssertThrowsError(try ValidatingJSONDecoder().validate(ValidatedPayload.self, from: json)) { error in
-			// Swift's JSONDecoder throws DecodingError.keyNotFound here, not a ValidationError —
-			// the parser distinguishes "couldn't decode at all" from "decoded but invalid".
-			XCTAssertTrue(error is DecodingError, "Expected DecodingError, got \(error)")
-		}
+		#expect(throws: DecodingError.self) { try ValidatingJSONDecoder().validate(ValidatedPayload.self, from: json) }
 	}
 
+	@Test
 	func testValidate_MalformedJSON_ThrowsDecodeError() {
 		let json = "{not json}".data(using: .utf8)!
-		XCTAssertThrowsError(try ValidatingJSONDecoder().validate(PlainPayload.self, from: json))
+		#expect(throws: (any Error).self) { try ValidatingJSONDecoder().validate(PlainPayload.self, from: json) }
 	}
 
 	// MARK: - decode(_:from:)
 
+	@Test
 	func testDecode_HappyPath_ReturnsTypedValue() throws {
 		let json = #"{"name":"foo","count":3}"#.data(using: .utf8)!
 		let decoded = try ValidatingJSONDecoder().decode(PlainPayload.self, from: json)
-		XCTAssertEqual(decoded.name, "foo")
-		XCTAssertEqual(decoded.count, 3)
+		#expect(decoded.name == "foo")
+		#expect(decoded.count == 3)
 	}
 
+	@Test
 	func testDecode_MalformedJSON_Throws() {
 		let json = "{not json}".data(using: .utf8)!
-		XCTAssertThrowsError(try ValidatingJSONDecoder().decode(PlainPayload.self, from: json))
+		#expect(throws: (any Error).self) { try ValidatingJSONDecoder().decode(PlainPayload.self, from: json) }
 	}
 
 	// MARK: - validateStrLenOptional fixtures + tests
@@ -124,37 +126,39 @@ class ValidatingJSONDecoderTests: XCTestCase {
 		enum CodingKeys: String, CodingKey { case nickname }
 	}
 
+	@Test
 	func testValidateStrLenOptional_NilWithNilOkay_ReturnsNil() throws {
 		let json = #"{"nickname":null}"#.data(using: .utf8)!
 		let result = try ValidatingJSONDecoder().validate(OptionalStringPayload.self, from: json)
-		XCTAssertNil(result)
+		#expect(result == nil)
 	}
 
+	@Test
 	func testValidateStrLenOptional_EmptyStringTreatedAsNil() throws {
 		// Empty string short-circuits the length check the same way nil does.
 		let json = #"{"nickname":""}"#.data(using: .utf8)!
 		let result = try ValidatingJSONDecoder().validate(OptionalStringPayload.self, from: json)
-		XCTAssertNil(result)
+		#expect(result == nil)
 	}
 
+	@Test
 	func testValidateStrLenOptional_TooShort_ReturnsValidationError() throws {
 		let json = #"{"nickname":"a"}"#.data(using: .utf8)!
-		let result = try ValidatingJSONDecoder().validate(OptionalStringPayload.self, from: json)
-		XCTAssertNotNil(result)
-		XCTAssertEqual(result?.validationFailures.first?.field, "nickname")
+		let result = try #require(try ValidatingJSONDecoder().validate(OptionalStringPayload.self, from: json))
+		#expect(result.validationFailures.first?.field == "nickname")
 	}
 
+	@Test
 	func testValidateStrLenOptional_TooLong_ReturnsValidationError() throws {
 		let json = #"{"nickname":"thisIsTooLongANickname"}"#.data(using: .utf8)!
-		let result = try ValidatingJSONDecoder().validate(OptionalStringPayload.self, from: json)
-		XCTAssertNotNil(result)
-		XCTAssertEqual(result?.validationFailures.first?.field, "nickname")
+		let result = try #require(try ValidatingJSONDecoder().validate(OptionalStringPayload.self, from: json))
+		#expect(result.validationFailures.first?.field == "nickname")
 	}
 
+	@Test
 	func testValidateStrLenOptional_NilWithNilOkayFalse_ReturnsValidationError() throws {
 		let json = #"{"nickname":null}"#.data(using: .utf8)!
-		let result = try ValidatingJSONDecoder().validate(RequiredStringPayload.self, from: json)
-		XCTAssertNotNil(result)
-		XCTAssertEqual(result?.validationFailures.first?.field, "nickname")
+		let result = try #require(try ValidatingJSONDecoder().validate(RequiredStringPayload.self, from: json))
+		#expect(result.validationFailures.first?.field == "nickname")
 	}
 }

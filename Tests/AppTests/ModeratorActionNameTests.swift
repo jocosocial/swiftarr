@@ -1,41 +1,39 @@
-import XCTest
+import Testing
 @testable import swiftarr
 
-class ModeratorActionNameTests: XCTestCase {
+class ModeratorActionNameTests {
 	
 	// MARK: - ModeratorActionType.visibleName
-	
+	@Test
 	func testVisibleName_NewAccountManagerActions() {
-		XCTAssertEqual(ModeratorActionType.regCodeSearched.visibleName(), "Searched by Registration Code")
-		XCTAssertEqual(ModeratorActionType.regCodeViewed.visibleName(), "Viewed Registration Code")
-		XCTAssertEqual(ModeratorActionType.accountUnlocked.visibleName(), "Unlocked Account")
+		#expect(ModeratorActionType.regCodeSearched.visibleName() == "Searched by Registration Code")
+		#expect(ModeratorActionType.regCodeViewed.visibleName() == "Viewed Registration Code")
+		#expect(ModeratorActionType.accountUnlocked.visibleName() == "Unlocked Account")
+	}
+
+	static let allModeratorActions: [ModeratorActionType] = [
+		.post, .edit, .delete, .move, .quarantine, .markReviewed, .lock, .unlock, .pin, .unpin,
+		.accessLevelUnverified, .accessLevelBanned, .accessLevelQuarantined, .accessLevelVerified,
+		.accessLevelModerator, .accessLevelTwitarrTeam, .accessLevelTHO,
+		.tempQuarantine, .tempQuarantineCleared,
+		.regCodeSearched, .regCodeViewed, .accountUnlocked,
+	]
+
+	@Test
+	func testModeratorActionListDistinct() async throws {
+		#expect(Set(Self.allModeratorActions).count == Self.allModeratorActions.count, "test list should cover every ModeratorActionType case")
 	}
 	
-	func testVisibleName_AllCasesHaveLabels() {
-		let all: [ModeratorActionType] = [
-			.post, .edit, .delete, .move, .quarantine, .markReviewed, .lock, .unlock, .pin, .unpin,
-			.accessLevelUnverified, .accessLevelBanned, .accessLevelQuarantined, .accessLevelVerified,
-			.accessLevelModerator, .accessLevelTwitarrTeam, .accessLevelTHO,
-			.tempQuarantine, .tempQuarantineCleared,
-			.regCodeSearched, .regCodeViewed, .accountUnlocked,
-		]
-		XCTAssertEqual(Set(all).count, all.count, "test list should cover every ModeratorActionType case")
-		for action in all {
-			XCTAssertFalse(action.visibleName().trimmingCharacters(in: .whitespaces).isEmpty, "no label for \(action)")
-		}
+	@Test(arguments: allModeratorActions)
+	func testVisibleName_AllCasesHaveLabels(action: ModeratorActionType) {
+		#expect(!action.visibleName().trimmingCharacters(in: .whitespaces).isEmpty, "no label for \(action)")
 	}
 	
+	@Test
 	func testVisibleName_DistinctLabels() {
 		// Each action should have its own label so log rows don't look identical.
-		let all: [ModeratorActionType] = [
-			.post, .edit, .delete, .move, .quarantine, .markReviewed, .lock, .unlock, .pin, .unpin,
-			.accessLevelUnverified, .accessLevelBanned, .accessLevelQuarantined, .accessLevelVerified,
-			.accessLevelModerator, .accessLevelTwitarrTeam, .accessLevelTHO,
-			.tempQuarantine, .tempQuarantineCleared,
-			.regCodeSearched, .regCodeViewed, .accountUnlocked,
-		]
-		let names = Set(all.map { $0.visibleName() })
-		XCTAssertEqual(names.count, all.count, "labels should be distinct: \(names.sorted())")
+		let names = Set(Self.allModeratorActions.map { $0.visibleName() })
+		#expect(names.count == Self.allModeratorActions.count, "labels should be distinct: \(names.sorted())")
 	}
 	
 }

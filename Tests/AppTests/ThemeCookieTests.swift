@@ -1,34 +1,41 @@
-import XCTVapor
+import Testing
 @testable import swiftarr
 
-class ThemeCookieTests: XCTestCase {
+class ThemeCookieTests {
 
+	@Test
 	func testResolveTheme_NilDefaultsToAuto() {
-		XCTAssertEqual(TrunkContext.resolveTheme(from: nil), "auto")
+		#expect(TrunkContext.resolveTheme(from: nil) == "auto")
 	}
 
+	@Test
 	func testResolveTheme_EmptyDefaultsToAuto() {
-		XCTAssertEqual(TrunkContext.resolveTheme(from: ""), "auto")
+		#expect(TrunkContext.resolveTheme(from: "") == "auto")
 	}
 
+	@Test
 	func testResolveTheme_AutoIsValid() {
-		XCTAssertEqual(TrunkContext.resolveTheme(from: "auto"), "auto")
+		#expect(TrunkContext.resolveTheme(from: "auto") == "auto")
 	}
 
+	@Test
 	func testResolveTheme_LightIsValid() {
-		XCTAssertEqual(TrunkContext.resolveTheme(from: "light"), "light")
+		#expect(TrunkContext.resolveTheme(from: "light") == "light")
 	}
 
+	@Test
 	func testResolveTheme_DarkIsValid() {
-		XCTAssertEqual(TrunkContext.resolveTheme(from: "dark"), "dark")
+		#expect(TrunkContext.resolveTheme(from: "dark") == "dark")
 	}
 
+	@Test
 	func testResolveTheme_GarbageDefaultsToAuto() {
-		XCTAssertEqual(TrunkContext.resolveTheme(from: "javascript:alert(1)"), "auto")
+		#expect(TrunkContext.resolveTheme(from: "javascript:alert(1)") == "auto")
 	}
 
+	@Test
 	func testResolveTheme_CaseSensitive() {
 		// We accept only lowercase canonical values; "DARK" should fall back to auto.
-		XCTAssertEqual(TrunkContext.resolveTheme(from: "DARK"), "auto")
+		#expect(TrunkContext.resolveTheme(from: "DARK") == "auto")
 	}
 }

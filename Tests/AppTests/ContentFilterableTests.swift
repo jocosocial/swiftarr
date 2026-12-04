@@ -1,7 +1,7 @@
-import XCTVapor
+import Testing
 @testable import swiftarr
 
-class ContentFilterableTests: XCTestCase {
+class ContentFilterableTests {
 
 	// Minimal ContentFilterable conformance for testing.
 	private struct TestContent: ContentFilterable {
@@ -12,118 +12,139 @@ class ContentFilterableTests: XCTestCase {
 
 	// MARK: - buildCleanWordsArray
 
+	@Test
 	func testBuildCleanWordsArray_LowercasesAndStripsPunctuation() {
 		let result = TestContent.buildCleanWordsArray("Hello, World!")
-		XCTAssertEqual(result, ["hello", "world"])
+		#expect(result == ["hello", "world"])
 	}
 
+	@Test
 	func testBuildCleanWordsArray_DropsDigitsAndSymbols() {
 		// Filter keeps only letters and whitespace, so "abc123 xyz" becomes "abc xyz".
 		let result = TestContent.buildCleanWordsArray("abc123 xyz")
-		XCTAssertEqual(result, ["abc", "xyz"])
+		#expect(result == ["abc", "xyz"])
 	}
 
+	@Test
 	func testBuildCleanWordsArray_Deduplicates() {
 		let result = TestContent.buildCleanWordsArray("the the THE")
-		XCTAssertEqual(result, ["the"])
+		#expect(result == ["the"])
 	}
 
+	@Test
 	func testBuildCleanWordsArray_EmptyString_ReturnsEmptySet() {
-		XCTAssertEqual(TestContent.buildCleanWordsArray(""), [])
+		#expect(TestContent.buildCleanWordsArray("") == [])
 	}
 
 	// MARK: - getMentionsSet
 
+	@Test
 	func testGetMentionsSet_FindsSingleMention() {
-		XCTAssertEqual(TestContent.getMentionsSet(for: "hi @skyler"), ["skyler"])
+		#expect(TestContent.getMentionsSet(for: "hi @skyler") == ["skyler"])
 	}
 
+	@Test
 	func testGetMentionsSet_FindsMultipleMentions() {
-		XCTAssertEqual(
-			TestContent.getMentionsSet(for: "@heidi likes @sam"),
-			["heidi", "sam"]
+		#expect(
+			TestContent.getMentionsSet(for: "@heidi likes @sam") ==	["heidi", "sam"]
 		)
 	}
 
+	@Test
 	func testGetMentionsSet_ExcludesTrailingPunctuation() {
 		// Period is a valid username separator inside, but trailing period at the end
 		// of a sentence should not be part of the captured username.
-		XCTAssertEqual(TestContent.getMentionsSet(for: "ping @sam."), ["sam"])
+		#expect(TestContent.getMentionsSet(for: "ping @sam.") == ["sam"])
 	}
 
+	@Test
 	func testGetMentionsSet_AllowsSeparatorInsideUsername() {
-		XCTAssertEqual(TestContent.getMentionsSet(for: "@sky.ler is here"), ["sky.ler"])
+		#expect(TestContent.getMentionsSet(for: "@sky.ler is here") == ["sky.ler"])
 	}
 
+	@Test
 	func testGetMentionsSet_EmptyOnNoAtSign() {
-		XCTAssertEqual(TestContent.getMentionsSet(for: "no mentions here"), [])
+		#expect(TestContent.getMentionsSet(for: "no mentions here") == [])
 	}
 
+	@Test
 	func testGetMentionsSet_RequiresWhitespaceOrStartBeforeAt() {
 		// "foo@bar" should NOT yield 'bar' — the @ must be preceded by start-of-string or whitespace.
-		XCTAssertEqual(TestContent.getMentionsSet(for: "email foo@bar.com"), [])
+		#expect(TestContent.getMentionsSet(for: "email foo@bar.com") == [])
 	}
 
 	// MARK: - getHashtags
 
+	@Test
 	func testGetHashtags_FindsSimpleHashtag() {
-		XCTAssertEqual(TestContent("loving #cribbage today").getHashtags(), ["cribbage"])
+		#expect(TestContent("loving #cribbage today").getHashtags() == ["cribbage"])
 	}
 
+	@Test
 	func testGetHashtags_RequiresAtLeastTwoCharsAfterHash() {
 		// "#a" is too short (total of 2 chars including #); "#ab" is exactly the minimum.
-		XCTAssertEqual(TestContent("#a #ab").getHashtags(), ["ab"])
+		#expect(TestContent("#a #ab").getHashtags() == ["ab"])
 	}
 
+	@Test
 	func testGetHashtags_DropsTrailingPunctuation() {
-		XCTAssertEqual(TestContent("#cribbage!").getHashtags(), ["cribbage"])
+		#expect(TestContent("#cribbage!").getHashtags() == ["cribbage"])
 	}
 
+	@Test
 	func testGetHashtags_IgnoresEmbeddedHash() {
 		// '#' must be at the start of a whitespace-delimited word.
-		XCTAssertEqual(TestContent("not a #hashtag is foo#bar").getHashtags(), ["hashtag"])
+		#expect(TestContent("not a #hashtag is foo#bar").getHashtags() == ["hashtag"])
 	}
 
+	@Test
 	func testGetHashtags_RejectsHashtagOver50Chars() {
 		let long = "#" + String(repeating: "a", count: 50) // total 51 chars → over the 50-char cap
-		XCTAssertEqual(TestContent(long).getHashtags(), [])
+		#expect(TestContent(long).getHashtags() == [])
 	}
 
 	// MARK: - containsMutewords
 
+	@Test
 	func testContainsMutewords_TrueWhenWordPresent() {
 		let content = TestContent("watch out for spoilers ahead")
-		XCTAssertTrue(content.containsMutewords(using: ["spoiler"]))
+		#expect(content.containsMutewords(using: ["spoiler"]))
 	}
 
+	@Test
 	func testContainsMutewords_CaseInsensitive() {
 		let content = TestContent("Watch out for SPOILERS")
-		XCTAssertTrue(content.containsMutewords(using: ["spoiler"]))
+		#expect(content.containsMutewords(using: ["spoiler"]))
 	}
 
+	@Test
 	func testContainsMutewords_FalseWhenNoMatch() {
 		let content = TestContent("just a normal post")
-		XCTAssertFalse(content.containsMutewords(using: ["spoiler", "ending"]))
+		#expect(!content.containsMutewords(using: ["spoiler", "ending"]))
 	}
 
+	@Test
 	func testContainsMutewords_EmptyMutewords_ReturnsFalse() {
-		XCTAssertFalse(TestContent("anything").containsMutewords(using: []))
+		#expect(!TestContent("anything").containsMutewords(using: []))
 	}
 
 	// MARK: - filterOutStrings
 
+	@Test
 	func testFilterOutStrings_NilWords_ReturnsSelf() {
 		let content = TestContent("anything goes here")
-		XCTAssertNotNil(content.filterOutStrings(using: nil))
+		#expect(content.filterOutStrings(using: nil) != nil)
 	}
 
+	@Test
 	func testFilterOutStrings_NoMatch_ReturnsSelf() {
 		let content = TestContent("anything goes here")
-		XCTAssertNotNil(content.filterOutStrings(using: ["spoiler"]))
+		#expect(content.filterOutStrings(using: ["spoiler"]) != nil)
 	}
 
+	@Test
 	func testFilterOutStrings_HasMatch_ReturnsNil() {
 		let content = TestContent("contains a spoiler")
-		XCTAssertNil(content.filterOutStrings(using: ["spoiler"]))
+		#expect(content.filterOutStrings(using: ["spoiler"]) == nil)
 	}
 }

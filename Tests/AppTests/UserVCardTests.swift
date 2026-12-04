@@ -1,8 +1,9 @@
 import XCTVapor
+import Testing
 
 @testable import swiftarr
 
-final class VCardHelperTests: XCTestCase {
+final class VCardHelperTests {
 
 	private func makeProfileUser() throws -> User {
 		let user = User(
@@ -26,41 +27,44 @@ final class VCardHelperTests: XCTestCase {
 		return user
 	}
 
+	@Test
 	func testHelper_MapsLandBasedFields_OmitsCruiseFields() throws {
 		let user = try makeProfileUser()
 		let vcf = try VCardHelper.buildVCard(from: user, includeDetails: true)
 
-		XCTAssertTrue(vcf.contains("BEGIN:VCARD"))
-		XCTAssertTrue(vcf.contains("VERSION:3.0"))
-		XCTAssertTrue(vcf.contains("FN:Jane Display"))
-		XCTAssertTrue(vcf.contains("NICKNAME:janedoe"))
-		XCTAssertTrue(vcf.contains("jane@example.com"))
-		XCTAssertTrue(vcf.contains("Boston"))
-		XCTAssertTrue(vcf.contains("Pronouns: she/her"))
-		XCTAssertTrue(vcf.contains("Likes turtles"))
-		XCTAssertTrue(vcf.contains("Discord:jane1234"))
-		XCTAssertTrue(vcf.contains("UID:urn:uuid:AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"))
-		XCTAssertTrue(vcf.contains("-//Twitarr//EN"))
-		XCTAssertTrue(vcf.contains("N:Doe;Jane;;;") || vcf.contains("N:Doe;Jane"))
-		XCTAssertFalse(vcf.contains("Cabin 5000"), "roomNumber must not appear in the vCard")
-		XCTAssertFalse(vcf.contains("Greeting must not appear"), "profile message must not appear in the vCard")
-		XCTAssertFalse(vcf.contains("PHOTO"), "PHOTO must be omitted when no image data is provided")
+		#expect(vcf.contains("BEGIN:VCARD"))
+		#expect(vcf.contains("VERSION:3.0"))
+		#expect(vcf.contains("FN:Jane Display"))
+		#expect(vcf.contains("NICKNAME:janedoe"))
+		#expect(vcf.contains("jane@example.com"))
+		#expect(vcf.contains("Boston"))
+		#expect(vcf.contains("Pronouns: she/her"))
+		#expect(vcf.contains("Likes turtles"))
+		#expect(vcf.contains("Discord:jane1234"))
+		#expect(vcf.contains("UID:urn:uuid:AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"))
+		#expect(vcf.contains("-//Twitarr//EN"))
+		#expect(vcf.contains("N:Doe;Jane;;;") || vcf.contains("N:Doe;Jane"))
+		#expect(!vcf.contains("Cabin 5000"), "roomNumber must not appear in the vCard")
+		#expect(!vcf.contains("Greeting must not appear"), "profile message must not appear in the vCard")
+		#expect(!vcf.contains("PHOTO"), "PHOTO must be omitted when no image data is provided")
 	}
 
+	@Test
 	func testHelper_HidesDetailsWhenNotIncluded() throws {
 		let user = try makeProfileUser()
 		let vcf = try VCardHelper.buildVCard(from: user, includeDetails: false)
 
-		XCTAssertTrue(vcf.contains("FN:janedoe"))
-		XCTAssertTrue(vcf.contains("NICKNAME:janedoe"))
-		XCTAssertFalse(vcf.contains("Jane Display"))
-		XCTAssertFalse(vcf.contains("jane@example.com"))
-		XCTAssertFalse(vcf.contains("Boston"))
-		XCTAssertFalse(vcf.contains("Likes turtles"))
-		XCTAssertFalse(vcf.contains("jane1234"))
-		XCTAssertFalse(vcf.contains("PHOTO"))
+		#expect(vcf.contains("FN:janedoe"))
+		#expect(vcf.contains("NICKNAME:janedoe"))
+		#expect(!vcf.contains("Jane Display"))
+		#expect(!vcf.contains("jane@example.com"))
+		#expect(!vcf.contains("Boston"))
+		#expect(!vcf.contains("Likes turtles"))
+		#expect(!vcf.contains("jane1234"))
+		#expect(!vcf.contains("PHOTO"))
 	}
 
+	@Test
 	func testHelper_EmbedsPhotoWhenDataProvided() throws {
 		let user = try makeProfileUser()
 		let photo = Data("fake-jpeg-bytes".utf8)
@@ -70,10 +74,10 @@ final class VCardHelperTests: XCTestCase {
 			photoData: photo,
 			photoFileExtension: "jpg"
 		)
-		XCTAssertTrue(vcf.contains("PHOTO"))
-		XCTAssertTrue(vcf.contains("ENCODING=b") || vcf.contains("ENCODING=B"))
-		XCTAssertTrue(vcf.contains("TYPE=JPEG") || vcf.contains("TYPE=jpeg"))
-		XCTAssertTrue(vcf.contains(photo.base64EncodedString()))
+		#expect(vcf.contains("PHOTO"))
+		#expect(vcf.contains("ENCODING=b") || vcf.contains("ENCODING=B"))
+		#expect(vcf.contains("TYPE=JPEG") || vcf.contains("TYPE=jpeg"))
+		#expect(vcf.contains(photo.base64EncodedString()))
 	}
 }
 
