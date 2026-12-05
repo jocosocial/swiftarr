@@ -393,15 +393,14 @@ extension Application {
 	}
 
 	private func getUpdatedUserCacheData(_ userID: UUID) async throws -> UserCacheData {
-		async let user = User.query(on: db).filter(\.$id == userID)
-			.with(\.$token)
-			.with(\.$roles)
-			.with(\.$muteWords)
-			.first()
-		async let blocks = try redis.getBlocks(for: userID)
-		guard let user = try await user else {
+		guard let user = try await User.query(on: db).filter(\.$id == userID)
+				.with(\.$token)
+				.with(\.$roles)
+				.with(\.$muteWords)
+				.first() else {
 			throw Abort(.internalServerError, reason: "user not found")
 		}
+		let blocks = try await redis.getBlocks(for: userID)
 		let mutewords = user.muteWords.map { $0.word }
 		let cacheData = try await UserCacheData(userID: userID, user: user, blocks: blocks, mutewords: mutewords)
 		return cacheData
