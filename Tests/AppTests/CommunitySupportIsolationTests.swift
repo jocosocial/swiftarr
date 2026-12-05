@@ -1,11 +1,14 @@
 import Fluent
-import XCTVapor
+import Testing
+import Vapor
 
 @testable import swiftarr
 
+extension SharedAppTests {
+
 // Access to Community Support content (#517) for people who lose it: access that outlives a revoked role, replying to a shared-mailbox chat
 // as a non-participant, and the content-creation guards on discussion threads.
-class CommunitySupportIsolationTests: XCTestCase, SwiftarrBaseTest {
+class CommunitySupportIsolationTests: SwiftarrBaseTest {
 
 	private struct Fixture {
 		let member: (token: String, id: UUID)
@@ -31,6 +34,7 @@ class CommunitySupportIsolationTests: XCTestCase, SwiftarrBaseTest {
 		}
 		let token = try Token.generate(for: user)
 		try await token.save(on: app.db)
+		try await app.updateUser(user.requireID())
 		return (token.token, try user.requireID())
 	}
 
@@ -41,10 +45,8 @@ class CommunitySupportIsolationTests: XCTestCase, SwiftarrBaseTest {
 		let tho = try await makeUser(app, username: "itho-\(suffix)", accessLevel: .tho)
 		let mod = try await makeUser(app, username: "imod-\(suffix)", accessLevel: .moderator)
 		let attendee = try await makeUser(app, username: "iatt-\(suffix)", accessLevel: .verified)
-		try await app.asyncBoot()
-		try await app.initializeUserCache(app)
 		let req = Request(application: app, method: .GET, url: URI(string: "/"), on: app.eventLoopGroup.next())
-		let phantom = try XCTUnwrap(req.userCache.getUser(username: PrivilegedUser.CommunitySupport.rawValue))
+		let phantom = try #require(req.userCache.getUser(username: PrivilegedUser.CommunitySupport.rawValue))
 		return Fixture(
 			member: member,
 			tt: tt,
@@ -90,11 +92,11 @@ class CommunitySupportIsolationTests: XCTestCase, SwiftarrBaseTest {
 			headers: bearer(f.attendee.token),
 			beforeRequest: { req throws in try req.content.encode(data) },
 			afterResponse: { res async throws in
-				XCTAssertEqual(res.status, .created)
+				#expect(res.status == .created)
 				fezID = try res.content.decode(FezData.self).fezID
 			}
 		)
-		return try XCTUnwrap(fezID)
+		return try #require(fezID)
 	}
 
 	/// Opens the chat as the shared mailbox, which is what creates the member's own pivot on it.
@@ -103,7 +105,7 @@ class CommunitySupportIsolationTests: XCTestCase, SwiftarrBaseTest {
 			.GET,
 			"/api/v3/fez/\(fezID)?foruser=communitysupport",
 			headers: bearer(token),
-			afterResponse: { res async throws in XCTAssertEqual(res.status, .ok) }
+			afterResponse: { res async throws in #expect(res.status == .ok) }
 		)
 	}
 
@@ -114,7 +116,7 @@ class CommunitySupportIsolationTests: XCTestCase, SwiftarrBaseTest {
 			"/api/v3/fez/joined?type=closed",
 			headers: bearer(token),
 			afterResponse: { res async throws in
-				XCTAssertEqual(res.status, .ok)
+				#expect(res.status == .ok)
 				ids = try res.content.decode(FezListData.self).fezzes.map { $0.fezID }
 			}
 		)
@@ -123,38 +125,40 @@ class CommunitySupportIsolationTests: XCTestCase, SwiftarrBaseTest {
 
 	// MARK: - Access that outlives the role
 
+	@Test
 	func testRemovingTheRoleRemovesTheMembersAccessToChatsTheyOpened() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
 			let fezID = try await attendeeWritesToTeam(app, f)
 			try await openAsMailbox(app, token: f.member.token, fezID: fezID)
 			let before = try await FezParticipant.query(on: app.db).filter(\.$user.$id == f.member.id).count()
-			XCTAssertEqual(before, 1, "opening the chat as the mailbox leaves the member a pivot on it")
+			#expect(before == 1, "opening the chat as the mailbox leaves the member a pivot on it")
 
 			try await app.test(
 				.POST,
 				"/api/v3/admin/userroles/\(UserRoleType.communitysupport.rawValue)/removerole/\(f.member.id)",
 				headers: bearer(f.tho.token),
-				afterResponse: { res async throws in XCTAssertEqual(res.status, .ok) }
+				afterResponse: { res async throws in #expect(res.status == .ok) }
 			)
 
 			let joined = try await joinedIDs(app, token: f.member.token)
-			XCTAssertFalse(joined.contains(fezID))
+			#expect(!joined.contains(fezID))
 			try await app.test(
 				.GET,
 				"/api/v3/fez/\(fezID)",
 				headers: bearer(f.member.token),
 				afterResponse: { res async throws in
 					if res.status == .ok {
-						XCTAssertNil(try res.content.decode(FezData.self).members, "no members or posts")
+						#expect(try res.content.decode(FezData.self).members == nil, "no members or posts")
 					}
 				}
 			)
 			let remaining = try await FezParticipant.query(on: app.db).filter(\.$user.$id == f.member.id).count()
-			XCTAssertEqual(remaining, 0)
+			#expect(remaining == 0)
 		}
 	}
 
+	@Test
 	func testAStalePivotIsNotMembershipEvenBeforeItIsCleanedUp() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
@@ -162,16 +166,17 @@ class CommunitySupportIsolationTests: XCTestCase, SwiftarrBaseTest {
 			try await openAsMailbox(app, token: f.member.token, fezID: fezID)
 			// Take the role away behind the API's back, so nothing prunes the pivot.
 			try await UserRole.query(on: app.db).filter(\.$user.$id == f.member.id).delete()
-			try await makeRequest(app).userCache.updateUser(f.member.id)
+			try await app.updateUser(f.member.id)
 			try await app.test(
 				.GET,
 				"/api/v3/fez/\(fezID)",
 				headers: bearer(f.member.token),
-				afterResponse: { res async throws in XCTAssertEqual(res.status, .notFound) }
+				afterResponse: { res async throws in #expect(res.status == .notFound) }
 			)
 		}
 	}
 
+	@Test
 	func testDemotionRemovesTheTwitarrTeamMembersPivot() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
@@ -181,30 +186,30 @@ class CommunitySupportIsolationTests: XCTestCase, SwiftarrBaseTest {
 				.POST,
 				"/api/v3/admin/user/demote/\(f.tt.id)",
 				headers: bearer(f.tho.token),
-				afterResponse: { res async throws in XCTAssertEqual(res.status, .ok) }
+				afterResponse: { res async throws in #expect(res.status == .ok) }
 			)
 			let joined = try await joinedIDs(app, token: f.tt.token)
-			XCTAssertFalse(joined.contains(fezID))
+			#expect(!joined.contains(fezID))
 		}
 	}
 
 	// MARK: - Replying to the mailbox
 
+	@Test
 	func testMailboxMembersWhoAreNotParticipantsCanReplyButOutsidersCannot() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
 			let fezID = try await attendeeWritesToTeam(app, f)
 			let outsider = try await makeUser(app, username: "iout-\(UUID().uuidString.prefix(8))", accessLevel: .verified)
-			try await makeRequest(app).userCache.updateUser(outsider.id)
-			for (token, expected) in [
-				(f.member.token, HTTPResponseStatus.created), (f.tt.token, .created), (outsider.token, .forbidden),
+			for (token, expected, name) in [
+				(f.member.token, HTTPResponseStatus.created, "member"), (f.tt.token, .created, "tt"), (outsider.token, .forbidden, "outsider"),
 			] {
 				try await app.test(
 					.POST,
 					"/api/v3/fez/\(fezID)/post",
 					headers: bearer(token),
 					beforeRequest: { req throws in try req.content.encode(PostContentData(text: "reply", images: [])) },
-					afterResponse: { res async throws in XCTAssertEqual(res.status, expected) }
+					afterResponse: { res async throws in #expect(res.status == expected, "\(name)") }
 				)
 			}
 		}
@@ -212,6 +217,7 @@ class CommunitySupportIsolationTests: XCTestCase, SwiftarrBaseTest {
 
 	// MARK: - Content guards on discussion threads
 
+	@Test
 	func testQuarantinedTeamMemberCannotFileReportsOrStartDiscussions() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
@@ -238,16 +244,16 @@ class CommunitySupportIsolationTests: XCTestCase, SwiftarrBaseTest {
 			)
 			try await report.save(on: app.db)
 			let found = try await User.find(f.member.id, on: app.db)
-			let user = try XCTUnwrap(found)
+			let user = try #require(found)
 			user.tempQuarantineUntil = Date().addingTimeInterval(3600)
 			try await user.save(on: app.db)
-			try await makeRequest(app).userCache.updateUser(f.member.id)
+			try await app.updateUser(f.member.id)
 
 			try await app.test(
 				.POST,
 				"/api/v3/communitysupport/report/\(try report.requireID())/discussion",
 				headers: bearer(f.member.token),
-				afterResponse: { res async throws in XCTAssertEqual(res.status, .forbidden) }
+				afterResponse: { res async throws in #expect(res.status == .forbidden) }
 			)
 			try await app.test(
 				.POST,
@@ -256,10 +262,11 @@ class CommunitySupportIsolationTests: XCTestCase, SwiftarrBaseTest {
 				beforeRequest: { req throws in
 					try req.content.encode(CommunitySupportStatusChangeData(status: .resolved, note: nil))
 				},
-				afterResponse: { res async throws in XCTAssertEqual(res.status, .forbidden) }
+				afterResponse: { res async throws in #expect(res.status == .forbidden) }
 			)
 			let threads = try await Forum.query(on: app.db).filter(\.$title == report.discussionTitle()).count()
-			XCTAssertEqual(threads, 0)
+			#expect(threads == 0)
 		}
 	}
+}
 }

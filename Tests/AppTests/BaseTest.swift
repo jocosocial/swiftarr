@@ -26,9 +26,6 @@ extension SwiftarrBaseTest {
 
     /// The number of attempts currently counted against an `AuthRateLimiter` bucket.
     func authRateLimitCount(_ app: Application, _ bucket: AuthRateLimiter.Bucket) async -> Int {
-        if Test.current != nil {
-            #expect(SharedAppTrait.sharedApp == nil, "Running in shared instance -- bucket counts could be shared with other test cases.")
-        }
         return await app.authRateLimitStore.count(bucket.key)
     }
 

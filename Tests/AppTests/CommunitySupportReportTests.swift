@@ -1,10 +1,14 @@
-import XCTVapor
+import Foundation
+import NIOCore
+import Testing
+import Vapor
 
 @testable import swiftarr
 
+extension SharedAppTests {
 // Tests for the Community Support report API: who can file and read reports, validation, the status log, and the
 // discussion thread that a report can start in the private forum.
-class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
+class CommunitySupportReportTests: SwiftarrBaseTest {
 
 	private struct Fixture {
 		let memberToken: String
@@ -30,6 +34,7 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 		}
 		let token = try Token.generate(for: user)
 		try await token.save(on: app.db)
+		try await app.updateUser(user.requireID())
 		return (token.token, try user.requireID())
 	}
 
@@ -40,8 +45,6 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 		let tho = try await makeUser(app, username: "cstho-\(suffix)", accessLevel: .tho)
 		let mod = try await makeUser(app, username: "csmod-\(suffix)", accessLevel: .moderator)
 		let verified = try await makeUser(app, username: "csv-\(suffix)", accessLevel: .verified)
-		try await app.asyncBoot()
-		try await app.initializeUserCache(app)
 		return Fixture(
 			memberToken: member.token,
 			memberID: member.id,
@@ -95,22 +98,24 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 			headers: bearer(f.memberToken),
 			beforeRequest: { req throws in try req.content.encode(data ?? makeCreateData()) },
 			afterResponse: { res async throws in
-				XCTAssertEqual(res.status, .created)
+				try #require(res.status == .created)
 				result = try res.content.decode(CommunitySupportReportData.self)
 			}
 		)
-		return try XCTUnwrap(result)
+		return try #require(result)
 	}
 
 	// MARK: - Pure logic
 
+	@Test
 	func testStatusOpenness() {
-		XCTAssertTrue(CommunitySupportReportStatus.new.isOpen)
-		XCTAssertTrue(CommunitySupportReportStatus.inProgress.isOpen)
-		XCTAssertFalse(CommunitySupportReportStatus.resolved.isOpen)
-		XCTAssertFalse(CommunitySupportReportStatus.infoOnly.isOpen)
+		#expect(CommunitySupportReportStatus.new.isOpen)
+		#expect(CommunitySupportReportStatus.inProgress.isOpen)
+		#expect(!CommunitySupportReportStatus.resolved.isOpen)
+		#expect(!CommunitySupportReportStatus.infoOnly.isOpen)
 	}
 
+	@Test
 	func testValidationRequiresTheRequiredFields() throws {
 		let decoder = ValidatingJSONDecoder()
 		func errors(_ json: String) throws -> [String] {
@@ -120,47 +125,49 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 		let base = """
 			"reporterExperienced":true,"reporterWitnessed":false,"intent":"followUp","mayContact":true
 			"""
-		XCTAssertEqual(
+		#expect(
 			try errors(
 				#"{"memberName":"Pat","experienceTime":"now","experienceLocation":"here","experienceDescription":"it happened",\#(base)}"#
-			),
-			[]
+			) == []
 		)
 		let blank = try errors(
 			#"{"memberName":" ","experienceTime":"","experienceLocation":"","experienceDescription":"",\#(base)}"#
 		)
-		XCTAssertEqual(blank.count, 4, "\(blank)")
+		#expect(blank.count == 4, "\(blank)")
 		let tooLong = String(repeating: "a", count: 10_001)
 		let long = try errors(
 			#"{"memberName":"Pat","experienceTime":"now","experienceLocation":"here","experienceDescription":"\#(tooLong)",\#(base)}"#
 		)
-		XCTAssertEqual(long, ["description has a 10000 character limit"])
+		#expect(long == ["description has a 10000 character limit"])
 	}
 
+	@Test
 	func testUnknownIntentFailsToDecode() {
 		let json = #"""
 			{"memberName":"Pat","experienceTime":"now","experienceLocation":"here","experienceDescription":"x",
 			"reporterExperienced":true,"reporterWitnessed":false,"intent":"whatever","mayContact":true}
 			"""#
-		XCTAssertThrowsError(
+		#expect(throws: (any Error).self) {
 			try ValidatingJSONDecoder().validate(CommunitySupportReportCreateData.self, from: json.data(using: .utf8)!)
-		)
+		}
 	}
 
+	@Test
 	func testInfoOnlyIntentStartsAsInfoOnlyStatus() {
 		let report = CommunitySupportReport(author: UUID(), data: makeCreateData(intent: .infoOnly))
-		XCTAssertEqual(report.status, .infoOnly)
+		#expect(report.status == .infoOnly)
 		let followUp = CommunitySupportReport(author: UUID(), data: makeCreateData(intent: .followUp))
-		XCTAssertEqual(followUp.status, .new)
+		#expect(followUp.status == .new)
 	}
 
+	@Test
 	func testDiscussionPostTextFitsTheForumLimitAndKeepsEveryField() {
 		let short = CommunitySupportReport(author: UUID(), data: makeCreateData())
 		short.id = UUID()
 		let shortText = short.discussionPostText()
-		XCTAssertTrue(shortText.contains("Something happened near the pool."))
-		XCTAssertTrue(shortText.contains("/communitysupport/report/\(short.id!.uuidString)"))
-		XCTAssertFalse(shortText.contains("cut short"))
+		#expect(shortText.contains("Something happened near the pool."))
+		#expect(shortText.contains("/communitysupport/report/\(short.id!.uuidString)"))
+		#expect(!shortText.contains("cut short"))
 
 		var data = makeCreateData(description: String(repeating: "d", count: 9_000))
 		data.preferredOutcome = String(repeating: "p", count: 4_000)
@@ -168,48 +175,53 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 		let long = CommunitySupportReport(author: UUID(), data: data)
 		long.id = UUID()
 		let longText = long.discussionPostText()
-		XCTAssertLessThan(longText.count, 2048, "must fit PostContentData's 2048 character limit")
-		XCTAssertTrue(longText.contains("cut short"))
-		XCTAssertTrue(longText.contains("short lived note"), "short fields shouldn't be cut")
-		XCTAssertTrue(longText.contains("Lido deck"))
-		XCTAssertTrue(longText.contains("Preferred outcome: p"), "no field should be dropped entirely")
+		#expect(longText.count < 2048, "must fit PostContentData's 2048 character limit")
+		#expect(longText.contains("cut short"))
+		#expect(longText.contains("short lived note"), "short fields shouldn't be cut")
+		#expect(longText.contains("Lido deck"))
+		#expect(longText.contains("Preferred outcome: p"), "no field should be dropped entirely")
 	}
 
+	@Test
 	func testDisplayTitleIsAboutNameLocationWhen() {
 		var data = makeCreateData()
 		data.subjectName = "Alex"
 		let report = CommunitySupportReport(author: UUID(), data: data)
-		XCTAssertEqual(report.displayTitle(), "Alex - Lido deck - Tuesday evening")
+		#expect(report.displayTitle() == "Alex - Lido deck - Tuesday evening")
 		// The typed name wins over a linked account's username.
-		XCTAssertEqual(report.displayTitle(subjectUsername: "alexh"), "Alex - Lido deck - Tuesday evening")
-		XCTAssertEqual(report.discussionTitle(), "Alex - Lido deck - Tuesday evening")
+		#expect(report.displayTitle(subjectUsername: "alexh") == "Alex - Lido deck - Tuesday evening")
+		#expect(report.discussionTitle() == "Alex - Lido deck - Tuesday evening")
 	}
 
+	@Test
 	func testDisplayTitleFallsBackToLinkedAccountThenUnspecified() {
 		let report = CommunitySupportReport(author: UUID(), data: makeCreateData())
 		report.subjectName = "  "
-		XCTAssertEqual(report.displayTitle(subjectUsername: "alexh"), "alexh - Lido deck - Tuesday evening")
-		XCTAssertEqual(report.displayTitle(), "Unspecified - Lido deck - Tuesday evening")
+		#expect(report.displayTitle(subjectUsername: "alexh") == "alexh - Lido deck - Tuesday evening")
+		#expect(report.displayTitle() == "Unspecified - Lido deck - Tuesday evening")
 	}
 
 	// Post text only linkifies full URLs; a bare path would show as plain text.
+	@Test
 	func testDiscussionPostLinksToReportWithAFullURL() {
 		let report = CommunitySupportReport(author: UUID(), data: makeCreateData())
 		report.id = UUID()
 		let url = report.reportURL
-		XCTAssertTrue(url.hasPrefix("http"), url)
-		XCTAssertTrue(url.hasSuffix("/communitysupport/report/\(report.id!.uuidString)"), url)
-		XCTAssertTrue(report.discussionPostText().contains("Full report: \(url)"))
+		#expect(url.hasPrefix("http"), "\(url)")
+		#expect(url.hasSuffix("/communitysupport/report/\(report.id!.uuidString)"), "\(url)")
+		#expect(report.discussionPostText().contains("Full report: \(url)"))
 	}
 
+	@Test
 	func testDiscussionTitleIsAtMost100Characters() {
 		let report = CommunitySupportReport(author: UUID(), data: makeCreateData())
 		report.experienceLocation = String(repeating: "L", count: 200)
-		XCTAssertEqual(report.discussionTitle().count, 100)
+		#expect(report.discussionTitle().count == 100)
 	}
 
 	// MARK: - Access control
 
+	@Test
 	func testRoleHoldersAndTwitarrTeamAndAboveCanFileReports() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
@@ -220,7 +232,7 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 					"/api/v3/communitysupport/report",
 					headers: bearer(token),
 					beforeRequest: { req throws in try req.content.encode(makeCreateData()) },
-					afterResponse: { res async throws in XCTAssertEqual(res.status, .forbidden) }
+					afterResponse: { res async throws in #expect(res.status == .forbidden) }
 				)
 			}
 			for token in [f.memberToken, f.ttToken, f.thoToken] {
@@ -229,12 +241,13 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 					"/api/v3/communitysupport/report",
 					headers: bearer(token),
 					beforeRequest: { req throws in try req.content.encode(makeCreateData()) },
-					afterResponse: { res async throws in XCTAssertEqual(res.status, .created) }
+					afterResponse: { res async throws in #expect(res.status == .created) }
 				)
 			}
 		}
 	}
 
+	@Test
 	func testAnEmptyStatusFilterMeansAllStatuses() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
@@ -245,19 +258,20 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 				"/api/v3/communitysupport/reports?status=",
 				headers: bearer(f.memberToken),
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok)
-					XCTAssertFalse(try res.content.decode(Paginated<CommunitySupportReportListData>.self).items.isEmpty)
+					try #require(res.status == .ok)
+					#expect(!(try res.content.decode(Paginated<CommunitySupportReportListData>.self)).items.isEmpty)
 				}
 			)
 			try await app.test(
 				.GET,
 				"/api/v3/communitysupport/reports?status=bogus",
 				headers: bearer(f.memberToken),
-				afterResponse: { res async throws in XCTAssertEqual(res.status, .badRequest) }
+				afterResponse: { res async throws in #expect(res.status == .badRequest) }
 			)
 		}
 	}
 
+	@Test
 	func testReadAccessIsRoleHoldersAndTwitarrTeamButNotModerators() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
@@ -275,7 +289,7 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 						.GET,
 						path,
 						headers: bearer(token),
-						afterResponse: { res async throws in XCTAssertEqual(res.status, expected, "GET \(path)") }
+						afterResponse: { res async throws in #expect(res.status == expected, "GET \(path)") }
 					)
 				}
 			}
@@ -285,7 +299,7 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 					.POST,
 					"/api/v3/communitysupport/report/\(report.id)/discussion",
 					headers: bearer(token),
-					afterResponse: { res async throws in XCTAssertEqual(res.status, .forbidden) }
+					afterResponse: { res async throws in #expect(res.status == .forbidden) }
 				)
 			}
 		}
@@ -293,25 +307,28 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 
 	// MARK: - Lifecycle
 
+	@Test
 	func testFilingCreatesReportAndLogEntry() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
 			let report = try await fileReport(app, f)
-			XCTAssertEqual(report.status, .new)
-			XCTAssertEqual(report.actions.map { $0.actionType }, [.reportCreated])
-			XCTAssertEqual(report.author.userID, f.memberID)
-			XCTAssertNil(report.forumID)
+			#expect(report.status == .new)
+			#expect(report.actions.map { $0.actionType } == [.reportCreated])
+			#expect(report.author.userID == f.memberID)
+			#expect(report.forumID == nil)
 		}
 	}
 
+	@Test
 	func testInfoOnlyReportStartsInfoOnly() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
 			let report = try await fileReport(app, f, data: makeCreateData(intent: .infoOnly))
-			XCTAssertEqual(report.status, .infoOnly)
+			#expect(report.status == .infoOnly)
 		}
 	}
 
+	@Test
 	func testStatusChangeWithNoteAppearsInTimelineAndLog() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
@@ -327,9 +344,9 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 					)
 				},
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok)
+					try #require(res.status == .ok)
 					let updated = try res.content.decode(CommunitySupportReportData.self)
-					XCTAssertEqual(updated.status, .inProgress)
+					#expect(updated.status == .inProgress)
 				}
 			)
 			try await app.test(
@@ -338,10 +355,10 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 				headers: bearer(f.memberToken),
 				afterResponse: { res async throws in
 					let detail = try res.content.decode(CommunitySupportReportData.self)
-					XCTAssertEqual(detail.actions.map { $0.actionType }, [.reportCreated, .statusChanged])
-					XCTAssertEqual(detail.actions[1].oldStatus, .new)
-					XCTAssertEqual(detail.actions[1].newStatus, .inProgress)
-					XCTAssertEqual(detail.actions[1].note, "Calling them back")
+					#expect(detail.actions.map { $0.actionType } == [.reportCreated, .statusChanged])
+					#expect(detail.actions[1].oldStatus == .new)
+					#expect(detail.actions[1].newStatus == .inProgress)
+					#expect(detail.actions[1].note == "Calling them back")
 				}
 			)
 			try await app.test(
@@ -350,14 +367,15 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 				headers: bearer(f.memberToken),
 				afterResponse: { res async throws in
 					let list = try res.content.decode(Paginated<CommunitySupportReportListData>.self)
-					XCTAssertTrue(list.items.contains { $0.id == report.id })
-					XCTAssertTrue(list.items.allSatisfy { $0.status == .inProgress })
+					#expect(list.items.contains { $0.id == report.id })
+					#expect(list.items.allSatisfy { $0.status == .inProgress })
 				}
 			)
 		}
 	}
 
 	// Discussion happens in the report's forum thread, so reports have no comments of their own.
+	@Test
 	func testReportsHaveNoCommentEndpoint() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
@@ -366,13 +384,14 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 				.POST,
 				"/api/v3/communitysupport/report/\(report.id)/note",
 				headers: bearer(f.memberToken),
-				afterResponse: { res async throws in XCTAssertEqual(res.status, .notFound) }
+				afterResponse: { res async throws in #expect(res.status == .notFound) }
 			)
 		}
 	}
 
 	// Overlapping status changes must log a continuous history: each action's old status is the previous action's new status, ending at the
 	// report's current status. The overlap is not forced, so this only catches the race some of the time.
+	@Test
 	func testConcurrentStatusChangesLogContinuousHistory() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
@@ -391,7 +410,7 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 							beforeRequest: { req throws in
 								try req.content.encode(CommunitySupportStatusChangeData(status: target.status, note: nil))
 							},
-							afterResponse: { res async throws in XCTAssertEqual(res.status, .ok) }
+							afterResponse: { res async throws in #expect(res.status == .ok) }
 						)
 					}
 				}
@@ -400,13 +419,14 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 			let current = try await CommunitySupportReport.find(report.id, on: app.db)
 			let actions = try await current?.$actions.query(on: app.db).sort(\.$createdAt, .ascending).all()
 				.filter { $0.actionType == .statusChanged } ?? []
-			XCTAssertEqual(actions.count, 2)
-			XCTAssertEqual(actions.first?.oldStatus, .new)
-			XCTAssertEqual(actions.first?.newStatus, actions.last?.oldStatus)
-			XCTAssertEqual(actions.last?.newStatus, current?.status)
+			#expect(actions.count == 2)
+			#expect(actions.first?.oldStatus == .new)
+			#expect(actions.first?.newStatus == actions.last?.oldStatus)
+			#expect(actions.last?.newStatus == current?.status)
 		}
 	}
 
+	@Test
 	func testUnknownOrUnchangedStatusIsRejected() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
@@ -419,7 +439,7 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 					req.headers.contentType = .json
 					req.body = ByteBuffer(string: #"{"status":"banana"}"#)
 				},
-				afterResponse: { res async throws in XCTAssertEqual(res.status, .badRequest) }
+				afterResponse: { res async throws in #expect(res.status == .badRequest) }
 			)
 			try await app.test(
 				.POST,
@@ -428,39 +448,40 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 				beforeRequest: { req throws in
 					try req.content.encode(CommunitySupportStatusChangeData(status: .new, note: nil))
 				},
-				afterResponse: { res async throws in XCTAssertEqual(res.status, .badRequest) }
+				afterResponse: { res async throws in #expect(res.status == .badRequest) }
 			)
 			try await app.test(
 				.GET,
 				"/api/v3/communitysupport/reports?status=banana",
 				headers: bearer(f.memberToken),
-				afterResponse: { res async throws in XCTAssertEqual(res.status, .badRequest) }
+				afterResponse: { res async throws in #expect(res.status == .badRequest) }
 			)
 		}
 	}
 
 	// MARK: - Discussion thread
 
+	@Test
 	func testDiscussionCreatesThreadInPrivateCategoryOnceAndIsReused() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
 			let report = try await fileReport(app, f)
 			let first = try await startDiscussion(app, token: f.memberToken, reportID: report.id)
-			XCTAssertTrue(first.created)
+			#expect(first.created)
 			// A different reader gets the same thread.
 			let second = try await startDiscussion(app, token: f.ttToken, reportID: report.id)
-			XCTAssertFalse(second.created)
-			XCTAssertEqual(second.forumID, first.forumID)
+			#expect(!second.created)
+			#expect(second.forumID == first.forumID)
 
 			let forum = try await Forum.find(first.forumID, on: app.db)
 			let category = try await forum?.$category.get(on: app.db)
-			XCTAssertEqual(category?.requiredRole, .communitysupport)
+			#expect(category?.requiredRole == .communitysupport)
 			let post = try await forum?.$posts.query(on: app.db).first()
-			XCTAssertTrue(
+			#expect(
 				post?.text.contains("Something happened near the pool.") ?? false,
 				"first post is a copy of the report"
 			)
-			XCTAssertTrue(post?.text.contains("/communitysupport/report/\(report.id)") ?? false)
+			#expect(post?.text.contains("/communitysupport/report/\(report.id)") ?? false)
 
 			try await app.test(
 				.GET,
@@ -468,8 +489,8 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 				headers: bearer(f.memberToken),
 				afterResponse: { res async throws in
 					let detail = try res.content.decode(CommunitySupportReportData.self)
-					XCTAssertEqual(detail.forumID, first.forumID)
-					XCTAssertEqual(detail.actions.filter { $0.actionType == .discussionStarted }.count, 1)
+					#expect(detail.forumID == first.forumID)
+					#expect(detail.actions.filter { $0.actionType == .discussionStarted }.count == 1)
 				}
 			)
 			// Like any role-gated category, it's open to role holders and to moderators and above.
@@ -480,12 +501,13 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 					.GET,
 					"/api/v3/forum/\(first.forumID)",
 					headers: bearer(token),
-					afterResponse: { res async throws in XCTAssertEqual(res.status, expected) }
+					afterResponse: { res async throws in #expect(res.status == expected) }
 				)
 			}
 		}
 	}
 
+	@Test
 	func testConcurrentDiscussionRequestsCreateOneThread() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
@@ -493,15 +515,15 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 			async let a = startDiscussion(app, token: f.memberToken, reportID: report.id)
 			async let b = startDiscussion(app, token: f.ttToken, reportID: report.id)
 			let (first, second) = try await (a, b)
-			XCTAssertEqual(first.forumID, second.forumID)
-			XCTAssertEqual(
-				[first.created, second.created].filter { $0 }.count,
-				1,
+			#expect(first.forumID == second.forumID)
+			#expect(
+				[first.created, second.created].filter { $0 }.count == 1,
 				"exactly one request should create the thread"
 			)
 		}
 	}
 
+	@Test
 	func testDeletingTheThreadLetsAnotherBeStarted() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
@@ -514,35 +536,37 @@ class CommunitySupportReportTests: XCTestCase, SwiftarrBaseTest {
 				"/api/v3/communitysupport/report/\(report.id)",
 				headers: bearer(f.memberToken),
 				afterResponse: { res async throws in
-					XCTAssertNil(try res.content.decode(CommunitySupportReportData.self).forumID)
+					#expect(try res.content.decode(CommunitySupportReportData.self).forumID == nil)
 				}
 			)
 			let second = try await startDiscussion(app, token: f.memberToken, reportID: report.id)
-			XCTAssertTrue(second.created)
-			XCTAssertNotEqual(second.forumID, first.forumID)
+			#expect(second.created)
+			#expect(second.forumID != first.forumID)
 		}
 	}
 
 	// MARK: - Shared mailbox account
 
+	@Test
 	func testSharedMailboxAccountCannotBeBlocked() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
-			let phantom = try XCTUnwrap(
+			let phantom = try #require(
 				Request(application: app, method: .GET, url: URI(string: "/"), on: app.eventLoopGroup.next())
 					.userCache.getUser(username: PrivilegedUser.CommunitySupport.rawValue)
 			)
-			XCTAssertTrue(PrivilegedUser.isSharedMailboxAccount("communitysupport"))
-			XCTAssertTrue(PrivilegedUser.isSharedMailboxAccount("Moderator"))
-			XCTAssertFalse(PrivilegedUser.isSharedMailboxAccount("admin"))
+			#expect(PrivilegedUser.isSharedMailboxAccount("communitysupport"))
+			#expect(PrivilegedUser.isSharedMailboxAccount("Moderator"))
+			#expect(!PrivilegedUser.isSharedMailboxAccount("admin"))
 			try await app.test(
 				.POST,
 				"/api/v3/users/\(phantom.userID)/block",
 				headers: bearer(f.verifiedToken),
-				afterResponse: { res async throws in XCTAssertEqual(res.status, .badRequest) }
+				afterResponse: { res async throws in #expect(res.status == .badRequest) }
 			)
 		}
 	}
+}
 }
 
 /// Asks for a report's discussion thread. A free function (rather than a test-case method) so tests can call it concurrently with `async let`.
@@ -557,9 +581,9 @@ private func startDiscussion(_ app: Application, token: String, reportID: UUID) 
 		"/api/v3/communitysupport/report/\(reportID)/discussion",
 		headers: headers,
 		afterResponse: { res async throws in
-			XCTAssertEqual(res.status, .ok)
+			try #require(res.status == .ok)
 			result = try res.content.decode(CommunitySupportDiscussionData.self)
 		}
 	)
-	return try XCTUnwrap(result)
+	return try #require(result)
 }
