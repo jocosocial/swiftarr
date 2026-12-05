@@ -402,7 +402,7 @@ extension Application {
 		}
 		let blocks = try await redis.getBlocks(for: userID)
 		let mutewords = user.muteWords.map { $0.word }
-		let cacheData = try await UserCacheData(userID: userID, user: user, blocks: blocks, mutewords: mutewords)
+		let cacheData = UserCacheData(userID: userID, user: user, blocks: blocks, mutewords: mutewords)
 		return cacheData
 	}
 }
