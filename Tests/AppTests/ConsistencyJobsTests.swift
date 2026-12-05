@@ -113,4 +113,42 @@ class ConsistencyJobsTests: XCTestCase, SwiftarrBaseTest {
 			XCTAssertEqual(moderator, [])
 		}
 	}
+
+	// A staff user's mirror FezParticipant for a privileged-mailbox seamail they aren't a member of (#739)
+	// must not produce a personal-inbox unread entry, and a stale one must be cleaned up; the mailbox's own
+	// unread entry stays.
+	func testPrivilegedMailboxMirrorRowIsNotPersonalUnread() async throws {
+		try await withApp { app in
+			try await app.test(.GET, "/api/v3/fez/types") { (_: XCTHTTPResponse) async throws in }
+			let suffix = UUID().uuidString.prefix(8)
+			let alice = try await makeUser(app, username: "alice-\(suffix)", accessLevel: .moderator)
+			let bob = try await makeUser(app, username: "bob-\(suffix)", accessLevel: .client)
+			let phantom = try await makeUser(app, username: "phantom-\(suffix)", accessLevel: .client)
+			let aliceID = try alice.requireID()
+			let phantomID = try phantom.requireID()
+
+			let fez = FriendlyFez(owner: try bob.requireID(), fezType: .open, location: nil, startTime: nil, endTime: nil)
+			fez.participantArray = [try bob.requireID(), phantomID]
+			fez.postCount = 2
+			try await fez.save(on: app.db)
+			let fezID = try fez.requireID()
+			try await FezParticipant(phantomID, fez).save(on: app.db)
+			try await FezParticipant(aliceID, fez).save(on: app.db)  // mirror row: readCount 0
+			try await app.redis.setChatUnreadCount(2, chatID: fezID, userID: aliceID, inbox: .seamail)
+
+			let context = QueueContext(
+				queueName: .default,
+				configuration: app.queues.configuration,
+				application: app,
+				logger: app.logger,
+				on: app.eventLoopGroup.next()
+			)
+			try await UpdateRedisJobBase().processUser(context, user: alice, privilegedUserIDs: [.moderator: phantomID])
+
+			let personal = try await app.redis.getUnreadChats(userID: aliceID, inbox: .seamail)
+			let moderator = try await app.redis.getUnreadChats(userID: aliceID, inbox: .moderatorSeamail)
+			XCTAssertEqual(personal, [])
+			XCTAssertEqual(moderator, [fezID])
+		}
+	}
 }
