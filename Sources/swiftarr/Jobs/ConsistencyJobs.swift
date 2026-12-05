@@ -42,6 +42,10 @@ struct UpdateRedisJobBase: APICollection {
 		try await withThrowingTaskGroup(of: Void.self) { group in
 			var chatsInboxData: [UUID: MailInbox] = [:]
 			for participant in chatParticipants {
+				// Privileged-mailbox mirror rows are not personal chats; the mailbox passes handle them.
+				if overrideInbox == nil, !participant.fez.participantArray.contains(userID) {
+					continue
+				}
 				let chatID = try participant.fez.requireID()
 				let unreadCount = participant.unreadCount
 				let inbox = overrideInbox ?? MailInbox.mailboxForChatType(type: participant.fez.fezType)
