@@ -1,6 +1,8 @@
 import Fluent
+import Foundation
+import NIOCore
 import Testing
-import XCTVapor
+import Vapor
 @testable import swiftarr
 
 // Tests for Quartermaster Phase 2: DTO validation and HTTP controller behaviour.
@@ -236,7 +238,9 @@ class QuartermasterValidationTests {
 
 // MARK: - HTTP Controller Tests
 
-final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
+extension SharedAppTests {
+
+final class QuartermasterControllerTests: SwiftarrBaseTest {
 
 	// MARK: - Helpers
 
@@ -254,6 +258,7 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 	private func makeToken(_ app: Application, for user: User) async throws -> String {
 		let token = try Token.generate(for: user)
 		try await token.save(on: app.db)
+		try await app.updateUser(user.requireID())
 		return token.token
 	}
 
@@ -289,23 +294,22 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 
 	// MARK: - Test: unauthenticated access is rejected
 
+	@Test
 	func testList_Unauthenticated_Returns401() async throws {
 		try await withApp { app in
-			try await app.asyncBoot()
 			try await app.test(.GET, "/api/v3/quartermaster") { res async throws in
-				XCTAssertEqual(res.status, .unauthorized)
+				#expect(res.status == .unauthorized)
 			}
 		}
 	}
 
 	// MARK: - Test: batch create
 
+	@Test
 	func testCreate_BatchCreate_ReturnsCreatedItems() async throws {
 		try await withApp { app in
 			let user = try await makeUser(app, username: "qm-creator-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let token = try await makeToken(app, for: user)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			// Two items in one call sharing location.
 			let payload = #"{"category":"have","location":"Deck 5","items":[{"itemName":"Extra sunscreen"},{"itemName":"Spare hat"}]}"#
@@ -316,48 +320,46 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 				headers: contentHeaders(token),
 				body: ByteBuffer(string: payload)
 			) { res async throws in
-				XCTAssertEqual(res.status, .created, "body=\(String(buffer: res.body))")
+				try #require(res.status == .created, "body=\(String(buffer: res.body))")
 				let created = try res.content.decode([QuartermasterData].self)
-				XCTAssertEqual(created.count, 2, "expected 2 created items")
-				XCTAssertEqual(created[0].itemName, "Extra sunscreen")
-				XCTAssertEqual(created[1].itemName, "Spare hat")
-				XCTAssertTrue(created.allSatisfy { $0.location == "Deck 5" }, "shared location should apply to all")
-				XCTAssertTrue(created.allSatisfy { $0.category == .have }, "shared category should apply to all")
+				#expect(created.count == 2, "expected 2 created items")
+				#expect(created[0].itemName == "Extra sunscreen")
+				#expect(created[1].itemName == "Spare hat")
+				#expect(created.allSatisfy { $0.location == "Deck 5" }, "shared location should apply to all")
+				#expect(created.allSatisfy { $0.category == .have }, "shared category should apply to all")
 				createdIDs = created.map { $0.itemID }
 			}
 
 			// Verify rows persisted (the DB is shared across the test run, so scope by the IDs
 			// this call actually returned rather than counting the whole table).
 			let count = try await QuartermasterItem.query(on: app.db).filter(\.$id ~~ createdIDs).count()
-			XCTAssertEqual(count, 2, "expected 2 rows in the database")
+			#expect(count == 2, "expected 2 rows in the database")
 		}
 	}
 
 	// MARK: - Test: list
 
+	@Test
 	func testList_Returns200() async throws {
 		try await withApp { app in
 			let user = try await makeUser(app, username: "qm-lister-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let token = try await makeToken(app, for: user)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			try await app.test(.GET, "/api/v3/quartermaster", headers: bearer(token)) { res async throws in
-				XCTAssertEqual(res.status, .ok, "body=\(String(buffer: res.body))")
+				try #require(res.status == .ok, "body=\(String(buffer: res.body))")
 				let list = try res.content.decode(QuartermasterListData.self)
-				XCTAssertNotNil(list.paginator)
+				#expect(list.paginator != nil)
 			}
 		}
 	}
 
 	// MARK: - Test: category filter
 
+	@Test
 	func testList_CategoryFilter_ReturnsOnlyMatchingCategory() async throws {
 		try await withApp { app in
 			let user = try await makeUser(app, username: "qm-cat-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let token = try await makeToken(app, for: user)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			// Create one "have" and one "need".
 			let havePayload = #"{"category":"have","location":"Deck 5","items":[{"itemName":"Sunscreen"}]}"#
@@ -368,9 +370,9 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 			}
 
 			try await app.test(.GET, "/api/v3/quartermaster?category=have", headers: bearer(token)) { res async throws in
-				XCTAssertEqual(res.status, .ok)
+				try #require(res.status == .ok)
 				let list = try res.content.decode(QuartermasterListData.self)
-				XCTAssertTrue(list.items.allSatisfy { $0.category == .have },
+				#expect(list.items.allSatisfy { $0.category == .have },
 					"?category=have should return only 'have' items")
 			}
 		}
@@ -378,41 +380,39 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 
 	// MARK: - Test: search filter
 
+	@Test
 	func testList_SearchFilter_MatchesDescription() async throws {
 		try await withApp { app in
 			let user = try await makeUser(app, username: "qm-search-desc-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let token = try await makeToken(app, for: user)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			let payload = #"{"category":"have","location":"Deck 5","items":[{"itemName":"Widget","itemDescription":"a rare narwhal figurine"}]}"#
 			try await app.test(.POST, "/api/v3/quartermaster/create",
 				headers: contentHeaders(token), body: ByteBuffer(string: payload)) { _ async throws in }
 
 			try await app.test(.GET, "/api/v3/quartermaster?search=narwhal", headers: bearer(token)) { res async throws in
-				XCTAssertEqual(res.status, .ok, "body=\(String(buffer: res.body))")
+				try #require(res.status == .ok, "body=\(String(buffer: res.body))")
 				let list = try res.content.decode(QuartermasterListData.self)
-				XCTAssertTrue(list.items.contains { $0.itemName == "Widget" },
+				#expect(list.items.contains { $0.itemName == "Widget" },
 					"search=narwhal should match items via itemDescription")
 			}
 		}
 	}
 
+	@Test
 	func testList_SearchFilter_MatchesLocation() async throws {
 		try await withApp { app in
 			let user = try await makeUser(app, username: "qm-search-loc-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let token = try await makeToken(app, for: user)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			let payload = #"{"category":"have","location":"Promenade Deck","items":[{"itemName":"Gadget"}]}"#
 			try await app.test(.POST, "/api/v3/quartermaster/create",
 				headers: contentHeaders(token), body: ByteBuffer(string: payload)) { _ async throws in }
 
 			try await app.test(.GET, "/api/v3/quartermaster?search=promenade", headers: bearer(token)) { res async throws in
-				XCTAssertEqual(res.status, .ok, "body=\(String(buffer: res.body))")
+				try #require(res.status == .ok, "body=\(String(buffer: res.body))")
 				let list = try res.content.decode(QuartermasterListData.self)
-				XCTAssertTrue(list.items.contains { $0.itemName == "Gadget" },
+				#expect(list.items.contains { $0.itemName == "Gadget" },
 					"search=promenade should match items via location")
 			}
 		}
@@ -420,14 +420,13 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 
 	// MARK: - Test: mine filter
 
+	@Test
 	func testList_MineFilter_ReturnsOnlyCallerItems() async throws {
 		try await withApp { app in
 			let userA = try await makeUser(app, username: "qm-mine-a-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let userB = try await makeUser(app, username: "qm-mine-b-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let tokenA = try await makeToken(app, for: userA)
 			let tokenB = try await makeToken(app, for: userB)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			let payloadA = #"{"category":"have","location":"Lido Deck","items":[{"itemName":"User A item"}]}"#
 			let payloadB = #"{"category":"have","location":"Pool Deck","items":[{"itemName":"User B item"}]}"#
@@ -437,11 +436,11 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 				headers: contentHeaders(tokenB), body: ByteBuffer(string: payloadB)) { _ async throws in }
 
 			try await app.test(.GET, "/api/v3/quartermaster?mine=true", headers: bearer(tokenA)) { res async throws in
-				XCTAssertEqual(res.status, .ok)
+				try #require(res.status == .ok)
 				let list = try res.content.decode(QuartermasterListData.self)
-				XCTAssertTrue(list.items.allSatisfy { $0.owner?.username == userA.username },
+				#expect(list.items.allSatisfy { $0.owner?.username == userA.username },
 					"?mine=true should return only the caller's own items, not other users'")
-				XCTAssertFalse(list.items.contains { $0.itemName == "User B item" },
+				#expect(!list.items.contains { $0.itemName == "User B item" },
 					"user B's item should not appear in user A's mine list")
 			}
 		}
@@ -449,12 +448,11 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 
 	// MARK: - Test: get single item
 
+	@Test
 	func testGet_ExistingItem_Returns200() async throws {
 		try await withApp { app in
 			let user = try await makeUser(app, username: "qm-get-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let token = try await makeToken(app, for: user)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			var createdID: UUID?
 			let payload = #"{"category":"have","location":"Deck 5","items":[{"itemName":"Widget"}]}"#
@@ -465,26 +463,25 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 				createdID = items.first?.itemID
 			}
 
-			guard let id = createdID else { XCTFail("no created ID"); return }
+			guard let id = createdID else { Issue.record("no created ID"); return }
 			try await app.test(.GET, "/api/v3/quartermaster/\(id)", headers: bearer(token)) { res async throws in
-				XCTAssertEqual(res.status, .ok)
+				try #require(res.status == .ok)
 				let item = try res.content.decode(QuartermasterData.self)
-				XCTAssertEqual(item.itemID, id)
-				XCTAssertEqual(item.itemName, "Widget")
+				#expect(item.itemID == id)
+				#expect(item.itemName == "Widget")
 			}
 		}
 	}
 
 	// MARK: - Test: hideOwnerName masking
 
+	@Test
 	func testGet_HideOwnerName_MasksOwnerFromOtherUsers() async throws {
 		try await withApp { app in
 			let owner = try await makeUser(app, username: "qm-hide-own-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let other = try await makeUser(app, username: "qm-hide-oth-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let ownerToken = try await makeToken(app, for: owner)
 			let otherToken = try await makeToken(app, for: other)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			var itemID: UUID?
 			let payload = #"{"category":"have","location":"Deck 5","hideOwnerName":true,"items":[{"itemName":"Hidden widget"}]}"#
@@ -493,34 +490,33 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 			) { res async throws in
 				let items = try res.content.decode([QuartermasterData].self)
 				itemID = items.first?.itemID
-				XCTAssertNotNil(items.first?.owner, "the owner should see their own identity in the create response")
+				#expect(items.first?.owner != nil, "the owner should see their own identity in the create response")
 			}
-			guard let id = itemID else { XCTFail("no item"); return }
+			guard let id = itemID else { Issue.record("no item"); return }
 
 			try await app.test(.GET, "/api/v3/quartermaster/\(id)", headers: bearer(otherToken)) { res async throws in
-				XCTAssertEqual(res.status, .ok)
+				try #require(res.status == .ok)
 				let item = try res.content.decode(QuartermasterData.self)
-				XCTAssertNil(item.owner, "owner must be masked from other users when hideOwnerName is true")
-				XCTAssertTrue(item.hideOwnerName)
-				XCTAssertEqual(item.location, "Deck 5", "location must remain visible so the item can still be found")
+				#expect(item.owner == nil, "owner must be masked from other users when hideOwnerName is true")
+				#expect(item.hideOwnerName)
+				#expect(item.location == "Deck 5", "location must remain visible so the item can still be found")
 			}
 
 			try await app.test(.GET, "/api/v3/quartermaster/\(id)", headers: bearer(ownerToken)) { res async throws in
-				XCTAssertEqual(res.status, .ok)
+				try #require(res.status == .ok)
 				let item = try res.content.decode(QuartermasterData.self)
-				XCTAssertNotNil(item.owner, "the owner must still see their own identity")
+				#expect(item.owner != nil, "the owner must still see their own identity")
 			}
 		}
 	}
 
+	@Test
 	func testGet_HideOwnerNameFalse_ShowsOwnerToOtherUsers() async throws {
 		try await withApp { app in
 			let owner = try await makeUser(app, username: "qm-show-own-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let other = try await makeUser(app, username: "qm-show-oth-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let ownerToken = try await makeToken(app, for: owner)
 			let otherToken = try await makeToken(app, for: other)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			var itemID: UUID?
 			let payload = #"{"category":"have","location":"Deck 5","items":[{"itemName":"Visible widget"}]}"#
@@ -529,24 +525,23 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 			) { res async throws in
 				itemID = try res.content.decode([QuartermasterData].self).first?.itemID
 			}
-			guard let id = itemID else { XCTFail("no item"); return }
+			guard let id = itemID else { Issue.record("no item"); return }
 
 			try await app.test(.GET, "/api/v3/quartermaster/\(id)", headers: bearer(otherToken)) { res async throws in
-				XCTAssertEqual(res.status, .ok)
+				try #require(res.status == .ok)
 				let item = try res.content.decode(QuartermasterData.self)
-				XCTAssertEqual(item.owner?.username, owner.username, "owner should be visible when hideOwnerName is false")
+				#expect(item.owner?.username == owner.username, "owner should be visible when hideOwnerName is false")
 			}
 		}
 	}
 
 	// MARK: - Test: update creates edit record when text changes
 
+	@Test
 	func testUpdate_TextChange_CreatesEditRecord() async throws {
 		try await withApp { app in
 			let user = try await makeUser(app, username: "qm-upd-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let token = try await makeToken(app, for: user)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			var itemID: UUID?
 			let createPayload = #"{"category":"have","location":"Deck 5","items":[{"itemName":"Original name"}]}"#
@@ -555,31 +550,30 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 			) { res async throws in
 				itemID = try res.content.decode([QuartermasterData].self).first?.itemID
 			}
-			guard let id = itemID else { XCTFail("no item"); return }
+			guard let id = itemID else { Issue.record("no item"); return }
 
 			let updatePayload = #"{"category":"have","itemName":"Updated name","location":"Deck 5"}"#
 			try await app.test(.POST, "/api/v3/quartermaster/\(id)/update",
 				headers: contentHeaders(token), body: ByteBuffer(string: updatePayload)
 			) { res async throws in
-				XCTAssertEqual(res.status, .ok, "body=\(String(buffer: res.body))")
+				try #require(res.status == .ok, "body=\(String(buffer: res.body))")
 				let updated = try res.content.decode(QuartermasterData.self)
-				XCTAssertEqual(updated.itemName, "Updated name")
+				#expect(updated.itemName == "Updated name")
 			}
 
 			guard let savedItem = try await QuartermasterItem.find(id, on: app.db) else {
-				XCTFail("item not found after update"); return
+				Issue.record("item not found after update"); return
 			}
 			try await savedItem.$edits.load(on: app.db)
-			XCTAssertEqual(savedItem.edits.count, 1, "a text change should create a QuartermasterItemEdit")
+			#expect(savedItem.edits.count == 1, "a text change should create a QuartermasterItemEdit")
 		}
 	}
 
+	@Test
 	func testUpdate_CategoryOnlyChange_CreatesNoEditRecord() async throws {
 		try await withApp { app in
 			let user = try await makeUser(app, username: "qm-cat-upd-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let token = try await makeToken(app, for: user)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			var itemID: UUID?
 			let createPayload = #"{"category":"have","location":"Deck 5","items":[{"itemName":"Widget"}]}"#
@@ -588,30 +582,29 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 			) { res async throws in
 				itemID = try res.content.decode([QuartermasterData].self).first?.itemID
 			}
-			guard let id = itemID else { XCTFail("no item"); return }
+			guard let id = itemID else { Issue.record("no item"); return }
 
 			// Only category changes; text fields stay identical.
 			let updatePayload = #"{"category":"need","itemName":"Widget","location":"Deck 5"}"#
 			try await app.test(.POST, "/api/v3/quartermaster/\(id)/update",
 				headers: contentHeaders(token), body: ByteBuffer(string: updatePayload)
 			) { res async throws in
-				XCTAssertEqual(res.status, .ok)
+				#expect(res.status == .ok)
 			}
 
 			guard let savedItem = try await QuartermasterItem.find(id, on: app.db) else {
-				XCTFail("item not found after update"); return
+				Issue.record("item not found after update"); return
 			}
 			try await savedItem.$edits.load(on: app.db)
-			XCTAssertEqual(savedItem.edits.count, 0, "category-only change must not create a QuartermasterItemEdit")
+			#expect(savedItem.edits.count == 0, "category-only change must not create a QuartermasterItemEdit")
 		}
 	}
 
+	@Test
 	func testUpdate_HideOwnerNameChange_CreatesEditRecord() async throws {
 		try await withApp { app in
 			let user = try await makeUser(app, username: "qm-hon-upd-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let token = try await makeToken(app, for: user)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			var itemID: UUID?
 			let createPayload = #"{"category":"have","location":"Deck 5","items":[{"itemName":"Widget"}]}"#
@@ -620,32 +613,31 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 			) { res async throws in
 				itemID = try res.content.decode([QuartermasterData].self).first?.itemID
 			}
-			guard let id = itemID else { XCTFail("no item"); return }
+			guard let id = itemID else { Issue.record("no item"); return }
 
 			// Only hideOwnerName changes; text fields and category stay identical.
 			let updatePayload = #"{"category":"have","itemName":"Widget","location":"Deck 5","hideOwnerName":true}"#
 			try await app.test(.POST, "/api/v3/quartermaster/\(id)/update",
 				headers: contentHeaders(token), body: ByteBuffer(string: updatePayload)
 			) { res async throws in
-				XCTAssertEqual(res.status, .ok)
+				#expect(res.status == .ok)
 			}
 
 			guard let savedItem = try await QuartermasterItem.find(id, on: app.db) else {
-				XCTFail("item not found after update"); return
+				Issue.record("item not found after update"); return
 			}
 			try await savedItem.$edits.load(on: app.db)
-			XCTAssertEqual(savedItem.edits.count, 1, "a hideOwnerName change should create a QuartermasterItemEdit")
+			#expect(savedItem.edits.count == 1, "a hideOwnerName change should create a QuartermasterItemEdit")
 		}
 	}
 
 	// MARK: - Test: delete
 
+	@Test
 	func testDelete_Owner_Succeeds() async throws {
 		try await withApp { app in
 			let user = try await makeUser(app, username: "qm-del-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let token = try await makeToken(app, for: user)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			var itemID: UUID?
 			let createPayload = #"{"category":"have","location":"Deck 5","items":[{"itemName":"Delete me"}]}"#
@@ -654,25 +646,24 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 			) { res async throws in
 				itemID = try res.content.decode([QuartermasterData].self).first?.itemID
 			}
-			guard let id = itemID else { XCTFail("no item"); return }
+			guard let id = itemID else { Issue.record("no item"); return }
 
 			try await app.test(.POST, "/api/v3/quartermaster/\(id)/delete", headers: bearer(token)) { res async throws in
-				XCTAssertEqual(res.status, .noContent)
+				#expect(res.status == .noContent)
 			}
 			// Verify the row is soft-deleted (not found without withDeleted).
 			let found = try await QuartermasterItem.find(id, on: app.db)
-			XCTAssertNil(found, "deleted item should not appear in normal queries (soft-delete)")
+			#expect(found == nil, "deleted item should not appear in normal queries (soft-delete)")
 		}
 	}
 
+	@Test
 	func testDelete_OtherUserAsNonMod_Returns403() async throws {
 		try await withApp { app in
 			let owner = try await makeUser(app, username: "qm-del-own-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let other = try await makeUser(app, username: "qm-del-oth-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let ownerToken = try await makeToken(app, for: owner)
 			let otherToken = try await makeToken(app, for: other)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			var itemID: UUID?
 			let createPayload = #"{"category":"have","location":"Deck 5","items":[{"itemName":"My item"}]}"#
@@ -681,22 +672,21 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 			) { res async throws in
 				itemID = try res.content.decode([QuartermasterData].self).first?.itemID
 			}
-			guard let id = itemID else { XCTFail("no item"); return }
+			guard let id = itemID else { Issue.record("no item"); return }
 
 			try await app.test(.POST, "/api/v3/quartermaster/\(id)/delete", headers: bearer(otherToken)) { res async throws in
-				XCTAssertEqual(res.status, .forbidden, "non-owner non-mod must not delete another user's item")
+				#expect(res.status == .forbidden, "non-owner non-mod must not delete another user's item")
 			}
 		}
 	}
 
+	@Test
 	func testDelete_ModeratorCanDeleteOthers() async throws {
 		try await withApp { app in
 			let owner = try await makeUser(app, username: "qm-del-own2-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let mod = try await makeUser(app, username: "qm-del-mod-\(UUID().uuidString.prefix(6))", accessLevel: .moderator)
 			let ownerToken = try await makeToken(app, for: owner)
 			let modToken = try await makeToken(app, for: mod)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			var itemID: UUID?
 			let createPayload = #"{"category":"have","location":"Deck 5","items":[{"itemName":"Mod target"}]}"#
@@ -705,24 +695,23 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 			) { res async throws in
 				itemID = try res.content.decode([QuartermasterData].self).first?.itemID
 			}
-			guard let id = itemID else { XCTFail("no item"); return }
+			guard let id = itemID else { Issue.record("no item"); return }
 
 			try await app.test(.POST, "/api/v3/quartermaster/\(id)/delete", headers: bearer(modToken)) { res async throws in
-				XCTAssertEqual(res.status, .noContent, "moderator must be able to delete any item")
+				#expect(res.status == .noContent, "moderator must be able to delete any item")
 			}
 		}
 	}
 
 	// MARK: - Test: block-list filtering
 
+	@Test
 	func testList_BlockedUserItems_HiddenFromBlocker() async throws {
 		try await withApp { app in
 			let blocker = try await makeUser(app, username: "qm-blk-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let blocked = try await makeUser(app, username: "qm-blkd-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let blockerToken = try await makeToken(app, for: blocker)
 			let blockedToken = try await makeToken(app, for: blocked)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			// Post from the blocked user.
 			var hiddenItemID: UUID?
@@ -731,22 +720,22 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 				headers: contentHeaders(blockedToken), body: ByteBuffer(string: payload)) { res async throws in
 				hiddenItemID = try res.content.decode([QuartermasterData].self).first?.itemID
 			}
-			guard let hiddenItemID else { XCTFail("no item"); return }
+			guard let hiddenItemID else { Issue.record("no item"); return }
 
 			// Block that user.
 			let blockedID = try blocked.requireID()
 			try await app.test(.POST, "/api/v3/users/\(blockedID)/block", headers: bearer(blockerToken)) { res async throws in
 				// Accept 200 or 201; just make sure the block request doesn't error.
-				XCTAssertTrue([.ok, .created].contains(res.status),
+				#expect([.ok, .created].contains(res.status),
 					"block request failed: \(res.status)")
 			}
 
 			try await app.test(.GET, "/api/v3/quartermaster", headers: bearer(blockerToken)) { res async throws in
-				XCTAssertEqual(res.status, .ok)
+				try #require(res.status == .ok)
 				let list = try res.content.decode(QuartermasterListData.self)
 				// Match on the ID this test actually created, not the item name: the DB is shared
 				// across the test run, and "Should be hidden" isn't unique to this test.
-				XCTAssertFalse(list.items.contains { $0.itemID == hiddenItemID },
+				#expect(!list.items.contains { $0.itemID == hiddenItemID },
 					"items from a blocked user must not appear in the list")
 			}
 		}
@@ -754,14 +743,13 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 
 	// MARK: - Test: mute-list filtering
 
+	@Test
 	func testList_MutedUserItems_HiddenFromMuter_ButMuterStillVisibleToMuted() async throws {
 		try await withApp { app in
 			let muter = try await makeUser(app, username: "qm-mut-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let muted = try await makeUser(app, username: "qm-mutd-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let muterToken = try await makeToken(app, for: muter)
 			let mutedToken = try await makeToken(app, for: muted)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			// Post from the muted user, and from the muter, so we can check both directions.
 			var hiddenItemID: UUID?
@@ -770,7 +758,7 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 				headers: contentHeaders(mutedToken), body: ByteBuffer(string: hiddenPayload)) { res async throws in
 				hiddenItemID = try res.content.decode([QuartermasterData].self).first?.itemID
 			}
-			guard let hiddenItemID else { XCTFail("no item"); return }
+			guard let hiddenItemID else { Issue.record("no item"); return }
 
 			var muterItemID: UUID?
 			let muterPayload = #"{"category":"have","location":"Deck 5","items":[{"itemName":"Should stay visible to muted user"}]}"#
@@ -778,30 +766,30 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 				headers: contentHeaders(muterToken), body: ByteBuffer(string: muterPayload)) { res async throws in
 				muterItemID = try res.content.decode([QuartermasterData].self).first?.itemID
 			}
-			guard let muterItemID else { XCTFail("no item"); return }
+			guard let muterItemID else { Issue.record("no item"); return }
 
 			// Mute the other user (one-directional: muter mutes muted).
 			let mutedID = try muted.requireID()
 			try await app.test(.POST, "/api/v3/users/\(mutedID)/mute", headers: bearer(muterToken)) { res async throws in
-				XCTAssertTrue([.ok, .created].contains(res.status), "mute request failed: \(res.status)")
+				#expect([.ok, .created].contains(res.status), "mute request failed: \(res.status)")
 			}
 
 			// The muter should no longer see the muted user's items.
 			try await app.test(.GET, "/api/v3/quartermaster", headers: bearer(muterToken)) { res async throws in
-				XCTAssertEqual(res.status, .ok)
+				try #require(res.status == .ok)
 				let list = try res.content.decode(QuartermasterListData.self)
-				XCTAssertFalse(list.items.contains { $0.itemID == hiddenItemID },
+				#expect(!list.items.contains { $0.itemID == hiddenItemID },
 					"items from a muted user must not appear in the muter's list")
 			}
 			try await app.test(.GET, "/api/v3/quartermaster/\(hiddenItemID)", headers: bearer(muterToken)) { res async throws in
-				XCTAssertEqual(res.status, .badRequest, "fetching a muted user's item directly must also be hidden")
+				#expect(res.status == .badRequest, "fetching a muted user's item directly must also be hidden")
 			}
 
 			// Muting is one-directional: the muted user must still see the muter's items.
 			try await app.test(.GET, "/api/v3/quartermaster", headers: bearer(mutedToken)) { res async throws in
-				XCTAssertEqual(res.status, .ok)
+				try #require(res.status == .ok)
 				let list = try res.content.decode(QuartermasterListData.self)
-				XCTAssertTrue(list.items.contains { $0.itemID == muterItemID },
+				#expect(list.items.contains { $0.itemID == muterItemID },
 					"muting is one-directional -- the muted user must still see the muter's items")
 			}
 		}
@@ -809,14 +797,13 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 
 	// MARK: - Test: report
 
+	@Test
 	func testReport_Creates201() async throws {
 		try await withApp { app in
 			let owner = try await makeUser(app, username: "qm-rpt-own-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let reporter = try await makeUser(app, username: "qm-rpt-usr-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let ownerToken = try await makeToken(app, for: owner)
 			let reporterToken = try await makeToken(app, for: reporter)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			var itemID: UUID?
 			let createPayload = #"{"category":"have","location":"Deck 5","items":[{"itemName":"Reportable item"}]}"#
@@ -825,7 +812,7 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 			) { res async throws in
 				itemID = try res.content.decode([QuartermasterData].self).first?.itemID
 			}
-			guard let id = itemID else { XCTFail("no item"); return }
+			guard let id = itemID else { Issue.record("no item"); return }
 
 			let reportPayload = #"{"message":"Inappropriate content"}"#
 			try await app.test(
@@ -833,7 +820,7 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 				headers: contentHeaders(reporterToken),
 				body: ByteBuffer(string: reportPayload)
 			) { res async throws in
-				XCTAssertEqual(res.status, .created, "report should return 201 Created")
+				#expect(res.status == .created, "report should return 201 Created")
 			}
 
 			// Verify a Report row was created for this specific item (the DB is shared across the
@@ -842,25 +829,25 @@ final class QuartermasterControllerTests: XCTestCase, SwiftarrBaseTest {
 				.filter(\.$reportType == .quartermasterItem)
 				.filter(\.$reportedID == id.uuidString)
 				.count()
-			XCTAssertEqual(reportCount, 1, "filing a report should create one Report row")
+			#expect(reportCount == 1, "filing a report should create one Report row")
 		}
 	}
 
 	// MARK: - Test: create rejects empty batch
 
+	@Test
 	func testCreate_EmptyBatch_Returns400() async throws {
 		try await withApp { app in
 			let user = try await makeUser(app, username: "qm-emp-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let token = try await makeToken(app, for: user)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			let payload = #"{"category":"have","location":"Deck 5","items":[]}"#
 			try await app.test(.POST, "/api/v3/quartermaster/create",
 				headers: contentHeaders(token), body: ByteBuffer(string: payload)
 			) { res async throws in
-				XCTAssertEqual(res.status, .badRequest, "empty items array must be rejected with 400")
+				#expect(res.status == .badRequest, "empty items array must be rejected with 400")
 			}
 		}
 	}
+}
 }

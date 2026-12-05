@@ -1,7 +1,11 @@
 import Fluent
+import NIOCore
+import Testing
 import XCTVapor
 @testable import swiftarr
 
+
+extension SharedAppTests {
 // Consent-checkbox gate on account creation (issue #610).
 //
 // `createAccountPostHandler` collects form validation failures and throws a 403
@@ -12,7 +16,7 @@ import XCTVapor
 // success path past the gate (`apiQuery` -> POST /api/v3/user/create) makes a real
 // HTTP call to the API server, which isn't running in tests, so the deepest in-process
 // assertion is "the request got past the consent gate."
-final class CreateAccountTests: XCTestCase, SwiftarrBaseTest {
+final class CreateAccountTests: SwiftarrBaseTest {
 
 	private static let consentErrorText = "You must confirm that you have read and agree to the terms of use before creating an account"
 	private static let username = "consentuser"
@@ -54,28 +58,30 @@ final class CreateAccountTests: XCTestCase, SwiftarrBaseTest {
 		let user = try await User.query(on: app.db)
 			.filter(\.$username == Self.username)
 			.first()
-		XCTAssertNil(user, "no user may be created without consent")
+		#expect(user == nil, "no user may be created without consent")
 	}
 
 	// MARK: - Rejection
 
+	@Test
 	func testCreateAccountWithoutConsentCheckbox_IsRejected() async throws {
 		try await withApp { app in
 			try await postCreateAccount(app) { res async throws in
-				XCTAssertEqual(res.status, .ok, "rejected submissions are re-rendered as a 200 HTML view carrying the field errors")
+				try #require(res.status == .ok, "rejected submissions are re-rendered as a 200 HTML view carrying the field errors")
 				let html = String(buffer: res.body)
-				XCTAssertTrue(html.contains(Self.consentErrorText), "the page must show the consent field error")
+				#expect(html.contains(Self.consentErrorText), "the page must show the consent field error")
 			}
 			try await noUserCreated(app)
 		}
 	}
 
+	@Test
 	func testCreateAccountWithEmptyConsentField_IsRejected() async throws {
 		try await withApp { app in
 			try await postCreateAccount(app, agreeToTerms: "") { res async throws in
-				XCTAssertEqual(res.status, .ok)
+				try #require(res.status == .ok)
 				let html = String(buffer: res.body)
-				XCTAssertTrue(html.contains(Self.consentErrorText), "an empty field is the same as an unchecked box")
+				#expect(html.contains(Self.consentErrorText), "an empty field is the same as an unchecked box")
 			}
 			try await noUserCreated(app)
 		}
@@ -83,13 +89,14 @@ final class CreateAccountTests: XCTestCase, SwiftarrBaseTest {
 
 	// MARK: - Gate opened
 
+	@Test
 	func testCreateAccountWithConsent_PassesTheConsentGate() async throws {
 		try await withApp { app in
 			try await postCreateAccount(app, agreeToTerms: "true") { res async throws in
-				XCTAssertEqual(res.status, .ok)
+				try #require(res.status == .ok)
 				let html = String(buffer: res.body)
-				XCTAssertFalse(
-					html.contains(Self.consentErrorText),
+				#expect(
+					!html.contains(Self.consentErrorText),
 					"with the checkbox checked the request must pass the consent gate (it then fails later in apiQuery, which has no server to reach in tests)"
 				)
 			}
@@ -139,28 +146,31 @@ final class CreateAccountTests: XCTestCase, SwiftarrBaseTest {
 		prefix + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8).lowercased()
 	}
 
+	@Test
 	func testUserCreateAPI_WithoutAgreeToTerms_IsRejected() async throws {
 		try await withApp { app in
 			let username = uniqueName("apiconsent")
 			try await postUserCreate(app, agreeToTerms: nil, username: username) { res async throws in
-				XCTAssertEqual(res.status, .badRequest, "a missing agreeToTerms field must be rejected")
+				#expect(res.status == .badRequest, "a missing agreeToTerms field must be rejected")
 			}
 			let user = try await userNamed(username, on: app)
-			XCTAssertNil(user, "no user may be created without consent")
+			#expect(user == nil, "no user may be created without consent")
 		}
 	}
 
+	@Test
 	func testUserCreateAPI_WithAgreeToTermsFalse_IsRejected() async throws {
 		try await withApp { app in
 			let username = uniqueName("apiconsent")
 			try await postUserCreate(app, agreeToTerms: false, username: username) { res async throws in
-				XCTAssertEqual(res.status, .badRequest, "an explicit refusal must be rejected")
+				#expect(res.status == .badRequest, "an explicit refusal must be rejected")
 			}
 			let user = try await userNamed(username, on: app)
-			XCTAssertNil(user, "no user may be created without consent")
+			#expect(user == nil, "no user may be created without consent")
 		}
 	}
 
+	@Test
 	func testUserCreateAPI_WithAgreeToTermsTrue_CreatesUser() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(5).lowercased()
@@ -170,32 +180,33 @@ final class CreateAccountTests: XCTestCase, SwiftarrBaseTest {
 			let regCode = RegistrationCode(code: code)
 			try await regCode.save(on: app.db)
 			try await postUserCreate(app, agreeToTerms: true, username: username, verification: code) { res async throws in
-				XCTAssertEqual(res.status, .created)
+				try #require(res.status == .created)
 				let created = try res.content.decode(CreatedUserData.self)
 				let user = try await userNamed(username, on: app)
-				XCTAssertEqual(created.username, username)
-				XCTAssertEqual(created.userID, user?.id)
+				#expect(created.username == username)
+				#expect(created.userID == user?.id)
 			}
-			let user = try await userNamed(username, on: app)
-			XCTAssertNotNil(user, "consent plus a valid registration code must create the user")
-			XCTAssertEqual(user?.verification, code, "the user must be created with the consumed registration code")
+			let user = try #require(try await userNamed(username, on: app), "consent plus a valid registration code must create the user")
+			#expect(user.verification == code, "the user must be created with the consumed registration code")
 			let spentCode = try await RegistrationCode.query(on: app.db).with(\.$user).filter(\.$code == code).first()
-			XCTAssertEqual(spentCode?.user?.id, user?.id, "the registration code must be linked to the new user")
+			#expect(spentCode?.user?.id == user.id, "the registration code must be linked to the new user")
 		}
 	}
 
+	@Test
 	func testUserCreateAPI_UnknownRegistrationCode_IsRejected() async throws {
 		try await withApp { app in
 			let username = uniqueName("apibadcode")
 			let code = "u" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(5).lowercased()
 			try await postUserCreate(app, agreeToTerms: true, username: username, verification: code) { res async throws in
-				XCTAssertEqual(res.status, .badRequest)
+				#expect(res.status == .badRequest)
 			}
 			let user = try await userNamed(username, on: app)
-			XCTAssertNil(user, "an unknown registration code must not create a user")
+			#expect(user == nil, "an unknown registration code must not create a user")
 		}
 	}
 
+	@Test
 	func testUserCreateAPI_UsedRegistrationCode_IsConflict() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(5).lowercased()
@@ -203,17 +214,18 @@ final class CreateAccountTests: XCTestCase, SwiftarrBaseTest {
 			try await RegistrationCode(code: code).save(on: app.db)
 			let first = uniqueName("apiusedcode")
 			try await postUserCreate(app, agreeToTerms: true, username: first, verification: code) { res async throws in
-				XCTAssertEqual(res.status, .created)
+				#expect(res.status == .created)
 			}
 			let second = uniqueName("apiusedcode")
 			try await postUserCreate(app, agreeToTerms: true, username: second, verification: code) { res async throws in
-				XCTAssertEqual(res.status, .conflict)
+				#expect(res.status == .conflict)
 			}
 			let user = try await userNamed(second, on: app)
-			XCTAssertNil(user, "a used registration code must not create a second user")
+			#expect(user == nil, "a used registration code must not create a second user")
 		}
 	}
 
+	@Test
 	func testUserCreateAPI_RecoveryKeyHashedAtRecoveryKeyCost() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(5).lowercased()
@@ -222,17 +234,18 @@ final class CreateAccountTests: XCTestCase, SwiftarrBaseTest {
 			let username = uniqueName("apikeycost")
 			var recoveryKey = ""
 			try await postUserCreate(app, agreeToTerms: true, username: username, verification: code) { res async throws in
-				XCTAssertEqual(res.status, .created)
+				try #require(res.status == .created)
 				recoveryKey = try res.content.decode(CreatedUserData.self).recoveryKey
 			}
 			let foundUser = try await userNamed(username, on: app)
-			let user = try XCTUnwrap(foundUser)
-			XCTAssertTrue(
+			let user = try #require(foundUser)
+			#expect(
 				user.recoveryKey.hasPrefix("$2b$\(CryptoHelper.recoveryKeyBcryptCost)$"),
 				"recovery keys must be hashed at the recovery-key cost, not the password cost"
 			)
 			let normalizedKey = recoveryKey.lowercased().replacingOccurrences(of: " ", with: "")
-			XCTAssertTrue(try Bcrypt.verify(normalizedKey, created: user.recoveryKey))
+			#expect(try Bcrypt.verify(normalizedKey, created: user.recoveryKey))
 		}
 	}
+}
 }

@@ -1,11 +1,13 @@
 import Testing
-import XCTVapor
+import Vapor
 
 @testable import swiftarr
 
+extension SharedAppTests {
+
 // Verifies that a forum category gated on the Community Support role never reaches users who hold neither the role nor moderator access,
 // through any API path. Like every role-gated category, moderators and above can read it.
-class CommunitySupportForumLeakTests: XCTestCase, SwiftarrBaseTest {
+class CommunitySupportForumLeakTests: SwiftarrBaseTest {
 
 	/// A phrase that appears only in private content, so any response containing it is a leak.
 	private let secretToken = "ZEBRAQUARTZ"
@@ -36,6 +38,7 @@ class CommunitySupportForumLeakTests: XCTestCase, SwiftarrBaseTest {
 		}
 		let token = try Token.generate(for: user)
 		try await token.save(on: app.db)
+		try await app.updateUser(user.requireID())
 		return (token.token, try user.requireID())
 	}
 
@@ -83,9 +86,6 @@ class CommunitySupportForumLeakTests: XCTestCase, SwiftarrBaseTest {
 		try await shutterForum.save(on: app.db)
 		try await ForumPost(forum: shutterForum, authorID: member.id, text: "shutter post", images: []).save(on: app.db)
 
-		// The cache is built from Redis, which is not reachable until the app has booted.
-		try await app.asyncBoot()
-		try await app.initializeUserCache(app)
 		return Fixture(
 			memberToken: memberToken,
 			twitarrTeamToken: ttToken,
@@ -103,15 +103,14 @@ class CommunitySupportForumLeakTests: XCTestCase, SwiftarrBaseTest {
 		_ path: String,
 		token: String?,
 		status: HTTPResponseStatus,
-		file: StaticString = #filePath,
-		line: UInt = #line
+		sourceLocation: SourceLocation = #Testing::_sourceLocation
 	) async throws {
 		try await app.test(
 			.GET,
 			path,
 			headers: bearer(token),
 			afterResponse: { res async throws in
-				XCTAssertEqual(res.status, status, "GET \(path)", file: file, line: line)
+				#expect(res.status == status, "GET \(path)", sourceLocation: sourceLocation)
 				if status != .ok {
 					return
 				}
@@ -124,19 +123,17 @@ class CommunitySupportForumLeakTests: XCTestCase, SwiftarrBaseTest {
 		_ app: Application,
 		_ path: String,
 		token: String?,
-		file: StaticString = #filePath,
-		line: UInt = #line
+		sourceLocation: SourceLocation = #Testing::_sourceLocation
 	) async throws {
 		try await app.test(
 			.GET,
 			path,
 			headers: bearer(token),
 			afterResponse: { res async throws in
-				XCTAssertTrue(
+				#expect(
 					[.forbidden, .notFound].contains(res.status),
 					"GET \(path) was \(res.status)",
-					file: file,
-					line: line
+					sourceLocation: sourceLocation
 				)
 			}
 		)
@@ -147,8 +144,7 @@ class CommunitySupportForumLeakTests: XCTestCase, SwiftarrBaseTest {
 		_ app: Application,
 		_ path: String,
 		token: String?,
-		file: StaticString = #filePath,
-		line: UInt = #line
+		sourceLocation: SourceLocation = #Testing::_sourceLocation
 	) async throws {
 		try await app.test(
 			.GET,
@@ -160,17 +156,17 @@ class CommunitySupportForumLeakTests: XCTestCase, SwiftarrBaseTest {
 				if let query = path.split(separator: "?", maxSplits: 1).last, path.contains("?") {
 					body = body.replacingOccurrences(of: String(query), with: "")
 				}
-				XCTAssertFalse(body.contains(secretToken), "GET \(path) leaked private content", file: file, line: line)
-				XCTAssertFalse(
-					body.contains("Community Support Test"),
+				#expect(!body.contains(secretToken), "GET \(path) leaked private content", sourceLocation: sourceLocation)
+				#expect(
+					!body.contains("Community Support Test"),
 					"GET \(path) leaked the category",
-					file: file,
-					line: line
+					sourceLocation: sourceLocation
 				)
 			}
 		)
 	}
 
+	@Test
 	func testOutsidersCannotReadPrivateForumOrPost() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
@@ -186,6 +182,7 @@ class CommunitySupportForumLeakTests: XCTestCase, SwiftarrBaseTest {
 		}
 	}
 
+	@Test
 	func testOutsidersCannotFindPrivateContentThroughListsOrSearch() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
@@ -207,6 +204,7 @@ class CommunitySupportForumLeakTests: XCTestCase, SwiftarrBaseTest {
 		}
 	}
 
+	@Test
 	func testRoleHoldersTwitarrTeamAndModeratorsCanRead() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
@@ -217,6 +215,7 @@ class CommunitySupportForumLeakTests: XCTestCase, SwiftarrBaseTest {
 		}
 	}
 
+	@Test
 	func testPrivateHashtagsNeverEnterAutocomplete() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
@@ -227,20 +226,21 @@ class CommunitySupportForumLeakTests: XCTestCase, SwiftarrBaseTest {
 				beforeRequest: { req throws in
 					try req.content.encode(PostContentData(text: "another post #\(secretTag)", images: []))
 				},
-				afterResponse: { res async throws in XCTAssertEqual(res.status, .created) }
+				afterResponse: { res async throws in #expect(res.status == .created) }
 			)
 			// Unauthenticated: the hashtag endpoint doesn't require login.
 			try await app.test(
 				.GET,
 				"/api/v3/notification/hashtags/\(secretTag.prefix(8))",
 				afterResponse: { res async throws in
-					XCTAssertFalse(res.body.string.contains(secretTag), "private hashtag leaked into autocomplete")
+					#expect(!res.body.string.contains(secretTag), "private hashtag leaked into autocomplete")
 				}
 			)
 		}
 	}
 
 	// The team's private areas sit together at the top of the category list, above the public categories.
+	@Test
 	func testStaffCategoriesListFirst() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
@@ -255,15 +255,16 @@ class CommunitySupportForumLeakTests: XCTestCase, SwiftarrBaseTest {
 							|| title.hasPrefix("Community Support")
 					}
 					let staffCount = titles.filter(isStaff).count
-					XCTAssertGreaterThanOrEqual(staffCount, 3, "\(titles)")
-					XCTAssertTrue(
+					#expect(staffCount >= 3, "\(titles)")
+					#expect(
 						titles.prefix(staffCount).allSatisfy(isStaff),
 						"staff categories should come first: \(titles)"
 					)
 					// The moderator forums keep their place at the very top of the staff group.
-					XCTAssertEqual(Set(titles.prefix(2)), ["Moderators Only", "Mods Only Dumpster Fire"], "\(titles)")
+					#expect(Set(titles.prefix(2)) == ["Moderators Only", "Mods Only Dumpster Fire"], "\(titles)")
 				}
 			)
 		}
 	}
+}
 }

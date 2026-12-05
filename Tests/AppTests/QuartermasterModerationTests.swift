@@ -1,6 +1,10 @@
 import Fluent
-import XCTVapor
+import Foundation
+import Testing
+import Vapor
 @testable import swiftarr
+
+extension SharedAppTests {
 
 // Tests for Quartermaster Phase 3: moderation integration.
 //
@@ -8,7 +12,7 @@ import XCTVapor
 // same way as QuartermasterControllerTests and ForumQuarantineVisibilityTests. There were no
 // tests against any /api/v3/mod/* route before this file -- these are the first.
 
-final class QuartermasterModerationTests: XCTestCase, SwiftarrBaseTest {
+final class QuartermasterModerationTests: SwiftarrBaseTest {
 
 	// MARK: - Helpers
 
@@ -26,6 +30,7 @@ final class QuartermasterModerationTests: XCTestCase, SwiftarrBaseTest {
 	private func makeToken(_ app: Application, for user: User) async throws -> String {
 		let token = try Token.generate(for: user)
 		try await token.save(on: app.db)
+		try await app.updateUser(user.requireID())
 		return token.token
 	}
 
@@ -51,7 +56,7 @@ final class QuartermasterModerationTests: XCTestCase, SwiftarrBaseTest {
 		) { res async throws in
 			itemID = try res.content.decode([QuartermasterData].self).first?.itemID
 		}
-		guard let id = itemID else { XCTFail("failed to create fixture item"); throw Abort(.internalServerError) }
+		guard let id = itemID else { Issue.record("failed to create fixture item"); throw Abort(.internalServerError) }
 		return id
 	}
 
@@ -65,8 +70,6 @@ final class QuartermasterModerationTests: XCTestCase, SwiftarrBaseTest {
 			let ownerToken = try await makeToken(app, for: owner)
 			let reporterToken = try await makeToken(app, for: reporter)
 			let modToken = try await makeToken(app, for: moderator)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			let id = try await createItem(app, token: ownerToken, itemName: "Original name")
 
@@ -75,7 +78,7 @@ final class QuartermasterModerationTests: XCTestCase, SwiftarrBaseTest {
 			try await app.test(.POST, "/api/v3/quartermaster/\(id)/update",
 				headers: contentHeaders(ownerToken), body: ByteBuffer(string: updatePayload)
 			) { res async throws in
-				XCTAssertEqual(res.status, .ok, "body=\(String(buffer: res.body))")
+				#expect(res.status == .ok, "body=\(String(buffer: res.body))")
 			}
 
 			// One report.
@@ -83,18 +86,18 @@ final class QuartermasterModerationTests: XCTestCase, SwiftarrBaseTest {
 			try await app.test(.POST, "/api/v3/quartermaster/\(id)/report",
 				headers: contentHeaders(reporterToken), body: ByteBuffer(string: reportPayload)
 			) { res async throws in
-				XCTAssertEqual(res.status, .created)
+				#expect(res.status == .created)
 			}
 
 			try await app.test(.GET, "/api/v3/mod/quartermaster/\(id)", headers: bearer(modToken)) { res async throws in
-				XCTAssertEqual(res.status, .ok, "body=\(String(buffer: res.body))")
+				try #require(res.status == .ok, "body=\(String(buffer: res.body))")
 				let modData = try res.content.decode(QuartermasterModerationData.self)
-				XCTAssertEqual(modData.item.itemID, id)
-				XCTAssertFalse(modData.isDeleted)
-				XCTAssertEqual(modData.edits.count, 1, "the text update should show up as one edit")
-				XCTAssertEqual(modData.edits.first?.itemName, "Original name", "edit log stores the pre-edit text")
-				XCTAssertEqual(modData.reports.count, 1)
-				XCTAssertEqual(modData.reports.first?.submitterMessage, "Inappropriate content")
+				#expect(modData.item.itemID == id)
+				#expect(!modData.isDeleted)
+				#expect(modData.edits.count == 1, "the text update should show up as one edit")
+				#expect(modData.edits.first?.itemName == "Original name", "edit log stores the pre-edit text")
+				#expect(modData.reports.count == 1)
+				#expect(modData.reports.first?.submitterMessage == "Inappropriate content")
 			}
 		}
 	}
@@ -107,21 +110,19 @@ final class QuartermasterModerationTests: XCTestCase, SwiftarrBaseTest {
 			let ownerToken = try await makeToken(app, for: owner)
 			let reporterToken = try await makeToken(app, for: reporter)
 			let modToken = try await makeToken(app, for: moderator)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			let id = try await createItem(app, token: ownerToken, itemName: "Reported item")
 			try await app.test(.POST, "/api/v3/quartermaster/\(id)/report",
 				headers: contentHeaders(reporterToken), body: ByteBuffer(string: #"{"message":"Inappropriate content"}"#)
 			) { res async throws in
-				XCTAssertEqual(res.status, .created)
+				#expect(res.status == .created)
 			}
 
 			for spelling in [id.uuidString.lowercased(), id.uuidString.uppercased()] {
 				try await app.test(.GET, "/api/v3/mod/quartermaster/\(spelling)", headers: bearer(modToken)) { res async throws in
-					XCTAssertEqual(res.status, .ok, "body=\(String(buffer: res.body))")
+					try #require(res.status == .ok, "body=\(String(buffer: res.body))")
 					let modData = try res.content.decode(QuartermasterModerationData.self)
-					XCTAssertEqual(modData.reports.count, 1, "report list should not depend on UUID case (\(spelling))")
+					#expect(modData.reports.count == 1, "report list should not depend on UUID case (\(spelling))")
 				}
 			}
 		}
@@ -133,25 +134,23 @@ final class QuartermasterModerationTests: XCTestCase, SwiftarrBaseTest {
 			let moderator = try await makeUser(app, username: "qm-mq-mod-\(UUID().uuidString.prefix(6))", accessLevel: .moderator)
 			let ownerToken = try await makeToken(app, for: owner)
 			let modToken = try await makeToken(app, for: moderator)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			let id = try await createItem(app, token: ownerToken, itemName: "Secret widget")
 
 			guard let item = try await QuartermasterItem.find(id, on: app.db) else {
-				XCTFail("item not found"); return
+				Issue.record("item not found"); return
 			}
 			item.moderationStatus = .quarantined
 			try await item.save(on: app.db)
 
 			try await app.test(.GET, "/api/v3/mod/quartermaster/\(id)", headers: bearer(modToken)) { res async throws in
 				let modData = try res.content.decode(QuartermasterModerationData.self)
-				XCTAssertEqual(modData.item.itemName, "Secret widget", "a moderator must see quarantined text unmasked")
+				#expect(modData.item.itemName == "Secret widget", "a moderator must see quarantined text unmasked")
 			}
 
 			try await app.test(.GET, "/api/v3/quartermaster/\(id)", headers: bearer(ownerToken)) { res async throws in
 				let itemData = try res.content.decode(QuartermasterData.self)
-				XCTAssertEqual(itemData.itemName, "Item name is under moderator review", "quarantine must still mask text for non-mods")
+				#expect(itemData.itemName == "Item name is under moderator review", "quarantine must still mask text for non-mods")
 			}
 		}
 	}
@@ -162,19 +161,17 @@ final class QuartermasterModerationTests: XCTestCase, SwiftarrBaseTest {
 			let moderator = try await makeUser(app, username: "qm-md-mod-\(UUID().uuidString.prefix(6))", accessLevel: .moderator)
 			let ownerToken = try await makeToken(app, for: owner)
 			let modToken = try await makeToken(app, for: moderator)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			let id = try await createItem(app, token: ownerToken)
 
 			try await app.test(.POST, "/api/v3/quartermaster/\(id)/delete", headers: bearer(ownerToken)) { res async throws in
-				XCTAssertEqual(res.status, .noContent)
+				#expect(res.status == .noContent)
 			}
 
 			try await app.test(.GET, "/api/v3/mod/quartermaster/\(id)", headers: bearer(modToken)) { res async throws in
-				XCTAssertEqual(res.status, .ok, "mods must be able to review deleted items")
+				try #require(res.status == .ok, "mods must be able to review deleted items")
 				let modData = try res.content.decode(QuartermasterModerationData.self)
-				XCTAssertTrue(modData.isDeleted)
+				#expect(modData.isDeleted)
 			}
 		}
 	}
@@ -183,11 +180,9 @@ final class QuartermasterModerationTests: XCTestCase, SwiftarrBaseTest {
 		try await withApp { app in
 			let moderator = try await makeUser(app, username: "qm-mu-mod-\(UUID().uuidString.prefix(6))", accessLevel: .moderator)
 			let modToken = try await makeToken(app, for: moderator)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			try await app.test(.GET, "/api/v3/mod/quartermaster/\(UUID())", headers: bearer(modToken)) { res async throws in
-				XCTAssertEqual(res.status, .notFound)
+				#expect(res.status == .notFound)
 			}
 		}
 	}
@@ -196,13 +191,11 @@ final class QuartermasterModerationTests: XCTestCase, SwiftarrBaseTest {
 		try await withApp { app in
 			let owner = try await makeUser(app, username: "qm-mn-own-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let ownerToken = try await makeToken(app, for: owner)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			let id = try await createItem(app, token: ownerToken)
 
 			try await app.test(.GET, "/api/v3/mod/quartermaster/\(id)", headers: bearer(ownerToken)) { res async throws in
-				XCTAssertTrue(res.status == .forbidden || res.status == .unauthorized, "status=\(res.status)")
+				#expect(res.status == .forbidden || res.status == .unauthorized, "status=\(res.status)")
 			}
 		}
 	}
@@ -215,26 +208,24 @@ final class QuartermasterModerationTests: XCTestCase, SwiftarrBaseTest {
 			let moderator = try await makeUser(app, username: "qm-sq-mod-\(UUID().uuidString.prefix(6))", accessLevel: .moderator)
 			let ownerToken = try await makeToken(app, for: owner)
 			let modToken = try await makeToken(app, for: moderator)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			let id = try await createItem(app, token: ownerToken, itemName: "Flagged widget")
 
 			try await app.test(
 				.POST, "/api/v3/mod/quartermaster/\(id)/setstate/quarantined", headers: bearer(modToken)
 			) { res async throws in
-				XCTAssertEqual(res.status, .ok, "body=\(String(buffer: res.body))")
+				#expect(res.status == .ok, "body=\(String(buffer: res.body))")
 			}
 
 			try await app.test(.GET, "/api/v3/quartermaster/\(id)", headers: bearer(ownerToken)) { res async throws in
 				let itemData = try res.content.decode(QuartermasterData.self)
-				XCTAssertEqual(itemData.itemName, "Item name is under moderator review")
+				#expect(itemData.itemName == "Item name is under moderator review")
 			}
 
 			try await app.test(.GET, "/api/v3/mod/quartermaster/\(id)", headers: bearer(modToken)) { res async throws in
 				let modData = try res.content.decode(QuartermasterModerationData.self)
-				XCTAssertEqual(modData.item.itemName, "Flagged widget", "mods still see the real text after quarantine")
-				XCTAssertEqual(modData.moderationStatus, .quarantined)
+				#expect(modData.item.itemName == "Flagged widget", "mods still see the real text after quarantine")
+				#expect(modData.moderationStatus == .quarantined)
 			}
 
 			let actionCount = try await ModeratorAction.query(on: app.db)
@@ -242,7 +233,7 @@ final class QuartermasterModerationTests: XCTestCase, SwiftarrBaseTest {
 				.filter(\.$contentID == id.uuidString)
 				.filter(\.$actionType == .quarantine)
 				.count()
-			XCTAssertEqual(actionCount, 1, "quarantining should log one ModeratorAction")
+			#expect(actionCount == 1, "quarantining should log one ModeratorAction")
 		}
 	}
 
@@ -252,21 +243,19 @@ final class QuartermasterModerationTests: XCTestCase, SwiftarrBaseTest {
 			let moderator = try await makeUser(app, username: "qm-sr-mod-\(UUID().uuidString.prefix(6))", accessLevel: .moderator)
 			let ownerToken = try await makeToken(app, for: owner)
 			let modToken = try await makeToken(app, for: moderator)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			let id = try await createItem(app, token: ownerToken)
 
 			try await app.test(
 				.POST, "/api/v3/mod/quartermaster/\(id)/setstate/reviewed", headers: bearer(modToken)
 			) { res async throws in
-				XCTAssertEqual(res.status, .ok, "body=\(String(buffer: res.body))")
+				#expect(res.status == .ok, "body=\(String(buffer: res.body))")
 			}
 
 			guard let item = try await QuartermasterItem.find(id, on: app.db) else {
-				XCTFail("item not found"); return
+				Issue.record("item not found"); return
 			}
-			XCTAssertEqual(item.moderationStatus, .modReviewed)
+			#expect(item.moderationStatus == .modReviewed)
 		}
 	}
 
@@ -276,15 +265,13 @@ final class QuartermasterModerationTests: XCTestCase, SwiftarrBaseTest {
 			let moderator = try await makeUser(app, username: "qm-si-mod-\(UUID().uuidString.prefix(6))", accessLevel: .moderator)
 			let ownerToken = try await makeToken(app, for: owner)
 			let modToken = try await makeToken(app, for: moderator)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			let id = try await createItem(app, token: ownerToken)
 
 			try await app.test(
 				.POST, "/api/v3/mod/quartermaster/\(id)/setstate/bogus", headers: bearer(modToken)
 			) { res async throws in
-				XCTAssertEqual(res.status, .badRequest)
+				#expect(res.status == .badRequest)
 			}
 		}
 	}
@@ -293,16 +280,15 @@ final class QuartermasterModerationTests: XCTestCase, SwiftarrBaseTest {
 		try await withApp { app in
 			let owner = try await makeUser(app, username: "qm-sn-own-\(UUID().uuidString.prefix(6))", accessLevel: .verified)
 			let ownerToken = try await makeToken(app, for: owner)
-			try await app.asyncBoot()
-			try await app.initializeUserCache(app)
 
 			let id = try await createItem(app, token: ownerToken)
 
 			try await app.test(
 				.POST, "/api/v3/mod/quartermaster/\(id)/setstate/quarantined", headers: bearer(ownerToken)
 			) { res async throws in
-				XCTAssertTrue(res.status == .forbidden || res.status == .unauthorized, "status=\(res.status)")
+				#expect(res.status == .forbidden || res.status == .unauthorized, "status=\(res.status)")
 			}
 		}
 	}
+}
 }

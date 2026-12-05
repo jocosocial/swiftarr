@@ -1,11 +1,12 @@
 import Fluent
 import Testing
-import XCTVapor
+import Vapor
 
 @testable import swiftarr
 
+extension SharedAppTests {
 // Staff account lookup and one-time registration-code recovery unlock (issue #520).
-class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
+class AdminAccountManagementTests: SwiftarrBaseTest {
 
 	private func makeUser(
 		_ app: Application,
@@ -27,6 +28,7 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 	private func makeToken(_ app: Application, for user: User) async throws -> String {
 		let token = try Token.generate(for: user)
 		try await token.save(on: app.db)
+		try await app.updateUser(user.requireID())
 		return token.token
 	}
 
@@ -40,11 +42,7 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 		UserRecoveryData(username: username, recoveryKey: key, newPassword: "newpassword1")
 	}
 
-	private func bootCache(_ app: Application) async throws {
-		try await app.asyncBoot()
-		try await app.initializeUserCache(app)
-	}
-
+	@Test
 	func testFindByUser_ReportsSpentRecovery() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.prefix(8).lowercased()
@@ -57,22 +55,22 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 				verification: "*abc123"
 			)
 			let staffToken = try await makeToken(app, for: staff)
-			try await bootCache(app)
 
 			try await app.test(
 				.GET,
 				"/api/v3/admin/regcodes/findbyuser/\(try target.requireID())",
 				headers: bearer(staffToken),
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok)
+					try #require(res.status == .ok)
 					let data = try res.content.decode(RegistrationCodeUserData.self)
-					XCTAssertTrue(data.hasUsedRegCodeForPasswordRecovery)
-					XCTAssertNotNil(data.accountCreatedAt)
+					#expect(data.hasUsedRegCodeForPasswordRecovery)
+					#expect(data.accountCreatedAt != nil)
 				}
 			)
 		}
 	}
 
+	@Test
 	func testFindByUser_ReportsUnspentRecovery() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.prefix(8).lowercased()
@@ -85,21 +83,21 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 				verification: "abc123"
 			)
 			let staffToken = try await makeToken(app, for: staff)
-			try await bootCache(app)
 
 			try await app.test(
 				.GET,
 				"/api/v3/admin/regcodes/findbyuser/\(try target.requireID())",
 				headers: bearer(staffToken),
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok)
+					try #require(res.status == .ok)
 					let data = try res.content.decode(RegistrationCodeUserData.self)
-					XCTAssertFalse(data.hasUsedRegCodeForPasswordRecovery)
+					#expect(!data.hasUsedRegCodeForPasswordRecovery)
 				}
 			)
 		}
 	}
 
+	@Test
 	func testUnlock_ForbiddenWithoutRole() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.prefix(8).lowercased()
@@ -111,19 +109,19 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 				verification: "*abc123"
 			)
 			let verifiedToken = try await makeToken(app, for: verified)
-			try await bootCache(app)
 
 			try await app.test(
 				.POST,
 				"/api/v3/admin/regcodes/unlock/\(try target.requireID())",
 				headers: bearer(verifiedToken),
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .forbidden)
+					try #require(res.status == .forbidden)
 				}
 			)
 		}
 	}
 
+	@Test
 	func testUnlock_AllowedForAccountManager() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.prefix(8).lowercased()
@@ -136,24 +134,24 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 				verification: "*abc123"
 			)
 			let staffToken = try await makeToken(app, for: staff)
-			try await bootCache(app)
 
 			try await app.test(
 				.POST,
 				"/api/v3/admin/regcodes/unlock/\(try target.requireID())",
 				headers: bearer(staffToken),
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok)
+					try #require(res.status == .ok)
 					let data = try res.content.decode(RegistrationCodeUserData.self)
-					XCTAssertFalse(data.hasUsedRegCodeForPasswordRecovery)
+					#expect(!data.hasUsedRegCodeForPasswordRecovery)
 				}
 			)
 
 			let reloaded = try await User.find(target.requireID(), on: app.db)
-			XCTAssertEqual(reloaded?.verification, "abc123")
+			#expect(reloaded?.verification == "abc123")
 		}
 	}
 
+	@Test
 	func testUnlock_AllowedForTwitarrTeam() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.prefix(8).lowercased()
@@ -165,22 +163,22 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 				verification: "*abc123"
 			)
 			let staffToken = try await makeToken(app, for: staff)
-			try await bootCache(app)
 
 			try await app.test(
 				.POST,
 				"/api/v3/admin/regcodes/unlock/\(try target.requireID())",
 				headers: bearer(staffToken),
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok)
+					try #require(res.status == .ok)
 				}
 			)
 
 			let reloaded = try await User.find(target.requireID(), on: app.db)
-			XCTAssertEqual(reloaded?.verification, "abc123")
+			#expect(reloaded?.verification == "abc123")
 		}
 	}
 
+	@Test
 	func testUnlock_SpentCodeRecoversAgain() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.prefix(8).lowercased()
@@ -194,14 +192,13 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 				verification: "*abc123"
 			)
 			let staffToken = try await makeToken(app, for: staff)
-			try await bootCache(app)
 
 			try await app.test(
 				.POST,
 				"/api/v3/admin/regcodes/unlock/\(try target.requireID())",
 				headers: bearer(staffToken),
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok)
+					try #require(res.status == .ok)
 				}
 			)
 
@@ -212,15 +209,16 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 					try req.content.encode(recoveryBody(username: username, key: "abc123"))
 				},
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok, "an unlocked registration code must recover the account")
+					try #require(res.status == .ok, "an unlocked registration code must recover the account")
 				}
 			)
 
 			let reloaded = try await User.find(target.requireID(), on: app.db)
-			XCTAssertEqual(reloaded?.verification, "*abc123")
+			#expect(reloaded?.verification == "*abc123")
 		}
 	}
 
+	@Test
 	func testUnlock_ClearsRecoveryAttemptsLockout() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.prefix(8).lowercased()
@@ -234,7 +232,6 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 				verification: "abc123"
 			)
 			let staffToken = try await makeToken(app, for: staff)
-			try await bootCache(app)
 
 			for _ in 0..<5 {
 				try await app.test(
@@ -244,7 +241,7 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 						try req.content.encode(recoveryBody(username: username, key: "zzz999"))
 					},
 					afterResponse: { res async throws in
-						XCTAssertEqual(res.status, .badRequest)
+						try #require(res.status == .badRequest)
 					}
 				)
 			}
@@ -256,7 +253,7 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 					try req.content.encode(recoveryBody(username: username, key: "abc123"))
 				},
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .tooManyRequests, "five failed recoveries must lock the account")
+					try #require(res.status == .tooManyRequests, "five failed recoveries must lock the account")
 				}
 			)
 
@@ -265,7 +262,7 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 				"/api/v3/admin/regcodes/unlock/\(try target.requireID())",
 				headers: bearer(staffToken),
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok)
+					try #require(res.status == .ok)
 				}
 			)
 
@@ -276,12 +273,13 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 					try req.content.encode(recoveryBody(username: username, key: "abc123"))
 				},
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok, "unlock must clear the recovery-attempts lockout")
+					try #require(res.status == .ok, "unlock must clear the recovery-attempts lockout")
 				}
 			)
 		}
 	}
 
+	@Test
 	func testFind_SpacedCodeMatchesUnspaced() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(5).lowercased()
@@ -294,11 +292,12 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 				accessLevel: .verified,
 				verification: code
 			)
+			let targetID = try target.requireID()
 			let record = RegistrationCode(code: code)
-			record.$user.id = try target.requireID()
+			record.$user.id = targetID
 			try await record.save(on: app.db)
+			try await app.updateUser(target.requireID())
 			let staffToken = try await makeToken(app, for: staff)
-			try await bootCache(app)
 
 			let spaced = "\(code.prefix(3))%20\(code.dropFirst(3))"
 			try await app.test(
@@ -306,9 +305,9 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 				"/api/v3/admin/regcodes/find/\(spaced)",
 				headers: bearer(staffToken),
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok)
+					try #require(res.status == .ok)
 					let headers = try res.content.decode([UserHeader].self)
-					XCTAssertEqual(headers.first?.userID, try target.requireID())
+					#expect(headers.first?.userID == targetID)
 				}
 			)
 
@@ -317,14 +316,15 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 				"/api/v3/admin/regcodes/find/\(code)",
 				headers: bearer(staffToken),
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok)
+					try #require(res.status == .ok)
 					let headers = try res.content.decode([UserHeader].self)
-					XCTAssertEqual(headers.first?.userID, try target.requireID())
+					#expect(headers.first?.userID == targetID)
 				}
 			)
 		}
 	}
 
+	@Test
 	func testFindByUser_LogsRegCodeViewed() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.prefix(8).lowercased()
@@ -337,14 +337,13 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 				verification: "abc123"
 			)
 			let staffToken = try await makeToken(app, for: staff)
-			try await bootCache(app)
 
 			try await app.test(
 				.GET,
 				"/api/v3/admin/regcodes/findbyuser/\(try target.requireID())",
 				headers: bearer(staffToken),
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok)
+					try #require(res.status == .ok)
 				}
 			)
 
@@ -354,10 +353,11 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 				.filter(\.$actor.$id == staff.requireID())
 				.filter(\.$target.$id == target.requireID())
 				.count()
-			XCTAssertEqual(actionCount, 1, "viewing a user's registration code should log one ModeratorAction")
+			#expect(actionCount == 1, "viewing a user's registration code should log one ModeratorAction")
 		}
 	}
 
+	@Test
 	func testUnlock_LogsAccountUnlocked() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.prefix(8).lowercased()
@@ -370,14 +370,13 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 				verification: "*abc123"
 			)
 			let staffToken = try await makeToken(app, for: staff)
-			try await bootCache(app)
 
 			try await app.test(
 				.POST,
 				"/api/v3/admin/regcodes/unlock/\(try target.requireID())",
 				headers: bearer(staffToken),
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok)
+					try #require(res.status == .ok)
 				}
 			)
 
@@ -387,10 +386,11 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 				.filter(\.$actor.$id == staff.requireID())
 				.filter(\.$target.$id == target.requireID())
 				.count()
-			XCTAssertEqual(actionCount, 1, "unlocking an account should log one ModeratorAction")
+			#expect(actionCount == 1, "unlocking an account should log one ModeratorAction")
 		}
 	}
 
+	@Test
 	func testFindByCode_LogsRegCodeSearched() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(5).lowercased()
@@ -407,14 +407,13 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 			record.$user.id = try target.requireID()
 			try await record.save(on: app.db)
 			let staffToken = try await makeToken(app, for: staff)
-			try await bootCache(app)
 
 			try await app.test(
 				.GET,
 				"/api/v3/admin/regcodes/find/\(code)",
 				headers: bearer(staffToken),
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok)
+					try #require(res.status == .ok)
 				}
 			)
 
@@ -424,10 +423,11 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 				.filter(\.$actor.$id == staff.requireID())
 				.filter(\.$target.$id == target.requireID())
 				.count()
-			XCTAssertEqual(actionCount, 1, "searching for a user by reg code should log one ModeratorAction")
+			#expect(actionCount == 1, "searching for a user by reg code should log one ModeratorAction")
 		}
 	}
 
+	@Test
 	func testFind_UnusedCodeReturnsEmptyArray() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(5).lowercased()
@@ -437,16 +437,15 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 			let record = RegistrationCode(code: code)
 			try await record.save(on: app.db)
 			let staffToken = try await makeToken(app, for: staff)
-			try await bootCache(app)
 
 			try await app.test(
 				.GET,
 				"/api/v3/admin/regcodes/find/\(code)",
 				headers: bearer(staffToken),
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok)
+					try #require(res.status == .ok)
 					let headers = try res.content.decode([UserHeader].self)
-					XCTAssertTrue(headers.isEmpty, "an unused reg code should return an empty array")
+					#expect(headers.isEmpty, "an unused reg code should return an empty array")
 				}
 			)
 
@@ -455,7 +454,7 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 				.filter(\.$actionType == .regCodeSearched)
 				.filter(\.$actor.$id == staff.requireID())
 				.count()
-			XCTAssertEqual(actionCount, 0, "searching for an unused reg code has no target user, so nothing is logged")
+			#expect(actionCount == 0, "searching for an unused reg code has no target user, so nothing is logged")
 		}
 	}
 
@@ -463,7 +462,6 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 
 	/// Returns the status of `findbyuser` and `unlock` against `target` when called by `caller`.
 	private func manageStatuses(_ app: Application, token: String, target: User) async throws -> [HTTPStatus] {
-		try await bootCache(app)
 		var statuses: [HTTPStatus] = []
 		let targetID = try target.requireID()
 		try await app.test(.GET, "/api/v3/admin/regcodes/findbyuser/\(targetID)", headers: bearer(token)) { res async in
@@ -476,6 +474,7 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 	}
 
 	// A registration code resets the account's password, so an Account Manager must not see or unlock a staff account's code.
+	@Test
 	func testAccountManager_CannotManageStaffAccounts() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.prefix(8).lowercased()
@@ -490,14 +489,15 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 					verification: "*abc123"
 				)
 				let statuses = try await manageStatuses(app, token: token, target: target)
-				XCTAssertEqual(statuses, [.forbidden, .forbidden], "account manager vs \(level)")
+				#expect(statuses == [.forbidden, .forbidden], "account manager vs \(level)")
 				let reloaded = try await User.find(target.requireID(), on: app.db)
-				XCTAssertEqual(reloaded?.verification, "*abc123", "a refused unlock must not un-spend the code")
+				#expect(reloaded?.verification == "*abc123", "a refused unlock must not un-spend the code")
 			}
 		}
 	}
 
 	// A staff alt account protects the whole family, since the alts share a registration code.
+	@Test
 	func testAccountManager_CannotManageUserWithStaffAlt() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.prefix(8).lowercased()
@@ -515,10 +515,11 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 			try await alt.save(on: app.db)
 			let token = try await makeToken(app, for: manager)
 			let statuses = try await manageStatuses(app, token: token, target: primary)
-			XCTAssertEqual(statuses, [.forbidden, .forbidden])
+			#expect(statuses == [.forbidden, .forbidden])
 		}
 	}
 
+	@Test
 	func testTwitarrTeam_CanManageModeratorButNotTHO() async throws {
 		try await withApp { app in
 			let suffix = UUID().uuidString.prefix(8).lowercased()
@@ -527,9 +528,10 @@ class AdminAccountManagementTests: XCTestCase, SwiftarrBaseTest {
 			let tho = try await makeUser(app, username: "tho-\(suffix)", accessLevel: .tho, verification: "*bcd234")
 			let token = try await makeToken(app, for: tt)
 			let modStatuses = try await manageStatuses(app, token: token, target: mod)
-			XCTAssertEqual(modStatuses, [.ok, .ok])
+			#expect(modStatuses == [.ok, .ok])
 			let thoStatuses = try await manageStatuses(app, token: token, target: tho)
-			XCTAssertEqual(thoStatuses, [.forbidden, .forbidden])
+			#expect(thoStatuses == [.forbidden, .forbidden])
 		}
 	}
+}
 }

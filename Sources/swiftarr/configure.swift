@@ -351,7 +351,7 @@ struct SwiftarrConfigurator {
 			// RedisConnectionPoolError(baseError: RediStack.RedisConnectionPoolError.BaseError.timedOutWaitingForConnection)
 			// Commentary in the Vapor Discord seems to agree. Someone there was setting the value to
 			// .seconds(60), which IMO feels "high". So lets bump up but not too much up eh?
-			connectionRetryTimeout: .seconds(1)
+			connectionRetryTimeout: .seconds(app.environment == .testing ? 2 : 1)
 		)
 
 		var redisConfig: RedisConfiguration

@@ -1,6 +1,9 @@
-import XCTVapor
+import Testing
+import Vapor
 
 @testable import swiftarr
+
+extension SharedAppTests {
 
 // Who may author announcements as whom (issue #589):
 //
@@ -12,7 +15,7 @@ import XCTVapor
 //
 // Unknown values (including "moderator") are forbidden. Editing never changes the
 // existing author, even when a decoded postAsUser value is supplied.
-class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
+class AnnouncementPostAsTests: SwiftarrBaseTest {
 
 	private struct Accounts {
 		let ttUsername: String
@@ -54,8 +57,7 @@ class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
 		let ttToken = try await makeToken(app, for: tt)
 		let thoToken = try await makeToken(app, for: tho)
 		let adminToken = try await makeToken(app, for: admin)
-		try await app.asyncBoot()
-		try await app.initializeUserCache(app)
+		try await app.updateUsers([tt.requireID(), tho.requireID(), admin.requireID()])
 		return Accounts(
 			ttUsername: tt.username,
 			ttToken: ttToken,
@@ -113,12 +115,12 @@ class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
 			"/api/v3/notification/announcements?inactives=true",
 			headers: bearer(token),
 			afterResponse: { res async throws in
-				XCTAssertEqual(res.status, .ok)
+				#expect(res.status == .ok)
 				let all = try res.content.decode([AnnouncementData].self)
 				match = all.first { $0.text == text }
 			}
 		)
-		return try XCTUnwrap(match, "expected an announcement with text \(text)")
+		return try #require(match, "expected an announcement with text \(text)")
 	}
 
 	private func postEdit(
@@ -148,17 +150,19 @@ class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
 		return (status, decoded)
 	}
 
+	@Test
 	func testTTPostsAsSelf() async throws {
 		try await withApp { app in
 			let accounts = try await makeAccounts(app)
 			let text = uniqueText("tt-self")
 			let status = try await postCreate(app, token: accounts.ttToken, text: text)
-			XCTAssertEqual(status, .created)
+			#expect(status == .created)
 			let announcement = try await fetchByText(app, token: accounts.ttToken, text: text)
-			XCTAssertEqual(announcement.author.username, accounts.ttUsername)
+			#expect(announcement.author.username == accounts.ttUsername)
 		}
 	}
 
+	@Test
 	func testTTPostsAsTwitarrTeam() async throws {
 		try await withApp { app in
 			let accounts = try await makeAccounts(app)
@@ -169,12 +173,13 @@ class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
 				text: text,
 				postAsUser: PrivilegedUser.TwitarrTeam.rawValue
 			)
-			XCTAssertEqual(status, .created)
+			#expect(status == .created)
 			let announcement = try await fetchByText(app, token: accounts.ttToken, text: text)
-			XCTAssertEqual(announcement.author.username, PrivilegedUser.TwitarrTeam.rawValue)
+			#expect(announcement.author.username == PrivilegedUser.TwitarrTeam.rawValue)
 		}
 	}
 
+	@Test
 	func testTTPostsAsAdmin() async throws {
 		try await withApp { app in
 			let accounts = try await makeAccounts(app)
@@ -185,12 +190,13 @@ class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
 				text: text,
 				postAsUser: PrivilegedUser.admin.rawValue
 			)
-			XCTAssertEqual(status, .created)
+			#expect(status == .created)
 			let announcement = try await fetchByText(app, token: accounts.ttToken, text: text)
-			XCTAssertEqual(announcement.author.username, PrivilegedUser.admin.rawValue)
+			#expect(announcement.author.username == PrivilegedUser.admin.rawValue)
 		}
 	}
 
+	@Test
 	func testTTCannotPostAsTHO() async throws {
 		try await withApp { app in
 			let accounts = try await makeAccounts(app)
@@ -200,10 +206,11 @@ class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
 				text: uniqueText("tt-as-tho"),
 				postAsUser: PrivilegedUser.THO.rawValue
 			)
-			XCTAssertEqual(status, .forbidden)
+			#expect(status == .forbidden)
 		}
 	}
 
+	@Test
 	func testTHOPostsAsTHO() async throws {
 		try await withApp { app in
 			let accounts = try await makeAccounts(app)
@@ -214,12 +221,13 @@ class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
 				text: text,
 				postAsUser: PrivilegedUser.THO.rawValue
 			)
-			XCTAssertEqual(status, .created)
+			#expect(status == .created)
 			let announcement = try await fetchByText(app, token: accounts.thoToken, text: text)
-			XCTAssertEqual(announcement.author.username, PrivilegedUser.THO.rawValue)
+			#expect(announcement.author.username == PrivilegedUser.THO.rawValue)
 		}
 	}
 
+	@Test
 	func testTHOPostsAsAdmin() async throws {
 		try await withApp { app in
 			let accounts = try await makeAccounts(app)
@@ -230,12 +238,13 @@ class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
 				text: text,
 				postAsUser: PrivilegedUser.admin.rawValue
 			)
-			XCTAssertEqual(status, .created)
+			#expect(status == .created)
 			let announcement = try await fetchByText(app, token: accounts.thoToken, text: text)
-			XCTAssertEqual(announcement.author.username, PrivilegedUser.admin.rawValue)
+			#expect(announcement.author.username == PrivilegedUser.admin.rawValue)
 		}
 	}
 
+	@Test
 	func testTHOCannotPostAsTwitarrTeam() async throws {
 		try await withApp { app in
 			let accounts = try await makeAccounts(app)
@@ -245,10 +254,11 @@ class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
 				text: uniqueText("tho-as-tt"),
 				postAsUser: PrivilegedUser.TwitarrTeam.rawValue
 			)
-			XCTAssertEqual(status, .forbidden)
+			#expect(status == .forbidden)
 		}
 	}
 
+	@Test
 	func testAdminPostsAsTwitarrTeamAndTHO() async throws {
 		try await withApp { app in
 			let accounts = try await makeAccounts(app)
@@ -266,15 +276,16 @@ class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
 				text: asTHO,
 				postAsUser: PrivilegedUser.THO.rawValue
 			)
-			XCTAssertEqual(ttStatus, .created)
-			XCTAssertEqual(thoStatus, .created)
+			#expect(ttStatus == .created)
+			#expect(thoStatus == .created)
 			let ttAnnouncement = try await fetchByText(app, token: accounts.adminToken, text: asTT)
 			let thoAnnouncement = try await fetchByText(app, token: accounts.adminToken, text: asTHO)
-			XCTAssertEqual(ttAnnouncement.author.username, PrivilegedUser.TwitarrTeam.rawValue)
-			XCTAssertEqual(thoAnnouncement.author.username, PrivilegedUser.THO.rawValue)
+			#expect(ttAnnouncement.author.username == PrivilegedUser.TwitarrTeam.rawValue)
+			#expect(thoAnnouncement.author.username == PrivilegedUser.THO.rawValue)
 		}
 	}
 
+	@Test
 	func testUnknownPostAsIsForbidden() async throws {
 		try await withApp { app in
 			let accounts = try await makeAccounts(app)
@@ -290,13 +301,12 @@ class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
 				text: uniqueText("unknown-user"),
 				postAsUser: "someuser"
 			)
-			XCTAssertEqual(modStatus, .forbidden)
-			XCTAssertEqual(unknownStatus, .forbidden)
+			#expect(modStatus == .forbidden)
+			#expect(unknownStatus == .forbidden)
 		}
 	}
 
-	func testAnnouncementPostAsAuthorizationMatrix() {
-		let expected: [(UserAccessLevel, PrivilegedUser, Bool)] = [
+	static let authorizationMatrix: [(UserAccessLevel, PrivilegedUser, Bool)] = [
 			(.twitarrteam, .TwitarrTeam, true),
 			(.twitarrteam, .THO, false),
 			(.twitarrteam, .admin, true),
@@ -306,17 +316,18 @@ class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
 			(.admin, .TwitarrTeam, true),
 			(.admin, .THO, true),
 			(.admin, .admin, true),
+			(.admin, .moderator, false),
 		]
-		for (caller, target, allowed) in expected {
-			XCTAssertEqual(
-				target.canPostAs(from: caller, for: .announcement),
-				allowed,
-				"Unexpected announcement authorization for caller \(caller) as \(target)"
-			)
-		}
-		XCTAssertFalse(PrivilegedUser.moderator.canPostAs(from: .admin, for: .announcement))
+
+	@Test(arguments: authorizationMatrix)
+	func testAnnouncementPostAsAuthorizationMatrix(caller: UserAccessLevel, target: PrivilegedUser, allowed: Bool) {
+		#expect(
+			target.canPostAs(from: caller, for: .announcement) == allowed,
+			"Unexpected announcement authorization for caller \(caller) as \(target)"
+		)
 	}
 
+	@Test
 	func testEditKeepsAuthorWhenPostAsAbsent() async throws {
 		try await withApp { app in
 			let accounts = try await makeAccounts(app)
@@ -327,9 +338,9 @@ class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
 				text: text,
 				postAsUser: PrivilegedUser.TwitarrTeam.rawValue
 			)
-			XCTAssertEqual(createStatus, .created)
+			#expect(createStatus == .created)
 			let created = try await fetchByText(app, token: accounts.ttToken, text: text)
-			XCTAssertEqual(created.author.username, PrivilegedUser.TwitarrTeam.rawValue)
+			#expect(created.author.username == PrivilegedUser.TwitarrTeam.rawValue)
 			let editedText = text + "-edited"
 			let (status, edited) = try await postEdit(
 				app,
@@ -337,19 +348,20 @@ class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
 				id: created.id,
 				text: editedText
 			)
-			XCTAssertEqual(status, .ok)
-			XCTAssertEqual(try XCTUnwrap(edited).author.username, PrivilegedUser.TwitarrTeam.rawValue)
+			#expect(status == .ok)
+			#expect(try #require(edited).author.username == PrivilegedUser.TwitarrTeam.rawValue)
 		}
 	}
 
+	@Test
 	func testEditKeepsAuthorWhenAuthorizedPostAsIsGiven() async throws {
 		try await withApp { app in
 			let accounts = try await makeAccounts(app)
 			let text = uniqueText("edit-change")
 			let createStatus = try await postCreate(app, token: accounts.ttToken, text: text)
-			XCTAssertEqual(createStatus, .created)
+			#expect(createStatus == .created)
 			let created = try await fetchByText(app, token: accounts.ttToken, text: text)
-			XCTAssertEqual(created.author.username, accounts.ttUsername)
+			#expect(created.author.username == accounts.ttUsername)
 			let editedText = text + "-edited"
 			let (status, edited) = try await postEdit(
 				app,
@@ -358,17 +370,18 @@ class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
 				text: editedText,
 				postAsUser: PrivilegedUser.admin.rawValue
 			)
-			XCTAssertEqual(status, .ok)
-			XCTAssertEqual(try XCTUnwrap(edited).author.username, accounts.ttUsername)
+			#expect(status == .ok)
+			#expect(try #require(edited).author.username == accounts.ttUsername)
 		}
 	}
 
+	@Test
 	func testEditRejectsUnauthorizedDecodedPostAs() async throws {
 		try await withApp { app in
 			let accounts = try await makeAccounts(app)
 			let text = uniqueText("edit-unauthorized")
 			let createStatus = try await postCreate(app, token: accounts.ttToken, text: text)
-			XCTAssertEqual(createStatus, .created)
+			#expect(createStatus == .created)
 			let created = try await fetchByText(app, token: accounts.ttToken, text: text)
 			let (status, edited) = try await postEdit(
 				app,
@@ -377,17 +390,18 @@ class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
 				text: text + "-edited",
 				postAsUser: PrivilegedUser.THO.rawValue
 			)
-			XCTAssertEqual(status, .forbidden)
-			XCTAssertNil(edited)
+			#expect(status == .forbidden)
+			#expect(edited == nil)
 		}
 	}
 
+	@Test
 	func testRejectedEditDoesNotRestoreDeletedAnnouncement() async throws {
 		try await withApp { app in
 			let accounts = try await makeAccounts(app)
 			let text = uniqueText("edit-deleted")
 			let createStatus = try await postCreate(app, token: accounts.ttToken, text: text)
-			XCTAssertEqual(createStatus, .created)
+			#expect(createStatus == .created)
 			let created = try await fetchByText(app, token: accounts.ttToken, text: text)
 
 			var deleteStatus: HTTPStatus?
@@ -397,7 +411,7 @@ class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
 				headers: bearer(accounts.ttToken),
 				afterResponse: { res async throws in deleteStatus = res.status }
 			)
-			XCTAssertEqual(deleteStatus, .noContent)
+			#expect(deleteStatus == .noContent)
 
 			let (status, edited) = try await postEdit(
 				app,
@@ -406,8 +420,8 @@ class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
 				text: text + "-edited",
 				postAsUser: PrivilegedUser.THO.rawValue
 			)
-			XCTAssertEqual(status, .forbidden)
-			XCTAssertNil(edited)
+			#expect(status == .forbidden)
+			#expect(edited == nil)
 
 			var afterRejectedEdit: AnnouncementData?
 			try await app.test(
@@ -415,12 +429,13 @@ class AnnouncementPostAsTests: XCTestCase, SwiftarrBaseTest {
 				"/api/v3/notification/announcement/\(created.id)",
 				headers: bearer(accounts.ttToken),
 				afterResponse: { res async throws in
-					XCTAssertEqual(res.status, .ok)
+					#expect(res.status == .ok)
 					afterRejectedEdit = try res.content.decode(AnnouncementData.self)
 				}
 			)
-			XCTAssertTrue(try XCTUnwrap(afterRejectedEdit).isDeleted)
+			#expect(try #require(afterRejectedEdit).isDeleted)
 		}
 	}
 
+}
 }

@@ -1,11 +1,14 @@
 import Fluent
+import Testing
 import XCTVapor
 
 @testable import swiftarr
 
+extension SharedAppTests {
+
 // Tests `ForumData.readCount`: the number of posts the user had read in the forum *before* the request, using the
 // same definition as `ForumListData.readCount`. `readCount - paginator.start` is the index of the first unread post.
-final class ForumReadCountTests: XCTestCase, SwiftarrBaseTest {
+final class ForumReadCountTests: SwiftarrBaseTest {
 
 	private struct Fixture {
 		let reader: User
@@ -25,12 +28,14 @@ final class ForumReadCountTests: XCTestCase, SwiftarrBaseTest {
 			accessLevel: .verified
 		)
 		try await user.save(on: app.db)
+		try await app.updateUser(user.requireID())
 		return user
 	}
 
 	private func makeToken(_ app: Application, for user: User) async throws -> String {
 		let token = try Token.generate(for: user)
 		try await token.save(on: app.db)
+		try await app.updateUser(user.requireID())
 		return token.token
 	}
 
@@ -65,9 +70,6 @@ final class ForumReadCountTests: XCTestCase, SwiftarrBaseTest {
 		forum.lastPostID = try posts.last?.requireID() ?? 0
 		try await forum.save(on: app.db)
 		let readerToken = try await makeToken(app, for: reader)
-		// The cache is built from Redis, which is not reachable until the app has booted.
-		try await app.asyncBoot()
-		try await app.initializeUserCache(app)
 		return Fixture(
 			reader: reader,
 			readerToken: readerToken,
@@ -118,7 +120,7 @@ final class ForumReadCountTests: XCTestCase, SwiftarrBaseTest {
 
 	private func getForum(_ app: Application, _ path: String, token: String) async throws -> ForumData {
 		let response = try await send(app, .GET, path, token: token)
-		XCTAssertEqual(response.status, .ok, "GET \(path)")
+		try #require(response.status == .ok, "GET \(path)")
 		return try response.content.decode(ForumData.self)
 	}
 
@@ -126,15 +128,15 @@ final class ForumReadCountTests: XCTestCase, SwiftarrBaseTest {
 	private func listEntry(_ app: Application, _ fixture: Fixture) async throws -> ForumListData {
 		let path = "/api/v3/forum/categories/\(try fixture.category.requireID())"
 		let response = try await send(app, .GET, path, token: fixture.readerToken)
-		XCTAssertEqual(response.status, .ok)
+		try #require(response.status == .ok)
 		let category = try response.content.decode(CategoryData.self)
 		let forumID = try fixture.forum.requireID()
-		return try XCTUnwrap(category.forumThreads?.first { $0.forumID == forumID })
+		return try #require(category.forumThreads?.first { $0.forumID == forumID })
 	}
 
 	private func postWithoutBody(_ app: Application, _ path: String, token: String, expecting: [HTTPStatus]) async throws {
 		let response = try await send(app, .POST, path, token: token)
-		XCTAssertTrue(expecting.contains(response.status), "POST \(path) returned \(response.status)")
+		#expect(expecting.contains(response.status), "POST \(path) returned \(response.status)")
 	}
 
 	// MARK: Tests
@@ -146,15 +148,15 @@ final class ForumReadCountTests: XCTestCase, SwiftarrBaseTest {
 			try await setLastRead(app, fixture, to: fixture.posts[3])  // 4 posts read: indexes 0...3
 
 			let first = try await getForum(app, fixture)
-			XCTAssertEqual(first.readCount, 4, "readCount counts the last-read post itself")
-			XCTAssertEqual(first.paginator.total, 10)
-			XCTAssertEqual(first.paginator.start, 0)
-			XCTAssertEqual(first.posts[first.readCount - first.paginator.start].postID, fixture.posts[4].id)
+			#expect(first.readCount == 4, "readCount counts the last-read post itself")
+			#expect(first.paginator.total == 10)
+			#expect(first.paginator.start == 0)
+			#expect(first.posts[first.readCount - first.paginator.start].postID == fixture.posts[4].id)
 			let advanced = try await lastRead(app, fixture)
-			XCTAssertEqual(advanced, fixture.posts[9].id)
+			#expect(advanced == fixture.posts[9].id)
 
 			let second = try await getForum(app, fixture)
-			XCTAssertEqual(second.readCount, 10, "the second request reports the marker the first one advanced to")
+			#expect(second.readCount == 10, "the second request reports the marker the first one advanced to")
 		}
 	}
 
@@ -166,17 +168,17 @@ final class ForumReadCountTests: XCTestCase, SwiftarrBaseTest {
 
 			let first = try await getForum(app, fixture, query: "?limit=3")
 			// The default start is where the last-read post is: posts[3] sits at index 3, so the page is indexes 3...5.
-			XCTAssertEqual(first.paginator.start, 3)
-			XCTAssertEqual(first.readCount, 4)
-			XCTAssertEqual(first.readCount - first.paginator.start, 1)
-			XCTAssertEqual(first.posts[1].postID, fixture.posts[4].id, "the first unread post")
+			#expect(first.paginator.start == 3)
+			#expect(first.readCount == 4)
+			#expect(first.readCount - first.paginator.start == 1)
+			#expect(first.posts[1].postID == fixture.posts[4].id, "the first unread post")
 
 			// The marker advanced to the end of that page (posts[5]), so 6 posts are now read and the first unread one
 			// (index 6) is past the end of the page at indexes 3...5.
 			let second = try await getForum(app, fixture, query: "?limit=3")
-			XCTAssertEqual(second.readCount, 6)
-			XCTAssertEqual(second.paginator.start, 3)
-			XCTAssertEqual(second.readCount - second.paginator.start, second.posts.count)
+			#expect(second.readCount == 6)
+			#expect(second.paginator.start == 3)
+			#expect(second.readCount - second.paginator.start == second.posts.count)
 		}
 	}
 
@@ -184,8 +186,8 @@ final class ForumReadCountTests: XCTestCase, SwiftarrBaseTest {
 		try await withApp { app in
 			let fixture = try await makeFixture(app, postCount: 5)
 			let data = try await getForum(app, fixture)
-			XCTAssertEqual(data.readCount, 0)
-			XCTAssertEqual(data.paginator.total, 5)
+			#expect(data.readCount == 0)
+			#expect(data.paginator.total == 5)
 		}
 	}
 
@@ -195,9 +197,9 @@ final class ForumReadCountTests: XCTestCase, SwiftarrBaseTest {
 			let fixture = try await makeFixture(app, postCount: 5)
 			try await setLastRead(app, fixture, to: nil)
 			let listed = try await listEntry(app, fixture)
-			XCTAssertEqual(listed.readCount, 0)
+			#expect(listed.readCount == 0)
 			let data = try await getForum(app, fixture)
-			XCTAssertEqual(data.readCount, 0)
+			#expect(data.readCount == 0)
 		}
 	}
 
@@ -206,8 +208,8 @@ final class ForumReadCountTests: XCTestCase, SwiftarrBaseTest {
 			let fixture = try await makeFixture(app, postCount: 6)
 			try await setLastRead(app, fixture, to: fixture.posts[5])
 			let data = try await getForum(app, fixture)
-			XCTAssertEqual(data.readCount, data.paginator.total)
-			XCTAssertEqual(data.readCount, 6)
+			#expect(data.readCount == data.paginator.total)
+			#expect(data.readCount == 6)
 		}
 	}
 
@@ -219,8 +221,8 @@ final class ForumReadCountTests: XCTestCase, SwiftarrBaseTest {
 				try await setLastRead(app, fixture, to: readThrough.map { fixture.posts[$0] })
 				let listed = try await listEntry(app, fixture)
 				let data = try await getForum(app, fixture)
-				XCTAssertEqual(data.readCount, listed.readCount, "read through index \(String(describing: readThrough))")
-				XCTAssertEqual(data.readCount, (readThrough ?? -1) + 1)
+				#expect(data.readCount == listed.readCount, "read through index \(String(describing: readThrough))")
+				#expect(data.readCount == (readThrough ?? -1) + 1)
 			}
 		}
 	}
@@ -237,16 +239,16 @@ final class ForumReadCountTests: XCTestCase, SwiftarrBaseTest {
 			// Nothing hidden yet: all 8 posts at or before the marker count.
 			var listed = try await listEntry(app, fixture)
 			var data = try await getForum(app, fixture)
-			XCTAssertEqual(listed.readCount, 8)
-			XCTAssertEqual(data.readCount, 8)
+			#expect(listed.readCount == 8)
+			#expect(data.readCount == 8)
 			try await setLastRead(app, fixture, to: fixture.posts[7])
 
 			// Delete a post by the visible author (index 3).
 			try await fixture.posts[3].delete(on: app.db)
 			listed = try await listEntry(app, fixture)
 			data = try await getForum(app, fixture)
-			XCTAssertEqual(listed.readCount, 7, "a soft-deleted post is not counted")
-			XCTAssertEqual(data.readCount, 7)
+			#expect(listed.readCount == 7, "a soft-deleted post is not counted")
+			#expect(data.readCount == 7)
 			try await setLastRead(app, fixture, to: fixture.posts[7])
 
 			// Block B (indexes 1, 4, 7).
@@ -258,9 +260,9 @@ final class ForumReadCountTests: XCTestCase, SwiftarrBaseTest {
 			)
 			listed = try await listEntry(app, fixture)
 			data = try await getForum(app, fixture)
-			XCTAssertEqual(listed.readCount, 4, "indexes 0, 2, 5, 6 remain")
-			XCTAssertEqual(data.readCount, 4)
-			XCTAssertEqual(data.paginator.total, listed.postCount)
+			#expect(listed.readCount == 4, "indexes 0, 2, 5, 6 remain")
+			#expect(data.readCount == 4)
+			#expect(data.paginator.total == listed.postCount)
 			try await setLastRead(app, fixture, to: fixture.posts[7])
 
 			// Mute C (indexes 2, 5, 8).
@@ -272,10 +274,10 @@ final class ForumReadCountTests: XCTestCase, SwiftarrBaseTest {
 			)
 			listed = try await listEntry(app, fixture)
 			data = try await getForum(app, fixture)
-			XCTAssertEqual(listed.readCount, 2, "only A's indexes 0 and 6 remain")
-			XCTAssertEqual(data.readCount, 2)
-			XCTAssertEqual(data.paginator.total, listed.postCount)
-			XCTAssertEqual(data.posts.count, 2, "only A's undeleted posts, indexes 0 and 6, are returned")
+			#expect(listed.readCount == 2, "only A's indexes 0 and 6 remain")
+			#expect(data.readCount == 2)
+			#expect(data.paginator.total == listed.postCount)
+			#expect(data.posts.count == 2, "only A's undeleted posts, indexes 0 and 6, are returned")
 		}
 	}
 
@@ -289,26 +291,26 @@ final class ForumReadCountTests: XCTestCase, SwiftarrBaseTest {
 			// start=6 returns the tail of the thread, which advances the marker; readCount must still be k.
 			try await setLastRead(app, fixture, to: fixture.posts[k - 1])
 			var data = try await getForum(app, fixture, query: "?start=6&limit=4")
-			XCTAssertEqual(data.readCount, k)
-			XCTAssertEqual(data.paginator.start, 6)
+			#expect(data.readCount == k)
+			#expect(data.paginator.start == 6)
 			var advanced = try await lastRead(app, fixture)
-			XCTAssertEqual(advanced, fixture.posts[9].id)
+			#expect(advanced == fixture.posts[9].id)
 
 			// start=0 with a small page doesn't pass the marker, so it isn't advanced.
 			try await setLastRead(app, fixture, to: fixture.posts[k - 1])
 			data = try await getForum(app, fixture, query: "?start=0&limit=2")
-			XCTAssertEqual(data.readCount, k)
+			#expect(data.readCount == k)
 			advanced = try await lastRead(app, fixture)
-			XCTAssertEqual(advanced, fixture.posts[k - 1].id)
+			#expect(advanced == fixture.posts[k - 1].id)
 
 			// startPost
 			try await setLastRead(app, fixture, to: fixture.posts[k - 1])
 			let startPostID = try fixture.posts[8].requireID()
 			data = try await getForum(app, fixture, query: "?startPost=\(startPostID)&limit=3")
-			XCTAssertEqual(data.readCount, k)
-			XCTAssertEqual(data.paginator.start, 8, "startPost isn't rounded down to a page boundary")
+			#expect(data.readCount == k)
+			#expect(data.paginator.start == 8, "startPost isn't rounded down to a page boundary")
 			advanced = try await lastRead(app, fixture)
-			XCTAssertEqual(advanced, fixture.posts[9].id)
+			#expect(advanced == fixture.posts[9].id)
 
 			// GET /forum/post/:postID/forum
 			try await setLastRead(app, fixture, to: fixture.posts[k - 1])
@@ -317,8 +319,8 @@ final class ForumReadCountTests: XCTestCase, SwiftarrBaseTest {
 				"/api/v3/forum/post/\(startPostID)/forum?limit=3",
 				token: fixture.readerToken
 			)
-			XCTAssertEqual(data.forumID, forumID)
-			XCTAssertEqual(data.readCount, k)
+			#expect(data.forumID == forumID)
+			#expect(data.readCount == k)
 		}
 	}
 
@@ -338,12 +340,13 @@ final class ForumReadCountTests: XCTestCase, SwiftarrBaseTest {
 					try req.content.encode(create)
 				},
 				afterResponse: { res async throws in
-					XCTAssertTrue(res.status == .ok || res.status == .created, "\(res.status)")
+					#expect(res.status == .ok || res.status == .created, "\(res.status)")
 					let data = try res.content.decode(ForumData.self)
-					XCTAssertEqual(data.readCount, 0)
-					XCTAssertEqual(data.paginator.total, 1)
+					#expect(data.readCount == 0)
+					#expect(data.paginator.total == 1)
 				}
 			)
 		}
 	}
+}
 }
