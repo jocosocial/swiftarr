@@ -73,17 +73,6 @@ actor ActivePhoneCalls {
 struct PhonecallController: APIRouteCollection {
 	static let logger = Logger(label: "app.phonecall")
 
-	var encoder: JSONEncoder {
-		let enc = JSONEncoder()
-		let formatter = DateFormatter()
-		formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSZZZZZ"
-		formatter.calendar = Calendar(identifier: .iso8601)
-		formatter.timeZone = TimeZone(secondsFromGMT: 0)
-		formatter.locale = Locale(identifier: "en_US_POSIX")
-		enc.dateEncodingStrategy = .formatted(formatter)
-		return enc
-	}
-
 	/// Required. Registers routes to the incoming router.
 	func registerRoutes(_ app: Application) throws {
 		// convenience route group for all /api/v3/phone endpoints
@@ -157,11 +146,9 @@ struct PhonecallController: APIRouteCollection {
 			caller: caller.makeHeader(),
 			callerAddr: callerDeviceAddr
 		)
-		if let jsonData = try? encoder.encode(msgStruct), let jsonDataStr = String(data: jsonData, encoding: .utf8) {
-			calleeNotificationSockets.forEach { userSocket in
-				req.logger.log(level: .notice, "Sending incoming phonecall to callee.")
-				userSocket.socket.send(jsonDataStr)
-			}
+		calleeNotificationSockets.forEach { userSocket in
+			req.logger.log(level: .notice, "Sending incoming phonecall to callee.")
+			try? userSocket.socket.sendJSON(msgStruct)
 		}
 		return .ok
 	}
@@ -239,15 +226,9 @@ struct PhonecallController: APIRouteCollection {
 
 		// Send incoming call notification to all of the callee's devices
 		let msgStruct = SocketNotificationData(callID: callID, caller: caller.makeHeader(), callerAddr: nil)
-		if let jsonData = try? encoder.encode(msgStruct), let jsonDataStr = String(data: jsonData, encoding: .utf8) {
-			req.logger.log(level: .notice, "Sending incoming phonecall to callee's \(calleeNotificationSockets.count) devices.")
-			calleeNotificationSockets.forEach { userSocket in
-				userSocket.socket.send(jsonDataStr)
-			}
-		}
-		else {
-			try? await ws.close()
-			return
+		req.logger.log(level: .notice, "Sending incoming phonecall to callee's \(calleeNotificationSockets.count) devices.")
+		calleeNotificationSockets.forEach { userSocket in
+			try? userSocket.socket.sendJSON(msgStruct)
 		}
 
 		// Create a new call object
@@ -299,10 +280,8 @@ struct PhonecallController: APIRouteCollection {
 		// Send 'already answered' to all the callee's devices, so they stop ringing
 		let calleeNotificationSockets = await req.webSocketStore.getSockets(call.callee)
 		let msgStruct = SocketNotificationData(forCallAnswered: call.callID)
-		if let jsonData = try? encoder.encode(msgStruct), let jsonDataStr = String(data: jsonData, encoding: .utf8) {
-			calleeNotificationSockets.forEach { notificationSocket in
-				notificationSocket.socket.send(jsonDataStr)
-			}
+		calleeNotificationSockets.forEach { notificationSocket in
+			try? notificationSocket.socket.sendJSON(msgStruct)
 		}
 		return HTTPHeaders()
 	}
@@ -330,10 +309,8 @@ struct PhonecallController: APIRouteCollection {
 
 		call.calleeSocket = ws
 		await ActivePhoneCalls.shared.save(call: call)
-		if let jsonData = try? encoder.encode(PhoneSocketStartData()) {
-			try? await call.callerSocket?.send(raw: jsonData, opcode: .binary)
-			try? await call.calleeSocket?.send(raw: jsonData, opcode: .binary)
-		}
+		try? call.callerSocket?.sendJSON(PhoneSocketStartData(), opcode: .binary)
+		try? call.calleeSocket?.sendJSON(PhoneSocketStartData(), opcode: .binary)
 
 		// https://github.com/jocosocial/swiftarr/issues/253
 		// https://github.com/vapor/websocket-kit/issues/139
@@ -370,10 +347,8 @@ struct PhonecallController: APIRouteCollection {
 		// Send 'call answered' to all the callee's devices, so they stop ringing
 		let calleeNotificationSockets = await req.webSocketStore.getSockets(callee.userID)
 		let msgStruct = SocketNotificationData(forCallAnswered: callID)
-		if let jsonData = try? encoder.encode(msgStruct), let jsonDataStr = String(data: jsonData, encoding: .utf8) {
-			calleeNotificationSockets.forEach { notificationSocket in
-				notificationSocket.socket.send(jsonDataStr)
-			}
+		calleeNotificationSockets.forEach { notificationSocket in
+			try? notificationSocket.socket.sendJSON(msgStruct)
 		}
 		if let call = await ActivePhoneCalls.shared.getCall(withID: callID),
 			call.callerSocket == nil && call.calleeSocket == nil
@@ -403,11 +378,8 @@ struct PhonecallController: APIRouteCollection {
 		if let call = await ActivePhoneCalls.shared.getCall(withID: callID) {
 			let callerSockets = await req.webSocketStore.getSockets(call.caller)
 			let msgStruct = SocketNotificationData(forCallEnded: callID)
-			if let jsonData = try? encoder.encode(msgStruct), let jsonDataStr = String(data: jsonData, encoding: .utf8)
-			{
-				callerSockets.forEach { notificationSocket in
-					notificationSocket.socket.send(jsonDataStr)
-				}
+			callerSockets.forEach { notificationSocket in
+				try? notificationSocket.socket.sendJSON(msgStruct)
 			}
 		}
 		endPhoneCall(callID: callID)
@@ -425,12 +397,9 @@ struct PhonecallController: APIRouteCollection {
 			}
 			// Send hangup to all the callee's devices, so they stop ringing
 			let msgStruct = SocketNotificationData(forCallEnded: call.callID)
-			if let jsonData = try? encoder.encode(msgStruct), let jsonDataStr = String(data: jsonData, encoding: .utf8)
-			{
-				call.calleeNotificationSockets.forEach { notificationSocket in
-					if !notificationSocket.isClosed {
-						notificationSocket.send(jsonDataStr)
-					}
+			call.calleeNotificationSockets.forEach { notificationSocket in
+				if !notificationSocket.isClosed {
+					try? notificationSocket.sendJSON(msgStruct)
 				}
 			}
 			// Remove the call object
