@@ -41,7 +41,7 @@ Deleting and creating a new announcement generates a push notification to all mo
 
 ## Sample
 
-```markdown
+````markdown
 <Markdown>
 <!-- Headings -->
 # Heading 1
@@ -82,4 +82,4 @@ let ship = "Nieuw Amsterdam"
 
 <!-- Inline Images -->
 ![Image alt text](/img/emoji/small/ship.png) Inline image
-```
+````
