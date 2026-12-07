@@ -217,6 +217,14 @@ duration-select:focus {
 .markdown-body thead th {
 	background-color: var(--bs-tertiary-bg);
 }
+.markdown-body blockquote {
+	padding: 0.25rem 1rem;
+	border-left: 0.25rem solid var(--bs-border-color);
+	color: var(--bs-secondary-color);
+}
+.markdown-body blockquote > :last-child {
+	margin-bottom: 0;
+}
 
 /* Markdown jocomoji — sized and aligned to match surrounding text exactly.
    1.5em matches the body line-height (1.5) so the selection highlight box
