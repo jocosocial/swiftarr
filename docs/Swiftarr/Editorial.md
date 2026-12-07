@@ -39,6 +39,8 @@ Important Reminders for Loreto [here](/forum/29EFFAB5-A865-4120-B334-AEF458DD663
 
 Deleting and creating a new announcement generates a push notification to all mobile users. Editing an existing announcement does not. If you need to make a correction it is a more better experience to edit existing announcement than to create a new one.
 
+Announcements can contain markdown (by using the standard prefix from above), but the push notification content will strip the header and any markdown formatting. Use for limited text-oriented messaging. See the Links example above.
+
 ## Sample
 
 ````markdown
