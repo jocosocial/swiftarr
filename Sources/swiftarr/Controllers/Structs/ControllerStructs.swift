@@ -391,8 +391,7 @@ extension EventData {
 		uid = event.uid
 		title = event.title
 		description = event.info
-		self.startTime = timeZoneChanges.portTimeToDisplayTime(event.startTime)
-		self.endTime = timeZoneChanges.portTimeToDisplayTime(event.endTime)
+		(self.startTime, self.endTime) = timeZoneChanges.portTimesToDisplayTimes(start: event.startTime, end: event.endTime)
 		self.timeZone = timeZoneChanges.abbrevAtTime(self.startTime)
 		self.timeZoneID = timeZoneChanges.tzAtTime(self.startTime).identifier
 		location = event.location
@@ -438,8 +437,7 @@ extension ShutternautScheduleReportData {
 		let timeZoneChanges = Settings.shared.timeZoneChanges
 		eventID = try event.requireID()
 		title = event.title
-		startTime = timeZoneChanges.portTimeToDisplayTime(event.startTime)
-		endTime = timeZoneChanges.portTimeToDisplayTime(event.endTime)
+		(startTime, endTime) = timeZoneChanges.portTimesToDisplayTimes(start: event.startTime, end: event.endTime)
 		timeZone = timeZoneChanges.abbrevAtTime(startTime)
 		location = event.location
 		needsPhotographer = event.needsPhotographer
@@ -546,7 +544,7 @@ extension EventFeedbackReport {
 		self.event = try EventData(event, isFavorite: false)
 		self.eventTitle = event.title
 		self.eventLocation = event.location
-		self.eventTime = event.startTime
+		self.eventTime = Settings.shared.timeZoneChanges.portTimeToDisplayTime(event.startTime)
 		self.hostName = realName ?? author.displayName ?? ""
 		self.attendance = ""
 		self.recapString = ""
@@ -629,10 +627,12 @@ public struct FezContentData: Content {
 	var title: String
 	/// A description of the fez.
 	var info: String
-	/// The starting time for the fez.
-	var startTime: Date?
-	/// The ending time for the fez.
-	var endTime: Date?
+	/// The starting time for the fez. Either a ship wall clock, as an ISO 8601 local date-time with no zone designator (`2027-02-24T14:00`,
+	/// meaning 2:00 PM on the ship's clocks that day), or an ISO 8601 instant, which is read as a wall clock in the ship's timezone at
+	/// the time of the request. Prefer the wall clock form.
+	@OptionalShipTime var startTime: Date?
+	/// The ending time for the fez. Must be the same form as `startTime`.
+	@OptionalShipTime var endTime: Date?
 	/// The location for the fez.
 	var location: String?
 	/// The minimum number of users needed for the fez.
@@ -668,6 +668,8 @@ extension FezContentData {
 		self.createdByTwitarrTeam = false
 		self.createdByCommunitySupport = false
 		self.firstPost = nil
+		self.$startTime = privateEvent.$startTime
+		self.$endTime = privateEvent.$endTime
 	}
 }
 
@@ -692,10 +694,7 @@ extension FezContentData: RCFValidatable {
 			guard let endTime = endTime else {
 				throw Abort(.badRequest, reason: "if startTime is defined so must endTime")
 			}
-			let timeInterval = endTime.timeIntervalSince(startTime)
-			guard timeInterval <= 86400 else {
-				throw Abort(.badRequest, reason: "endTime can be no more than 24 hours after startTime")
-			}
+			try validateScheduleTimes(startTime: startTime, endTime: endTime, kinds: ($startTime, $endTime))
 		}
 		tester.validate(
 			!(createdByModerator == true && createdByTwitarrTeam == true),
@@ -707,6 +706,34 @@ extension FezContentData: RCFValidatable {
 			forKey: .createdByCommunitySupport,
 			or: "cannot create as @CommunitySupport and another account at the same time"
 		)
+	}
+}
+
+extension FezContentData {
+	/// The posted start and end times converted to port time, the form they're stored in. Ship wall clocks are stored as they are;
+	/// instants are read in the ship's timezone at `now`.
+	func portTimes(using timeZoneChanges: TimeZoneChangeSet, now: Date = Date()) throws -> (startTime: Date?, endTime: Date?) {
+		if startTime != nil, endTime != nil, $startTime != $endTime {
+			throw Abort(.badRequest, reason: "startTime and endTime must both be wall clock times or both be instants")
+		}
+		if (startTime != nil ? $startTime : $endTime) == .wallClock {
+			return (startTime, endTime)
+		}
+		return (timeZoneChanges.serverTimeToPortTime(startTime, now: now), timeZoneChanges.serverTimeToPortTime(endTime, now: now))
+	}
+}
+
+/// Checks the start and end of a schedule item posted by a client. For wall clock times, compares wall clocks.
+fileprivate func validateScheduleTimes(startTime: Date, endTime: Date, kinds: (ShipTimeKind, ShipTimeKind)) throws {
+	guard kinds.0 == kinds.1 else {
+		throw Abort(.badRequest, reason: "startTime and endTime must both be wall clock times or both be instants")
+	}
+	let timeInterval = endTime.timeIntervalSince(startTime)
+	guard timeInterval >= 0 else {
+		throw Abort(.badRequest, reason: "endTime cannot be before startTime")
+	}
+	guard timeInterval <= 86400 else {
+		throw Abort(.badRequest, reason: "endTime can be no more than 24 hours after startTime")
 	}
 }
 
@@ -766,6 +793,9 @@ public struct FezData: Content, ResponseEncodable {
 	var timeZone: String?
 	/// The timezone ID that the ship is going to be in when the fez occurs. Example: "America/New_York".
 	var timeZoneID: String?
+	/// The timezone ID that the ship is going to be in when the fez ends, which differs from `timeZoneID` if the ship changes timezones
+	/// during the fez. Use it to show `endTime` as a ship wall clock. Nil if there's no `endTime`.
+	var endTimeZoneID: String?
 	/// The location for the fez.
 	var location: String?
 	/// How many users are currently members of the fez. Can be larger than maxParticipants; which indicates a waitlist.
@@ -815,10 +845,16 @@ extension FezData {
 		let underReviewText = "\(fez.fezType.lfgLabel) is under moderator review"
 		self.title = showContent ? fez.title : underReviewText
 		self.info = showContent ? fez.info : underReviewText
-		self.startTime = fez.startTime == nil ? nil : Settings.shared.timeZoneChanges.portTimeToDisplayTime(fez.startTime)
-		self.endTime = fez.endTime == nil ? nil : Settings.shared.timeZoneChanges.portTimeToDisplayTime(fez.endTime)
+		if let start = fez.startTime, let end = fez.endTime {
+			(self.startTime, self.endTime) = Settings.shared.timeZoneChanges.portTimesToDisplayTimes(start: start, end: end)
+		}
+		else {
+			self.startTime = fez.startTime.map { Settings.shared.timeZoneChanges.portTimeToDisplayTime($0) }
+			self.endTime = fez.endTime.map { Settings.shared.timeZoneChanges.portTimeToDisplayTime($0) }
+		}
 		self.timeZone = self.startTime == nil ? nil : Settings.shared.timeZoneChanges.abbrevAtTime(self.startTime)
 		self.timeZoneID = self.startTime == nil ? nil : Settings.shared.timeZoneChanges.tzAtTime(self.startTime).identifier
+		self.endTimeZoneID = self.endTime == nil ? nil : Settings.shared.timeZoneChanges.tzAtTime(self.endTime).identifier
 		self.location = showContent ? fez.location : underReviewText
 		self.lastModificationTime = fez.updatedAt ?? Date()
 		self.participantCount = fez.participantArray.count
@@ -2917,12 +2953,13 @@ extension UserNotificationData {
 		self.newSeamailMessageCount = seamailState.unreadChatCount
 		self.newFezMessageCount = lfgState.unreadChatCount
 		self.newPrivateEventMessageCount = privateEventState.unreadChatCount
-		self.nextFollowedEventTime = nextEventTime
+		// The cached next times are stored port times; the API emits display times like every other schedule time.
+		self.nextFollowedEventTime = nextEventTime.map { Settings.shared.timeZoneChanges.portTimeToDisplayTime($0) }
 		self.nextFollowedEventID = nextEvent
 		self.microKaraokeFinishedSongCount = microKaraokeFinishedSongCount
 		self.alertWords = []
 		self.nextJoinedLFGID = nextLFG
-		self.nextJoinedLFGTime = nextLFGTime
+		self.nextJoinedLFGTime = nextLFGTime.map { Settings.shared.timeZoneChanges.portTimeToDisplayTime($0) }
 	}
 
 	// Initializes a dummy struct, for when there's no user logged in.
@@ -3319,9 +3356,9 @@ public struct ClientSettingsData: Content {
 	var cruiseLengthInDays: Int
 	/// The Foundation TimeZone identifier for the port of departure (e.g., "America/New_York")
 	var portTimeZoneID: String
-	/// The abbreviation for the port time zone (e.g., "EST", "EDT")
+	/// The abbreviation for the port time zone at embarkation (e.g., "EST", "EDT")
 	var portTimeZoneAbbrev: String
-	/// Seconds from GMT for the port time zone
+	/// Seconds from GMT for the port time zone at embarkation
 	var portTimeZoneOffset: Int
 	/// URL used for automated schedule updates (typically a sched.com iCalendar URL)
 	var scheduleUpdateURL: String
@@ -3349,8 +3386,9 @@ extension ClientSettingsData {
 		self.cruiseStartDate = Settings.shared.cruiseStartDate()
 		self.cruiseLengthInDays = Settings.shared.cruiseLengthInDays
 		self.portTimeZoneID = Settings.shared.portTimeZone.identifier
-		self.portTimeZoneAbbrev = Settings.shared.portTimeZone.abbreviation() ?? "EST"
-		self.portTimeZoneOffset = Settings.shared.portTimeZone.secondsFromGMT()
+		// At embarkation, not today: the port zone may be on a different side of a DST change now.
+		self.portTimeZoneAbbrev = Settings.shared.portTimeZone.abbreviation(for: self.cruiseStartDate) ?? "EST"
+		self.portTimeZoneOffset = Settings.shared.portTimeZone.secondsFromGMT(for: self.cruiseStartDate)
 		self.scheduleUpdateURL = Settings.shared.scheduleUpdateURL
 		self.schedBaseUrl = Settings.shared.schedBaseUrl
 		self.shipWifiSSID = Settings.shared.shipWifiSSID
@@ -3384,6 +3422,9 @@ public struct PersonalEventData: Content {
 	var timeZone: String
 	/// The timezone ID that the ship is going to be in when the personal event occurs. Example: "America/New_York".
 	var timeZoneID: String
+	/// The timezone ID that the ship is going to be in when the personal event ends, which differs from `timeZoneID` if the ship changes
+	/// timezones during the event. Use it to show `endTime` as a ship wall clock.
+	var endTimeZoneID: String
 	/// The location of the personal event.
 	var location: String?
 	/// The last time data for this personal event was modified.
@@ -3402,10 +3443,12 @@ extension PersonalEventData {
 		self.visibility = personalEvent.visibility
 		self.title = personalEvent.title
 		self.description = personalEvent.info
-		self.startTime = timeZoneChanges.portTimeToDisplayTime(personalEvent.startTime)
-		self.endTime = timeZoneChanges.portTimeToDisplayTime(personalEvent.endTime)
+		// Personal events always have times; nil would be a data error, shown as now (as portTimeToDisplayTime(nil) does).
+		(self.startTime, self.endTime) = timeZoneChanges.portTimesToDisplayTimes(start: personalEvent.startTime ?? Date(),
+				end: personalEvent.endTime ?? Date())
 		self.timeZone = timeZoneChanges.abbrevAtTime(self.startTime)
 		self.timeZoneID = timeZoneChanges.tzAtTime(self.startTime).identifier
+		self.endTimeZoneID = timeZoneChanges.tzAtTime(self.endTime).identifier
 		self.location = personalEvent.location
 		self.lastUpdateTime = personalEvent.updatedAt ?? Date()
 		self.owner = ownerHeader
@@ -3425,6 +3468,7 @@ extension PersonalEventData {
 		self.endTime = endTime
 		self.timeZone = timeZoneChanges.abbrevAtTime(self.startTime)
 		self.timeZoneID = timeZoneChanges.tzAtTime(self.startTime).identifier
+		self.endTimeZoneID = timeZoneChanges.tzAtTime(self.endTime).identifier
 		self.location = lfg.location
 		self.lastUpdateTime = lfg.lastModificationTime
 		self.owner = lfg.owner
@@ -3445,10 +3489,10 @@ public struct PersonalEventContentData: Content {
 	var visibility: FezVisibility?
 	/// A description of the PersonalEvent.
 	var description: String?
-	/// The starting time for the PersonalEvent.
-	var startTime: Date
-	/// The ending time for the PersonalEvent.
-	var endTime: Date
+	/// The starting time for the PersonalEvent. A ship wall clock or an instant; see `FezContentData.startTime`.
+	@ShipTime var startTime: Date
+	/// The ending time for the PersonalEvent. Must be the same form as `startTime`.
+	@ShipTime var endTime: Date
 	/// The location for the PersonalEvent.
 	var location: String?
 	/// Users that have been invited to this PersonalEvent.
@@ -3461,9 +3505,6 @@ extension PersonalEventContentData: RCFValidatable {
 		let tester = try decoder.validator(keyedBy: CodingKeys.self)
 		tester.validate(title.count >= 2, forKey: .title, or: "title field has a 2 character minimum")
 		tester.validate(title.count <= 100, forKey: .title, or: "title field has a 100 character limit")
-		let timeInterval = endTime.timeIntervalSince(startTime)
-		guard timeInterval <= 86400 else {
-            throw Abort(.badRequest, reason: "endTime can be no more than 24 hours after startTime")
-        }
+		try validateScheduleTimes(startTime: startTime, endTime: endTime, kinds: ($startTime, $endTime))
 	}
 }

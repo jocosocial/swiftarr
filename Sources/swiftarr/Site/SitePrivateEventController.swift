@@ -283,10 +283,10 @@ struct SitePrivateEventController: SiteControllerUtils {
 
 			init(_ req: Request, cruiseDay: Int, events: [EventData], lfgs: FezListData?) {
 				trunk = .init(req, title: "Day Planner", tab: .home)
-				let cal = Settings.shared.getPortCalendar()
-				dayStart = cal.date(byAdding: .day, value: cruiseDay - 1, to: Settings.shared.cruiseStartDate()) ?? Date()
-				dayStart = Settings.shared.timeZoneChanges.portTimeToDisplayTime(dayStart)
-				dayEnd = dayStart.addingTimeInterval(27 * 60 * 60) // Generally 3 AM the next day; specifically 27 hours later.
+				// `dayBoundaryHour` (3 AM) to the same hour next day, ship time, the same day the Events and LFG APIs return. Not always 24 hours long: the ship may change zones overnight.
+				let dayWindow = Settings.shared.sailing.dayWindow(dayIndex: cruiseDay - 1)
+				dayStart = Settings.shared.timeZoneChanges.portTimeToDisplayTime(dayWindow.lowerBound)
+				dayEnd = Settings.shared.timeZoneChanges.portTimeToDisplayTime(dayWindow.upperBound)
 				let dateFormatter = DateFormatter()
 				dateFormatter.dateFormat = "EEEE, MMMM d"
 				dateFormatter.timeZone = Settings.shared.timeZoneChanges.tzAtTime(dayStart)
@@ -299,7 +299,7 @@ struct SitePrivateEventController: SiteControllerUtils {
 				let avds = generateAVDs(events: events, lfgs: lfgs, dayStart: dayStart, dayEnd: dayEnd)
 				let maxConcurrentCount = max(avds.map(\.concurrentCount).max() ?? 1, 1)
 				let minimumGridColumnCount = DayPlannerLayoutConstants.gridColumnCount(requiredColumnCount: maxConcurrentCount)
-				let initialLayout = generateTableRows(forCruiseDay: cruiseDay, avds: avds, gridColumnCount: minimumGridColumnCount)
+				let initialLayout = generateTableRows(avds: avds, gridColumnCount: minimumGridColumnCount)
 				let gridColumnCount = DayPlannerLayoutConstants.gridColumnCount(
 					requiredColumnCount: max(minimumGridColumnCount, initialLayout.maxVisibleAppointmentCount)
 				)
@@ -308,7 +308,7 @@ struct SitePrivateEventController: SiteControllerUtils {
 				plannerMinWidth = DayPlannerLayoutConstants.minimumTableWidth(requiredColumnCount: gridColumnCount)
 				rows = gridColumnCount == minimumGridColumnCount
 					? initialLayout.rows
-					: generateTableRows(forCruiseDay: cruiseDay, avds: avds, gridColumnCount: gridColumnCount).rows
+					: generateTableRows(avds: avds, gridColumnCount: gridColumnCount).rows
 				// for testing the red horizontal rule 'Current Time' indicator
 				if false {
 					dayStart = Calendar.current.startOfDay(for: Date())
@@ -360,23 +360,19 @@ struct SitePrivateEventController: SiteControllerUtils {
 			}
 			
 			func generateTableRows(
-				forCruiseDay: Int,
 				avds: [AppointmentVisualData],
 				gridColumnCount: Int
 			) -> (rows: [TableRow], maxVisibleAppointmentCount: Int) {
-				var cal = Calendar(identifier: .gregorian)
-				cal.timeZone = Settings.shared.portTimeZone
-				var rowTime = cal.date(byAdding: .day, value: forCruiseDay - 1, to: Settings.shared.cruiseStartDate()) ?? Settings.shared.cruiseStartDate()
-				rowTime = Settings.shared.timeZoneChanges.portTimeToDisplayTime(rowTime)
+				var rowTime = dayStart
 				let dateFormatter = DateFormatter()
 				dateFormatter.dateFormat = "h a"
 				var result = [TableRow]()
 				var maxVisibleAppointmentCount = 1
-				// 1 Day 3 Hours, half hour increments 
-				for index in 0..<(27 * 2) {
-					guard let nextRowTime = cal.date(byAdding: .minute, value: 30, to: rowTime) else {
-						break
-					}
+				// Half hour rows of real time from dayStart to dayEnd, so a day with a skipped hour has 2 fewer rows and a day with a
+				// repeated hour shows it twice, labeled by timezone.
+				var index = 0
+				while rowTime < dayEnd {
+					let nextRowTime = rowTime.addingTimeInterval(30 * 60)
 					var row = TableRow()
 					row.date = rowTime
 					row.newAppointments = avds.filter {$0.startTime >= rowTime && $0.startTime < nextRowTime }
@@ -400,13 +396,11 @@ struct SitePrivateEventController: SiteControllerUtils {
 					if index % 2 == 0 {
 						dateFormatter.timeZone = tz
 						row.hour = dateFormatter.string(from: rowTime)
-						row.timezone = tz.abbreviation(for: rowTime) 
 					}
-					else {
-						row.timezone = tz.abbreviation(for: rowTime) 
-					}
+					row.timezone = tz.gmtOffsetLabel(for: rowTime)
 					result.append(row)
 					rowTime = nextRowTime
+					index += 1
 				}
 				return (result, maxVisibleAppointmentCount)
 			}
@@ -473,6 +467,9 @@ struct SitePrivateEventController: SiteControllerUtils {
 			maxCapacity: 0,
 			initialUsers: participants
 		)
+		// The form's datetime-local value is ship wall clock time; send it that way so the API keeps it as entered.
+		fezContentData.$startTime = .wallClock
+		fezContentData.$endTime = .wallClock
 		let isCreating = req.parameters.get(fezIDParam.paramString) == nil
 		var path = "/fez/create"
 		var usersToAdd = [UUID]()

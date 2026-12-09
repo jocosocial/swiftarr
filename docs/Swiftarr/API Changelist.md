@@ -434,3 +434,12 @@ additive; the existing count fields are unchanged and are now derived from these
 - `POST /api/v3/forum/post/ID/unreact` takes an optional `PostReactionData` body. Without one it still removes the user's legacy like, and the forum `laugh`, `like` and `love` routes and `PostData` like fields still work.
 - `PostData`, `PostDetailData`, `FezPostData` and `SocketFezPostData` gain `reactions` (`[ReactionData]`) and `reactionRevision`. Chat sockets send `SocketFezReactionData` when a post's reactions change; ignore any with a lower `reactionRevision` than the one shown.
 - New `GET /api/v3/client/emoji` returns the custom emoji catalog as `[CustomEmojiData]`.
+
+## Dec 6, 2026
+
+- `FezContentData` and `PersonalEventContentData` `startTime`/`endTime` also accept an ISO 8601 local date-time with no offset (`2027-02-24T14:00`), meaning ship wall clock time on that day. Both must use the same form. Instants work as before.
+- `FezData` gains `endTimeZoneID` (nil without an `endTime`); `PersonalEventData` gains `endTimeZoneID`.
+- Event `day`, `cruiseday` and `date` filters now return 3 AM to 3 AM ship time (the server can configure the hour), matching the LFG `cruiseday` filter.
+- `UserNotificationData.nextFollowedEventTime` and `nextJoinedLFGTime` are now real instants, like other schedule times.
+- `AnnouncementCreateData.displayUntil` is now read as a real instant, or accepts a ship wall clock like `FezContentData.startTime`.
+- `ClientSettingsData.portTimeZoneAbbrev` and `portTimeZoneOffset` are now for embarkation day.

@@ -76,7 +76,7 @@
 						<h5>Events</h5>
 					</div>
 				</div>
-				<ul class="mx-0 px-0 list-group" data-listtype="event" data-cruisestart="#(cruiseStartDate)" data-cruiseend="#(cruiseEndDate)">
+				<ul class="mx-0 px-0 list-group" data-listtype="event" data-cruisestart="#(cruiseStartDate)" data-cruiseend="#(cruiseEndDate)" data-nowoffset="#scheduleNowOffset()">
 					#for(event in performer.events):
 						#extend("/Events/event")
 					#endfor

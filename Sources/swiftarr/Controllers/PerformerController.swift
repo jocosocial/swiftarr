@@ -342,7 +342,7 @@ struct PerformerController: APIRouteCollection {
 				dateFormatter.timeStyle = .short
 				dateFormatter.locale = Locale(identifier: "en_US")
 				dateFormatter.timeZone = Settings.shared.timeZoneChanges.tzAtTime(event.eventTime)
-				let startTimeString = "\(dateFormatter.string(from: event.eventTime)) \(dateFormatter.timeZone.abbreviation() ?? "")"
+				let startTimeString = "\(dateFormatter.string(from: event.eventTime)) \(dateFormatter.timeZone.gmtOffsetLabel(for: event.eventTime))"
 				errors.append("Excel event '\(event.eventName)' starting at \(startTimeString) didn't match any event in DB.")
 				unmatchedEventCount += 1
 			}
@@ -1015,7 +1015,7 @@ struct PerformerController: APIRouteCollection {
 		dateFormatter.timeStyle = .short
 		dateFormatter.locale = Locale(identifier: "en_US")
 		dateFormatter.timeZone = Settings.shared.timeZoneChanges.tzAtTime(date)
-		return "\(dateFormatter.string(from: date)) \(dateFormatter.timeZone.abbreviation() ?? "")"
+		return "\(dateFormatter.string(from: date)) \(dateFormatter.timeZone.gmtOffsetLabel(for: date))"
 	}
 
 	func eventLookupKey(title: String, startTime: Date) -> String {

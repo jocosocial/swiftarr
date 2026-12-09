@@ -58,7 +58,10 @@ struct FezCreateUpdatePageContext: Encodable {
 			groupLabel = fez.fezType.lfgLabel
 			startTime = fez.startTime
 			if let start = fez.startTime, let end = fez.endTime {
-				minutes = Int(end.timeIntervalSince(start) / 60 + 0.01)  // should be 30, 60, 90, etc.
+				// Wall clock minutes, as the form posts start + duration as ship wall clock times. Differs from elapsed time if
+				// the ship changes zones during the fez.
+				let tz = Settings.shared.timeZoneChanges
+				minutes = Int(tz.displayTimeToPortTime(end).timeIntervalSince(tz.displayTimeToPortTime(start)) / 60 + 0.01)  // should be 30, 60, 90, etc.
 			}
 			minPeople = fez.minParticipants
 			maxPeople = fez.maxParticipants
@@ -326,7 +329,7 @@ struct SiteFriendlyFezController: SiteControllerUtils {
 			throw Abort(.badRequest, reason: "Couldn't parse start time")
 		}
 		let endTime = startTime.addingTimeInterval(TimeInterval(postStruct.duration) * 60.0)
-		let fezContentData = FezContentData(
+		var fezContentData = FezContentData(
 			fezType: fezType,
 			title: postStruct.subject,
 			info: postStruct.postText,
@@ -337,6 +340,9 @@ struct SiteFriendlyFezController: SiteControllerUtils {
 			maxCapacity: postStruct.maximum,
 			initialUsers: []
 		)
+		// The form's datetime-local value is ship wall clock time; send it that way so the API keeps it as entered.
+		fezContentData.$startTime = .wallClock
+		fezContentData.$endTime = .wallClock
 		let isCreating = req.parameters.get(fezIDParam.paramString) == nil
 		var path = "/fez/create"
 		if let updatingFezID = req.parameters.get(fezIDParam.paramString)?.percentEncodeFilePathEntry() {

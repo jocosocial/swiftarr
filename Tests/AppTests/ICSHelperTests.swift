@@ -16,6 +16,7 @@ final class ICSHelperTests{
 			endTime: start.addingTimeInterval(3600),
 			timeZone: "EST",
 			timeZoneID: "America/New_York",
+			endTimeZoneID: "America/New_York",
 			location: nil,
 			lastUpdateTime: start,
 			owner: owner,

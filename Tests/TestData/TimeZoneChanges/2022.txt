@@ -1,0 +1,6 @@
+# 2022 sailing time zone table, from twitarr-prod seeds/time-zone-changes.txt.
+# Tab-delimited: UTC start, abbreviation, TimeZone ID. Same format as Sources/swiftarr/seeds/time-zone-changes.txt.
+20220305T070000Z	EST	America/New_York
+20220308T070000Z	AST	America/Puerto_Rico
+20220309T060000Z	EST	America/New_York
+20220313T070000Z	EDT	America/New_York

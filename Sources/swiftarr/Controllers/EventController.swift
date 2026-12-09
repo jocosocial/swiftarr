@@ -67,7 +67,7 @@ struct EventController: APIRouteCollection {
 	/// have a photographer assigned.
 	///
 	/// The `?day=STRING` query parameter is intended to make it easy to get schedule events returned even when the cruise is not occurring, for ease of testing.
-	/// The day and date parameters actually return events from 3AM local time on the given day until 3AM the next day--some events start after midnight and tend to get lost by those
+	/// The day and date parameters actually return events from the server's day boundary hour (3 AM ship time by default) on the given day until that hour the next day--some events start after midnight and tend to get lost by those
 	/// looking at daily schedules.
 	///
 	/// All the above parameters filter the set of `EventData` objects that get returned. Onlly one of [cruiseday, day, date, time] may be used.
@@ -125,12 +125,9 @@ struct EventController: APIRouteCollection {
 		}
 		// Events are stored as 'floating' times in the portTimeZone. So, filtering against dates calculated in portTimeZone
 		// should do the right thing, even when the dates are then adjusted to the current TZ for delivery.
-		let portCalendar = Settings.shared.getPortCalendar()
-		// For the purpose of events, 'days' start at midnight and end at 3 AM the next day in the Port timezone.
-		let cruiseStartDate = Settings.shared.cruiseStartDate()
-		var searchStartTime: Date?
-		var searchEndTime: Date?
-		let addDayPlusThreeHours = DateComponents(day: 1, hour: 3)
+		// A cruise day runs from `dayBoundaryHour` (3 AM) to the same hour next day, ship time (see `SailingCalendar.dayWindow`), the same as LFG day filters.
+		let sailing = Settings.shared.sailing
+		var dayWindow: Range<Date>?
 		if let day = options.day {
 			var cruiseDayIndex: Int
 			let embarkDayOfWeek = (Settings.shared.cruiseStartDayOfWeek - 1)
@@ -148,31 +145,26 @@ struct EventController: APIRouteCollection {
 			case "2su": cruiseDayIndex = ((7 - embarkDayOfWeek) % 7) + 7
 			default: cruiseDayIndex = 0
 			}
-			searchStartTime = portCalendar.date(byAdding: .day, value: cruiseDayIndex, to: cruiseStartDate)
-			if let searchStartTime {
-				searchEndTime = portCalendar.date(byAdding: addDayPlusThreeHours, to: searchStartTime)
-			}
+			dayWindow = sailing.dayWindow(dayIndex: cruiseDayIndex)
 		}
 		else if let cruiseday = options.cruiseday {
-			searchStartTime = portCalendar.date(byAdding: .day, value: cruiseday - 1, to: cruiseStartDate)
-			if let searchStartTime {
-				searchEndTime = portCalendar.date(byAdding: addDayPlusThreeHours, to: searchStartTime)
-			}
+			// `cruiseday` is 1-based for Events; LFG filters use 0-based days.
+			dayWindow = sailing.dayWindow(dayIndex: cruiseday - 1)
 		}
 		else if let date = options.date {
-			// Get a date that's the midnight just before the given date, in the ship's port timezone
-			searchStartTime = Settings.shared.timeZoneChanges.displayTimeToPortTime(searchStartTime)
-			searchStartTime = portCalendar.startOfDay(for: date)
-			if let searchStartTime {
-				searchEndTime = portCalendar.date(byAdding: addDayPlusThreeHours, to: searchStartTime)
-			}
+			// The ship's calendar day containing the given date.
+			let portCalendar = sailing.portCalendar
+			let portDate = Settings.shared.timeZoneChanges.displayTimeToPortTime(date)
+			let dayIndex = portCalendar.dateComponents([.day], from: portCalendar.startOfDay(for: sailing.cruiseStartDate()),
+					to: portCalendar.startOfDay(for: portDate)).day ?? 0
+			dayWindow = sailing.dayWindow(dayIndex: dayIndex)
 		}
 		else if let time = options.time {
 			let portTime = Settings.shared.timeZoneChanges.displayTimeToPortTime(time)
 			query.filter(\.$startTime <= portTime).filter(\.$endTime > portTime)
 		}
-		if let start = searchStartTime, let end = searchEndTime {
-			query.filter(\.$startTime >= start).filter(\.$startTime < end)
+		if let dayWindow {
+			query.filter(\.$startTime >= dayWindow.lowerBound).filter(\.$startTime < dayWindow.upperBound)
 		}
 		
 		let user = req.auth.get(UserCacheData.self)

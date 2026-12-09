@@ -1,0 +1,6 @@
+# 2025 sailing time zone table, from twitarr-prod seeds/time-zone-changes.txt.
+# Tab-delimited: UTC start, abbreviation, TimeZone ID. Same format as Sources/swiftarr/seeds/time-zone-changes.txt.
+20250302T070000Z	EST	America/New_York
+20250305T070000Z	AST	America/Puerto_Rico
+20250306T060000Z	AST	America/Lower_Princes
+20250309T070000Z	EDT	America/New_York

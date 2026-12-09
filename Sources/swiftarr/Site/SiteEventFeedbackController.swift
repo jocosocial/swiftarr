@@ -248,16 +248,22 @@ struct SiteEventFeedbackController: SiteControllerUtils {
 		let response = try await apiQuery(req, endpoint: "/admin/feedback/reports")
 		let reports = try response.content.decode([EventFeedbackReport].self)
 		let dateFormatter = DateFormatter()
-		dateFormatter.dateFormat = "MMM d, h:mm a z"
+		dateFormatter.dateFormat = "MMM d, h:mm a"
+		// Ship time, labeled with its UTC offset.
+		func formatDate(_ date: Date) -> String {
+			let zone = Settings.shared.timeZoneChanges.tzAtTime(date)
+			dateFormatter.timeZone = zone
+			return "\(dateFormatter.string(from: date)) \(zone.gmtOffsetLabel(for: date))"
+		}
 		let csvHeaderLine = "\u{FEFF}" + buildCSVRecord(fields: "Twitarr Username", "Display Name", "Real Name", "Mod Date", "Event UID", 
 				"Event Title", "Location", "Start Time", "Attendance", "Recap", "Issues", "Follow Count", 
 				"Forum Post Count", "Actionable")
 		let csvString = reports.reduce(into: csvHeaderLine) { str, report in
 			var modDateString = "no date"
 			if let modDate = report.reportModDate {
-				modDateString = dateFormatter.string(from: modDate)
+				modDateString = formatDate(modDate)
 			}
-			let eventTimeString = dateFormatter.string(from: report.eventTime)
+			let eventTimeString = formatDate(report.eventTime)
 			str.append(buildCSVRecord(fields: report.reportingUser.username,
 					report.reportingUser.displayName ?? "",
 					report.hostName,

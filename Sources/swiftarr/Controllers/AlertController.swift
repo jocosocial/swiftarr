@@ -303,7 +303,8 @@ struct AlertController: APIRouteCollection {
 		let announcement = Announcement(
 			authorID: author.userID,
 			text: announcementData.text,
-			displayUntil: announcementData.displayUntil
+			// Stored as port time, like schedule times; AnnouncementData converts it back.
+			displayUntil: announcementData.portDisplayUntil(using: Settings.shared.timeZoneChanges)
 		)
 		try await announcement.save(on: req.db)
 		let allUsers = try await User.query(on: req.db).field(\.$id).all()
@@ -418,7 +419,7 @@ struct AlertController: APIRouteCollection {
 			try await announcement.restore(on: req.db)
 		}
 		announcement.text = announcementData.text
-		announcement.displayUntil = announcementData.displayUntil
+		announcement.displayUntil = announcementData.portDisplayUntil(using: Settings.shared.timeZoneChanges)
 		try await announcement.save(on: req.db)
 		let authorHeader = try req.userCache.getHeader(announcement.$author.id)
 		return try AnnouncementData(from: announcement, authorHeader: authorHeader)

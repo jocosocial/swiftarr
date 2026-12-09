@@ -120,14 +120,22 @@ public struct UserEventNotificationJob: AsyncScheduledJob {
 		return Date(timeIntervalSinceReferenceDate: slotStart)..<Date(timeIntervalSinceReferenceDate: slotStart + 60)
 	}
 
+	/// The range of stored (port time) start times that should be notified on a tick running at real time `now`, for schedule items starting
+	/// `leadSeconds` from now. The lead is added to the real time before converting, so on a day the ship is off port time the notification
+	/// still goes out `leadSeconds` before the item really starts.
+	static func storageWindow(now: Date, leadSeconds: Double, setting: EventNotificationSetting, sailing: SailingCalendar) -> Range<Date> {
+		let target = sailing.scheduleReferencePortTime(setting, now: now.addingTimeInterval(leadSeconds))
+		return startTimeWindow(from: target, offsetSeconds: 0)
+	}
+
 	func processEvents(_ context: QueueContext) async throws {
 		guard Settings.shared.upcomingEventNotificationSetting != .disabled else {
 			context.logger.info("Upcoming event notifications have been disabled.")
 			return
 		}
 
-		let filterDate = Settings.shared.getScheduleReferenceDate(Settings.shared.upcomingEventNotificationSetting)
-		let startWindow = Self.startTimeWindow(from: filterDate, offsetSeconds: Settings.shared.upcomingEventNotificationSeconds)
+		let startWindow = Self.storageWindow(now: Date(), leadSeconds: Settings.shared.upcomingEventNotificationSeconds,
+				setting: Settings.shared.upcomingEventNotificationSetting, sailing: Settings.shared.sailing)
 
 		let upcomingEvents = try await Event.query(on: context.application.db)
 			.with(\.$favorites)
@@ -163,8 +171,8 @@ public struct UserEventNotificationJob: AsyncScheduledJob {
 			return
 		}
 
-		let filterDate = Settings.shared.getScheduleReferenceDate(Settings.shared.upcomingLFGNotificationSetting)
-		let startWindow = Self.startTimeWindow(from: filterDate, offsetSeconds: Settings.shared.upcomingEventNotificationSeconds)
+		let startWindow = Self.storageWindow(now: Date(), leadSeconds: Settings.shared.upcomingEventNotificationSeconds,
+				setting: Settings.shared.upcomingLFGNotificationSetting, sailing: Settings.shared.sailing)
 
 		let upcomingFezzes = try await FriendlyFez.query(on: context.application.db)
 			.filter(\.$startTime >= startWindow.lowerBound)

@@ -209,6 +209,10 @@ struct SwiftarrConfigurator {
 					from: date
 				)
 		}
+		else {
+			let start = Settings.shared.cruiseStartDateComponents
+			configLog.warning("SWIFTARR_START_DATE is not set; using the default cruise start date \(start.year ?? 0)-\(start.month ?? 0)-\(start.day ?? 0).")
+		}
 
 		// Sched.com integration. Read-only from the app; only settable via the environment.
 		if let schedBaseUrl = Environment.get("SCHED_BASE_URL"), schedBaseUrl != "" {
@@ -229,6 +233,13 @@ struct SwiftarrConfigurator {
 		// Late Day Flip in Site UI
 		if let enableLateDayFlip = Environment.get("SWIFTARR_ENABLE_LATE_DAY_FLIP"), enableLateDayFlip != "" {
 			Settings.shared.enableLateDayFlip = Bool(enableLateDayFlip) ?? false
+		}
+		// Hour at which one cruise day ends and the next begins.
+		if let dayBoundaryHour = Environment.get("SWIFTARR_DAY_BOUNDARY_HOUR"), dayBoundaryHour != "" {
+			guard let hour = Int(dayBoundaryHour), (0..<24).contains(hour) else {
+				fatalError("SWIFTARR_DAY_BOUNDARY_HOUR must be an hour from 0 to 23.")
+			}
+			Settings.shared.dayBoundaryHour = hour
 		}
 
 		// libvips supports these formats natively. All uploads are re-encoded as JPEG,
@@ -396,6 +407,9 @@ struct SwiftarrConfigurator {
 			configLog.critical("Could not read time zone changes from Postgres. Did the migrations all run? \(String(reflecting: error))")
 			throw error
 		}
+		for warning in Settings.shared.sailing.configurationWarnings() {
+			configLog.warning("Time zone configuration: \(warning)")
+		}
 	}
 
 	func configureHTTPServer(_ app: Application) throws {
@@ -559,6 +573,7 @@ struct SwiftarrConfigurator {
 		app.leaf.tags["avatar"] = AvatarTag()
 		app.leaf.tags["userByline"] = UserBylineTag()
 		app.leaf.tags["cruiseDayIndex"] = CruiseDayIndexTag()
+		app.leaf.tags["scheduleNowOffset"] = ScheduleNowOffsetTag()
 		app.leaf.tags["gameRating"] = GameRatingTag()
 		app.leaf.tags["localTime"] = LocalTimeTag()
 		app.leaf.tags["markdownTextTag"] = MarkdownBodyTag()

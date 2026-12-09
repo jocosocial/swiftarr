@@ -557,7 +557,7 @@ class DailyReportTests: XCTestCase, SwiftarrBaseTest {
 			// A fixed moment (2026-11-27 22:00 UTC); the ship's zone comes from the seeded schedule, so only the shape is checked.
 			let start = Date(timeIntervalSince1970: 1_795_816_800)
 			let text = DailyReportBuilder.windowText(start: start, end: start.addingTimeInterval(86400))
-			let pattern = #"^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2}/\d{1,2}/\d{2}, \d{1,2}:\d{2} [AP]M - (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2}/\d{1,2}/\d{2}, \d{1,2}:\d{2} [AP]M \S+$"#
+			let pattern = #"^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2}/\d{1,2}/\d{2}, \d{1,2}:\d{2} [AP]M - (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2}/\d{1,2}/\d{2}, \d{1,2}:\d{2} [AP]M GMT([+-]\d{1,2}(:\d{2})?)?$"#
 			XCTAssertNotNil(text.range(of: pattern, options: .regularExpression), text)
 			XCTAssertTrue(text.contains(" - "), text)
 		}

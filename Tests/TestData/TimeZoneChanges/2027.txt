@@ -1,0 +1,5 @@
+# 2027 sailing time zone table, from twitarr-prod seeds/time-zone-changes.txt.
+# Tab-delimited: UTC start, abbreviation, TimeZone ID. Same format as Sources/swiftarr/seeds/time-zone-changes.txt.
+20270220T070000Z	EST	America/New_York
+20270223T070000Z	AST	America/Puerto_Rico
+20270225T060000Z	EST	America/New_York

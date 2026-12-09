@@ -114,7 +114,7 @@ enum DailyReportBuilder {
 		return formatter.string(from: lastMoment)
 	}
 
-	/// A readable reporting period with weekdays, in ship time: "Mon 3/21/26, 5:00 PM - Tue 3/22/26, 5:00 PM PDT". If the period spans a time
+	/// A readable reporting period with weekdays, in ship time: "Mon 3/21/26, 5:00 PM - Tue 3/22/26, 5:00 PM GMT-7". If the period spans a time
 	/// zone change, each end shows its own zone.
 	static func windowText(start: Date, end: Date) -> String {
 		let formatter = DateFormatter()
@@ -123,7 +123,7 @@ enum DailyReportBuilder {
 		func describe(_ date: Date) -> (text: String, zone: String) {
 			let zone = Settings.shared.calendarForDate(date).timeZone
 			formatter.timeZone = zone
-			return (formatter.string(from: date), zone.abbreviation(for: date) ?? "")
+			return (formatter.string(from: date), zone.gmtOffsetLabel(for: date))
 		}
 		let from = describe(start)
 		let to = describe(end)

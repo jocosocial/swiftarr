@@ -200,7 +200,11 @@ final class Settings: Encodable, @unchecked Sendable {
 	/// Configuration of the upcoming LFG notifications.
 	@StoredSettingsValue("upcomingLFGNotificationSetting", defaultValue: EventNotificationSetting.current) var upcomingLFGNotificationSetting: EventNotificationSetting
 
-	/// Enable Late Day Flip where the site UI shows the next days schedule after 3:00AM rather than after Midnight.
+	/// Hour of the day, in ship time, at which one cruise day ends and the next begins, for the schedule's day filters and the Day Planner.
+	/// Lets after-midnight events belong to the night before.
+	@SettingsValue var dayBoundaryHour: Int = SailingCalendar.defaultDayBoundaryHour
+
+	/// Enable Late Day Flip where the site UI shows the next days schedule after `dayBoundaryHour` rather than after Midnight.
 	/// For example, with this setting enabled opening the schedule at 2:00AM on Thursday will show you Wednesday's
 	/// schedule by default. If this setting is disabled, at 2:00AM on Thursday you would see Thursdays schedule by default.
 	@SettingsValue var enableLateDayFlip: Bool = false
@@ -307,31 +311,25 @@ extension Settings {
 	}
 }
 
-/// Provide one common place for time-related objects.
+/// Provide one common place for time-related objects. The date math lives in `SailingCalendar`; these use the configured sailing.
 extension Settings {
+	/// The configured sailing: start date, length, port timezone and timezone changes.
+	var sailing: SailingCalendar {
+		SailingCalendar(startDateComponents: cruiseStartDateComponents, lengthInDays: cruiseLengthInDays,
+				portTimeZone: portTimeZone, timeZoneChanges: timeZoneChanges, dayBoundaryHour: dayBoundaryHour)
+	}
+
 	func cruiseStartDate() -> Date {
-		var cal = Calendar(identifier: .gregorian)
-		cal.timeZone = portTimeZone
-		var startDateComponents = cruiseStartDateComponents
-		startDateComponents.calendar = Calendar(identifier: .gregorian)
-		startDateComponents.timeZone = portTimeZone
-		guard let result = cal.date(from: startDateComponents) else {
-			fatalError("Swiftarr Settings: must be able to produce a Date from cruiseStartDate.")
-		}
-		return result
+		sailing.cruiseStartDate()
 	}
 
 	/// Calendar to use for calculating dates (like what day it is). The returned calendar has the correct timezone for the given date.
 	func calendarForDate(_ date: Date) -> Calendar {
-		var cal = Calendar(identifier: .gregorian)
-		cal.timeZone = timeZoneChanges.tzAtTime(date)
-		return cal
+		sailing.calendarForDate(date)
 	}
-	
+
 	func getPortCalendar() -> Calendar {
-		var cal = Calendar(identifier: .gregorian)
-		cal.timeZone = portTimeZone
-		return cal
+		sailing.portCalendar
 	}
 
 	// Generate a `Date` that lets us pretend we are at that point in time during the sailing.
@@ -339,64 +337,25 @@ extension Settings {
 	// their actual times. So at various points in the app we display the data of "what would be".
 	// This takes it a step further and pretends based on the time rather than just a weekday.
 	//
-	// There have been multiple version of this function over time that deal with DST to various
-	// degrees of success. This code was lifted from EventController and seems to do the job 
-	// "correctly". Hey we even have tests for it now.
+	// Outside the sailing the result is already a port time; see `SailingCalendar.dateInCruiseWeek`.
 	func getDateInCruiseWeek(from date: Date = Date()) -> Date {
-		let cruiseStartDate = Settings.shared.cruiseStartDate()
-		// We used to start the filterDate from date, but that could still have too
-		// much precision for filters to be effective.
-		var filterDate = Settings.shared.getCurrentFilterDate(from: date)
-		// If the cruise is in the future or more than cruiseLengthInDays days in the past, construct a fake date during the cruise week
-		let secondsPerDay = 24 * 60 * 60.0
-		if cruiseStartDate.timeIntervalSinceNow > 0
-			|| cruiseStartDate.timeIntervalSinceNow < 0 - Double(Settings.shared.cruiseLengthInDays) * secondsPerDay
-		{
-			// This filtering nonsense is whack. There is a way to do .DateComponents() without needing the in: but then you
-			// have to specify the Calendar.Components that you want. Since I don't have enough testing around this I'm going
-			// to keep pumping the timezone in which lets me bypass that requirement.
-			let cal = Settings.shared.getPortCalendar()
-			var filterDateComponents = cal.dateComponents(in: Settings.shared.portTimeZone, from: cruiseStartDate)
-			let currentDateComponents = cal.dateComponents(in: Settings.shared.portTimeZone, from: filterDate)
-			filterDateComponents.hour = currentDateComponents.hour
-			filterDateComponents.minute = currentDateComponents.minute
-			filterDateComponents.second = currentDateComponents.second
-			filterDate = cal.date(from: filterDateComponents) ?? filterDate
-			if let currentDayOfWeek = currentDateComponents.weekday {
-				let daysToAdd = (7 + currentDayOfWeek - Settings.shared.cruiseStartDayOfWeek) % 7
-				if let adjustedDate = cal.date(byAdding: .day, value: daysToAdd, to: filterDate) {
-					filterDate = adjustedDate
-				}
-			}
-		}
-		return filterDate
+		sailing.dateInCruiseWeek(from: date)
 	}
 
-	// This is sufficiently complex enough to merit its own function. Unlike the Settings.shared.getDateInCruiseWeek(),
-	// just adding .seconds to Date() isn't enough because Date() returns millisecond-precision. Which no one tells you
-	// unless you do a .timeIntervalSince1970 and get the actual Double value back to look at what's behind the dot.
-	// I'm totally not salty about spending several hours chasing this down. Anywho...
-	// This takes the current Date(), strips the ultra-high-precision that we don't want, and returns Date().
+	// Takes the given Date (default: now), strips the sub-second precision that we don't want, and returns it.
+	// Date() has millisecond precision, which makes filters built by adding seconds to it miss.
 	func getCurrentFilterDate(from date: Date = Date()) -> Date {
-		let todayCalendar = Settings.shared.calendarForDate(date)
-		let todayComponents = todayCalendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-		return todayCalendar.date(from: todayComponents)!
+		sailing.currentFilterDate(from: date)
 	}
 
 	// Common accessor for getting a comparison reference date to an Event or LFG.
 	// Often in the code we use Date() to get the current time, but this can sometimes cause
 	// strange behavior because we occasionally pretend to be in the cruise week.
+	//
+	// The result is a port time, comparable with stored schedule times. Compare display times (from the API structs)
+	// with `sailing.scheduleReferenceDisplayTime` instead.
 	func getScheduleReferenceDate(_ settingType: EventNotificationSetting, from date: Date = Date()) -> Date {
-		// The reference date is calculated as either:
-		// 1) The current date (as in what the server is experiencing right now).
-		// 2) The current time/day transposed within the cruise week (when we pretend it is).
-		var filterDate: Date
-		if (settingType == .cruiseWeek) {
-			filterDate = Settings.shared.getDateInCruiseWeek(from: date)
-		} else {
-			filterDate = Settings.shared.getCurrentFilterDate(from: date)
-		}
-		return filterDate
+		sailing.scheduleReferencePortTime(settingType, now: date)
 	}
 
 	/// Returns the maximum number of images allowed for forum posts for the given user.

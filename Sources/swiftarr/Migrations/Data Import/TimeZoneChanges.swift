@@ -3,8 +3,8 @@ import Vapor
 
 /// A `Migration` that imports timezone change data located in the `seeds/` subdirectory of the project.
 /// The `time-zone-changes.txt` file should contain tab-delimited data, 3 fields on each line:
-/// 	`20220305T070000Z	-5	EST`
-/// This line says that on March 5, 2022 at 2:00 AM EST (7 AM UTC), the boat will be in the EST timezone, with a timezone offset of -5 hours.
+/// 	`20220305T070000Z	EST	America/New_York`
+/// This line says that on March 5, 2022 at 2:00 AM EST (7 AM UTC), the boat will be in the `America/New_York` timezone, abbreviated EST.
 /// Because we usually use the previous year's schedule data for testing until we get the next year's schedule, it's intended that the `time-zone-changes.txt` file
 /// will have more than one sailing's worth of timezone changes in it.
 ///
@@ -25,11 +25,7 @@ struct ImportTimeZoneChanges: AsyncMigration {
 	/// - Parameter isMigrationTime: TRUE if the app was launched with a `migrate` command. Affects how errors are handled.
 	/// - Returns: Void.
 	func loadTZFile(on database: Database, isMigrationTime: Bool = true) async throws {
-		// get timezonechanges.txt
 		do {
-			let formatter = ISO8601DateFormatter()
-			formatter.formatOptions = [.withYear, .withMonth, .withDay, .withTime, .withTimeZone]
-
 			// read file as string
 			let tzChangesPath = Settings.shared.seedsDirectoryPath.appendingPathComponent("time-zone-changes.txt")
 			guard let data = FileManager.default.contents(atPath: tzChangesPath.path),
@@ -38,29 +34,21 @@ struct ImportTimeZoneChanges: AsyncMigration {
 				throw ("Could not read time zone changes file.")
 			}
 			// parse to TimeZoneChanges
-			let lines = dataString.components(separatedBy: "\n")
-			let tzChanges: [TimeZoneChange] = try lines.compactMap { line in
-				let values = line.components(separatedBy: "\t")
-					.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-				guard values.count >= 3 else { return nil }
-				let startTimeStr = values[0]
-				if startTimeStr.hasPrefix("#") || startTimeStr.hasPrefix("//") { return nil }
-
-				if let startTime = formatter.date(from: startTimeStr) {
-					return try TimeZoneChange(startTime: startTime, name: values[1], id: values[2])
-				}
-				return nil
-			}
+			let tzChanges = try TimeZoneChangeSet.parseTable(dataString)
 			guard tzChanges.count > 0 else {
 				throw ("Found 0 entries in the timezonechanges.txt file. We must have at least an initial timezone.")
 			}
-			// Delete all the current timezone change data
-			try await revert(on: database)
-			// Replace with the new stuff
-			try await tzChanges.create(on: database)
+			// Replace the current timezone change data with the new stuff, all or nothing.
+			try await database.transaction { transaction in
+				try await revert(on: transaction)
+				try await tzChanges.create(on: transaction)
+			}
 			// Build a TimeZoneChangeSet with the new data, and store it in Settings.
 			let tzSet = try await TimeZoneChangeSet(database)
 			Settings.shared.timeZoneChanges = tzSet
+			for warning in Settings.shared.sailing.configurationWarnings() {
+				database.logger.warning("Time zone configuration: \(warning)")
+			}
 		}
 		catch let error {
 			// We need to stop the migration process (via FatalError) if we're doing a `run migrate` operation, as other

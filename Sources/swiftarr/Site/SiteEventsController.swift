@@ -51,8 +51,10 @@ fileprivate struct EventPageContext: Encodable {
 		}
 
 		if let _ = trunk.alertCounts.nextFollowedEventTime {
+			// EventData times are display times, so compare with the display-time reference.
+			let now = Settings.shared.sailing.scheduleReferenceDisplayTime(Settings.shared.upcomingEventNotificationSetting, now: Date())
 			upcomingEvent = events.first {
-				return $0.isFavorite && (Settings.shared.upcomingEventPastSeconds...Settings.shared.upcomingEventNotificationSeconds).contains($0.startTime.timeIntervalSince(Settings.shared.getDateInCruiseWeek()))
+				return $0.isFavorite && (Settings.shared.upcomingEventPastSeconds...Settings.shared.upcomingEventNotificationSeconds).contains($0.startTime.timeIntervalSince(now))
 			}
 		}
 		self.filterString = filterString
@@ -166,12 +168,12 @@ struct SiteEventsController: SiteControllerUtils {
 		// Default filter is today's events; only use if no other filter got applied.
 		if components.queryItems?.isEmpty == true {
 			let cal = Settings.shared.calendarForDate(Date())
-			// For the purpose of events, 'days' start and end at 3 AM. To enable "Late Day Flip" where
-			// the schedule continues showing "Wednesday" until "3AM Thursday" we can adjust the current time
-			// backwards 3 hours. Some day this should be a per-user setting.
+			// For the purpose of events, 'days' start and end at `dayBoundaryHour` (3 AM by default). To enable "Late Day Flip"
+			// where the schedule continues showing "Wednesday" until 3 AM Thursday we can adjust the current time
+			// backwards by that many hours. Some day this should be a per-user setting.
 			var currentEffectiveDate = Date()
 			if Settings.shared.enableLateDayFlip {
-				currentEffectiveDate = cal.date(byAdding: .hour, value: -3, to: Date()) ?? Date()
+				currentEffectiveDate = cal.date(byAdding: .hour, value: -Settings.shared.dayBoundaryHour, to: Date()) ?? Date()
 			}
 			let thisWeekday = cal.component(.weekday, from: currentEffectiveDate)
 			dayOfCruise = (7 + thisWeekday - Settings.shared.cruiseStartDayOfWeek) % 7 + 1

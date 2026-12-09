@@ -250,7 +250,13 @@ struct SiteCommunitySupportController: SiteControllerUtils {
 		let response = try await apiQuery(req, endpoint: "/communitysupport/export")
 		let reports = try response.content.decode([CommunitySupportReportData].self)
 		let dateFormatter = DateFormatter()
-		dateFormatter.dateFormat = "MMM d, h:mm a z"
+		dateFormatter.dateFormat = "MMM d, h:mm a"
+		// Ship time, labeled with its UTC offset.
+		func formatDate(_ date: Date) -> String {
+			let zone = Settings.shared.timeZoneChanges.tzAtTime(date)
+			dateFormatter.timeZone = zone
+			return "\(dateFormatter.string(from: date)) \(zone.gmtOffsetLabel(for: date))"
+		}
 		let header =
 			"\u{FEFF}"
 			+ buildCSVRecord(fields: [
@@ -264,7 +270,7 @@ struct SiteCommunitySupportController: SiteControllerUtils {
 			str.append(
 				buildCSVRecord(fields: [
 					report.id.uuidString,
-					dateFormatter.string(from: report.createdAt),
+					formatDate(report.createdAt),
 					report.statusLabel,
 					report.author.username,
 					report.memberName,

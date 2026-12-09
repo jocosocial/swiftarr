@@ -293,9 +293,8 @@ struct PhotostreamController: APIRouteCollection {
 		// As with event getters, translate the current time-of-week into the same time of the cruise week (for whatever
 		// year our schedule data is for), so that we can test getting event placeenames year-round. During cruise week
 		// this translation should no-op.
-		let effectiveDate = Settings.shared.getDateInCruiseWeek()
 		// Search for current events; if we're validating an upload include the event if it ended in the last 5 mins
-		let currentPortTime = try await TimeZoneChangeSet(req.db).displayTimeToPortTime(effectiveDate)
+		let currentPortTime = Settings.shared.sailing.scheduleReferencePortTime(.cruiseWeek, now: Date())
 		let validationEndTime = forValidation ? currentPortTime - 300.0 : currentPortTime
 		let currentEvents = try await Event.query(on: req.db).filter(\.$startTime <= currentPortTime).filter(\.$endTime > validationEndTime)
 				.filter(\.$eventType != .dining)

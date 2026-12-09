@@ -103,8 +103,8 @@ final class FriendlyFez: Model, Searchable, @unchecked Sendable {
 	///   - fezType: The type of fez being created.
 	///   - title: The title of the Fez.
 	///   - location: Where the Fez is being held.
-	///   - startTime: When participants should arrive.
-	///   - endTime: Estimated time the fez will complete.
+	///   - startTime: When participants should arrive, in port time (see `TimeZoneChangeSet`).
+	///   - endTime: Estimated time the fez will complete, in port time.
 	///   - minCapacity: How many people are needed make a quorum.
 	///   - maxCapactiy: The max # of people who can attend. Users who join past this number are waitlisted.
 	init(
@@ -126,8 +126,8 @@ final class FriendlyFez: Model, Searchable, @unchecked Sendable {
 		self.info = info
 		self.location = location
 		self.moderationStatus = .normal
-		self.startTime = Settings.shared.timeZoneChanges.serverTimeToPortTime(startTime)
-		self.endTime = Settings.shared.timeZoneChanges.serverTimeToPortTime(endTime)
+		self.startTime = startTime
+		self.endTime = endTime
 		self.minCapacity = minCapacity
 		self.maxCapacity = maxCapacity
 		self.postCount = 0

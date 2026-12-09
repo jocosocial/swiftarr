@@ -156,7 +156,7 @@ struct TrunkContext: Encodable {
 			// If we have a nextEventTime, and that event starts within the configured notification time bounds,
 			// mark that we have an event starting soon.
 			if let nextEventInterval = alerts?.nextFollowedEventTime?
-				.timeIntervalSince(Settings.shared.getDateInCruiseWeek()),
+				.timeIntervalSince(Settings.shared.sailing.scheduleReferenceDisplayTime(Settings.shared.upcomingEventNotificationSetting, now: Date())),
 				(Settings.shared.upcomingEventPastSeconds...Settings.shared.upcomingEventNotificationSeconds)
 					.contains(nextEventInterval)
 			{
@@ -725,30 +725,21 @@ struct SiteController: SiteControllerUtils {
 			init(_ req: Request) throws {
 				trunk = .init(req, title: "Time Zone Check", tab: .time)
 
-				let dateFormatTemplate = "MMMM dd hh:mm a zzzz"
-				// We split into two formatters to prevent accidental contamination of either.
-				let serverDateFormatter = DateFormatter()
-				serverDateFormatter.timeZone = TimeZone.current
-				serverDateFormatter.setLocalizedDateFormatFromTemplate(dateFormatTemplate)
-
-				let displayDateFormatter = DateFormatter()
-				// This could use the GMToffset stuff but then it renders a different time zone
-				// name leading to inconsistencies. For eaxmple, if the setting is "AST" then
-				// this would render "GMT-04:00" which is the same thing in effect but more
-				// confusing for people to read.
-				displayDateFormatter.timeZone = Settings.shared.timeZoneChanges.tzAtTime()
-				displayDateFormatter.setLocalizedDateFormatFromTemplate(dateFormatTemplate)
-
-				let portDateFormatter = DateFormatter()
-				portDateFormatter.timeZone = Settings.shared.portTimeZone
-				portDateFormatter.setLocalizedDateFormatFromTemplate(dateFormatTemplate)
+				// Each time is labeled with its UTC offset ("GMT-4"), which is the same on every platform and matches the browser time below.
+				let formatter = DateFormatter()
+				formatter.locale = Locale(identifier: "en_US_POSIX")
+				formatter.dateFormat = "MMMM dd 'at' hh:mm a"
+				func format(_ date: Date, in zone: TimeZone) -> String {
+					formatter.timeZone = zone
+					return "\(formatter.string(from: date)) \(zone.gmtOffsetLabel(for: date))"
+				}
 				// serverDate is a Date() that is a precise moment in time represented as an ISO8601 string in UTC.
 				// There is no useful timezone information contained there (this date being UTC doesn't mean the server is set to UTC).
 				let serverDate = ISO8601DateFormatter().date(from: trunk.alertCounts.serverTime) ?? Date()
 
-				self.serverTime = serverDateFormatter.string(from: serverDate)
-				self.displayTime = displayDateFormatter.string(from: serverDate)
-				self.portTime = portDateFormatter.string(from: serverDate)
+				self.serverTime = format(serverDate, in: TimeZone.current)
+				self.displayTime = format(serverDate, in: Settings.shared.timeZoneChanges.tzAtTime(serverDate))
+				self.portTime = format(serverDate, in: Settings.shared.portTimeZone)
 			}
 		}
 

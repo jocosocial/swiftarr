@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import swiftarr
 
@@ -118,6 +119,36 @@ class FezAndEventValidationTests {
 		#expect((try validationErrors(FezContentData.self, json)).isEmpty)
 	}
 
+	@Test
+	func testFez_EndBeforeStart_Throws() {
+		let json = fezJSON(startTime: "2024-03-12T15:00:00.000Z", endTime: "2024-03-12T14:00:00.000Z")
+		#expect(throws: (any Error).self) { try validationErrors(FezContentData.self, json) }
+	}
+
+	@Test
+	func testFez_WallClockTimes_OK() throws {
+		let json = fezJSON(startTime: "2027-02-24T23:30", endTime: "2027-02-25T02:30:00")
+		#expect((try validationErrors(FezContentData.self, json)).isEmpty)
+	}
+
+	@Test
+	func testFez_WallClockEndBeforeStart_Throws() {
+		let json = fezJSON(startTime: "2027-02-24T14:00", endTime: "2027-02-24T13:00")
+		#expect(throws: (any Error).self) { try validationErrors(FezContentData.self, json) }
+	}
+
+	@Test
+	func testFez_MixedWallClockAndInstant_Throws() {
+		let json = fezJSON(startTime: "2027-02-24T14:00", endTime: "2027-02-24T20:00:00.000Z")
+		#expect(throws: (any Error).self) { try validationErrors(FezContentData.self, json) }
+	}
+
+	@Test
+	func testFez_MalformedTime_Throws() {
+		let json = fezJSON(startTime: "Wednesday at 2", endTime: "Wednesday at 3")
+		#expect(throws: (any Error).self) { try validationErrors(FezContentData.self, json) }
+	}
+
 	// MARK: - FezContentData — optional firstPost (nested PostContentData validation)
 
 	private func fezJSONWithFirstPost(firstPostText: String, images: String = "[]") -> String {
@@ -185,6 +216,21 @@ class FezAndEventValidationTests {
 			startTime: "2024-03-12T15:00:00.000Z",
 			endTime: "2024-03-13T16:00:00.000Z"
 		)
+		#expect(throws: (any Error).self) { try validationErrors(PersonalEventContentData.self, json) }
+	}
+
+	@Test
+	func testPersonalEvent_WallClockTimes_OK() throws {
+		let json = eventJSON(startTime: "2027-02-24T14:00", endTime: "2027-02-24T15:00")
+		#expect((try validationErrors(PersonalEventContentData.self, json)).isEmpty)
+		let decoded = try decoder.decode(PersonalEventContentData.self, from: Data(json.utf8))
+		#expect(decoded.$startTime == .wallClock)
+		#expect(FezContentData(privateEvent: decoded).$endTime == .wallClock)
+	}
+
+	@Test
+	func testPersonalEvent_EndBeforeStart_Throws() {
+		let json = eventJSON(startTime: "2024-03-12T15:00:00.000Z", endTime: "2024-03-12T14:59:00.000Z")
 		#expect(throws: (any Error).self) { try validationErrors(PersonalEventContentData.self, json) }
 	}
 
