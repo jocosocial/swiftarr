@@ -1,6 +1,7 @@
 import Fluent
 import Redis
 import Vapor
+import NIOWebSocket
 
 public struct UserSocket: Sendable {
 	let socketID: UUID
@@ -15,6 +16,16 @@ public struct UserSocket: Sendable {
 		socketID = UUID()
 		self.fezID = fezID
 		self.htmlOutput = htmlOutput
+	}
+}
+
+extension WebSocket {
+	/// Encodes `value` with the app's registered JSON content encoder (the same one HTTP responses use) and sends it.
+	func sendJSON<T: Encodable>(_ value: T, opcode: WebSocketOpcode = .text) throws {
+		var buffer = ByteBuffer()
+		var headers = HTTPHeaders()
+		try ContentConfiguration.global.requireEncoder(for: .json).encode(value, to: &buffer, headers: &headers)
+		send(raw: buffer.readableBytesView, opcode: opcode, promise: nil)
 	}
 }
 
@@ -81,12 +92,8 @@ extension Application {
 				app.logger.log(level: .info, "Socket: Sending \(type) msg to \(socketeers.count) client.")
 				let msgStruct = SocketNotificationData(type, info: info, id: type.objectID(), notificationID: notificationID,
 						author: author)
-				if let jsonData = try? JSONEncoder().encode(msgStruct),
-					let jsonDataStr = String(data: jsonData, encoding: .utf8)
-				{
-					socketeers.forEach { socket in
-						socket.socket.send(jsonDataStr)
-					}
+				socketeers.forEach { socket in
+					try? socket.socket.sendJSON(msgStruct)
 				}
 			}
 		}

@@ -1227,10 +1227,7 @@ struct FezController: APIRouteCollection {
 					return nil 
 				}.get()
 			}
-			let data = try JSONEncoder().encode(leafPost)
-			if let dataString = String(data: data, encoding: .utf8) {
-				try await userSocket.socket.send(dataString)
-			}
+			try userSocket.socket.sendJSON(leafPost)
 		}
 	}
 
@@ -1271,9 +1268,7 @@ struct FezController: APIRouteCollection {
 					return html
 				}.get()
 			}
-			let data = try JSONEncoder().encode(payload)
-			guard let dataString = String(data: data, encoding: .utf8) else { continue }
-			try await userSocket.socket.send(dataString)
+			try userSocket.socket.sendJSON(payload)
 		}
 	}
 
@@ -1292,10 +1287,7 @@ struct FezController: APIRouteCollection {
 			if userSocket.htmlOutput {
 				change.html = "<i>\(participantHeader.username) has \(joined ? "entered" : "left") the chat</i>"
 			}
-			let data = try JSONEncoder().encode(change)
-			if let dataString = String(data: data, encoding: .utf8) {
-				userSocket.socket.send(dataString)
-			}
+			try userSocket.socket.sendJSON(change)
 		}
 	}
 
