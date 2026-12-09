@@ -272,11 +272,9 @@ struct SiteAdminController: SiteControllerUtils {
 		guard let displayUntilDate = dateFromW3DatetimeString(displayUntil) else {
 			throw Abort(.badRequest, reason: "Display Until date is misformatted.")
 		}
-		let postContent = AnnouncementCreateData(
-			text: text,
-			displayUntil: displayUntilDate,
-			postAsUser: postStruct.postAsUser
-		)
+		var postContent = AnnouncementCreateData(text: text, displayUntil: displayUntilDate, postAsUser: postStruct.postAsUser)
+		// The form's time is a ship wall clock, parsed as port time.
+		postContent.$displayUntil = .wallClock
 		try await apiQuery(
 			req,
 			endpoint: "/notification/announcement/create",
@@ -328,11 +326,9 @@ struct SiteAdminController: SiteControllerUtils {
 		guard let displayUntilDate = dateFromW3DatetimeString(displayUntil) else {
 			throw Abort(.badRequest, reason: "Display Until date is misformatted.")
 		}
-		let postContent = AnnouncementCreateData(
-			text: text,
-			displayUntil: displayUntilDate,
-			postAsUser: postStruct.postAsUser
-		)
+		var postContent = AnnouncementCreateData(text: text, displayUntil: displayUntilDate, postAsUser: postStruct.postAsUser)
+		// The form's time is a ship wall clock, parsed as port time.
+		postContent.$displayUntil = .wallClock
 		try await apiQuery(
 			req,
 			endpoint: "/notification/announcement/\(announcementID)/edit",
@@ -1186,7 +1182,8 @@ struct SiteAdminController: SiteControllerUtils {
 				guard let unlockDate = dateFromW3DatetimeString(unlockTime) else {
 					return .badRequest
 				}
-				patchStruct.unlockTime = .present(unlockDate)
+				// The form's wall clock is ship time; the API compares unlockTime with real time.
+				patchStruct.unlockTime = .present(Settings.shared.timeZoneChanges.portTimeToDisplayTime(unlockDate))
 			}
 		} else {
 			patchStruct.unlockTime = .absent

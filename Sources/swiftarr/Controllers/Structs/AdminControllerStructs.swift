@@ -7,13 +7,21 @@ import Vapor
 public struct AnnouncementCreateData: Content, Authorable {
 	/// The text of the announcement
 	var text: String
-	/// How long to display the announcement to users. User-level API route methods will only return this Announcement until this time. The given Date is interpreted
-	/// as a floating time in the ship's Port timezone.
-	var displayUntil: Date
+	/// How long to display the announcement to users. User-level API route methods will only return this Announcement until this time. Either the real
+	/// instant the announcement expires, as returned in `AnnouncementData.displayUntil`, or an ISO 8601 local date-time with no offset
+	/// (`2027-02-24T17:00`), meaning ship wall clock time on that day.
+	@ShipTime var displayUntil: Date
 	/// Author the announcement as this privileged account: "TwitarrTeam", "THO", or "admin".
 	/// nil, "", "self", or the caller's own username means the caller. Checked server-side
 	/// against the caller's access level.
 	var postAsUser: String? = nil
+}
+
+extension AnnouncementCreateData {
+	/// `displayUntil` as a port time, the form announcements are stored in. A wall clock already is one; an instant is a real time.
+	func portDisplayUntil(using timeZoneChanges: TimeZoneChangeSet) -> Date {
+		$displayUntil == .wallClock ? displayUntil : timeZoneChanges.displayTimeToPortTime(displayUntil)
+	}
 }
 
 extension AnnouncementCreateData: RCFValidatable {
@@ -22,7 +30,7 @@ extension AnnouncementCreateData: RCFValidatable {
 		tester.validate(!text.isEmpty, forKey: .text, or: "Text cannot be empty")
 		tester.validate(text.count < 2000, forKey: .text, or: "Announcement text has a 2000 char limit")
 		tester.validate(
-			displayUntil > Date(),
+			Settings.shared.timeZoneChanges.portTimeToDisplayTime(portDisplayUntil(using: Settings.shared.timeZoneChanges)) > Date(),
 			forKey: .displayUntil,
 			or: "Announcement DisplayUntil date must be in the future."
 		)
@@ -915,7 +923,7 @@ extension TimeZoneChangeData {
 			Record(activeDate: $0.startTime, timeZoneAbbrev: $0.timeZoneName, timeZoneID: $0.timeZoneID)
 		}
 		let current = changeSet.tzAtTime(Date())
-		currentTimeZoneAbbrev = current.abbreviation(for: Date()) ?? "EST"
+		currentTimeZoneAbbrev = changeSet.abbrevAtTime(Date())
 		currentTimeZoneID = current.identifier
 		currentOffsetSeconds = current.secondsFromGMT(for: Date())
 	}

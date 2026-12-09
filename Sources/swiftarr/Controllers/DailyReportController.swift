@@ -252,10 +252,11 @@ struct DailyReportExportContext: Encodable {
 
 	init(_ report: DailyReport, on req: Request) throws {
 		let formatter = DateFormatter()
-		formatter.dateFormat = "EEE MMM d, HH:mm zzz"
+		formatter.dateFormat = "EEE MMM d, HH:mm"
 		func format(_ date: Date) -> String {
-			formatter.timeZone = Settings.shared.calendarForDate(date).timeZone
-			return formatter.string(from: date)
+			let zone = Settings.shared.calendarForDate(date).timeZone
+			formatter.timeZone = zone
+			return "\(formatter.string(from: date)) \(zone.gmtOffsetLabel(for: date))"
 		}
 		title = "Twitarr Daily Report - \(report.title)"
 		let slug = report.title.lowercased().split(whereSeparator: { !($0.isLetter || $0.isNumber) }).joined(separator: "-")

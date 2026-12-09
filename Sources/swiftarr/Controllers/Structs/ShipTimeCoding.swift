@@ -1,0 +1,131 @@
+import Foundation
+import Vapor
+
+/// How a client sent a schedule time.
+enum ShipTimeKind: Sendable {
+	/// An ISO 8601 date-time with a zone designator (`2027-02-24T19:00:00.000Z`). Read as a wall clock in the ship's timezone at the
+	/// time of the request (see `TimeZoneChangeSet.serverTimeToPortTime`).
+	case instant
+	/// An ISO 8601 local date-time with no zone designator (`2027-02-24T14:00`). Ship wall clock time: 2:00 PM on the ship's clocks that
+	/// day, whatever timezone the ship is in. The wrapped Date is the port time for that wall clock, which is the form it's stored in.
+	case wallClock
+}
+
+/// Encodes and decodes a schedule time posted by a client, which may be an instant or a ship wall clock. See `ShipTimeKind`.
+enum ShipTimeCoding {
+	private static let wallClockPattern = #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?$"#
+
+	/// Parses a local date-time with no zone designator as a wall clock in the port timezone. Returns nil for anything else.
+	static func portTime(fromWallClock string: String, portTimeZone: TimeZone = Settings.shared.portTimeZone) -> Date? {
+		guard string.range(of: wallClockPattern, options: .regularExpression) != nil else {
+			return nil
+		}
+		// Drop fractional seconds; schedule times don't need them.
+		let trimmed = string.split(separator: ".", maxSplits: 1)[0]
+		let formatter = DateFormatter()
+		formatter.locale = Locale(identifier: "en_US_POSIX")
+		formatter.calendar = Calendar(identifier: .gregorian)
+		formatter.timeZone = portTimeZone
+		for format in ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm"] {
+			formatter.dateFormat = format
+			if let date = formatter.date(from: String(trimmed)) {
+				return date
+			}
+		}
+		return nil
+	}
+
+	/// Formats a port time as a ship wall clock string, e.g. `2027-02-24T14:00:00`.
+	static func wallClockString(fromPortTime date: Date, portTimeZone: TimeZone = Settings.shared.portTimeZone) -> String {
+		let formatter = DateFormatter()
+		formatter.locale = Locale(identifier: "en_US_POSIX")
+		formatter.calendar = Calendar(identifier: .gregorian)
+		formatter.timeZone = portTimeZone
+		formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+		return formatter.string(from: date)
+	}
+
+	static func decode(from decoder: Decoder) throws -> (Date, ShipTimeKind)? {
+		let container = try decoder.singleValueContainer()
+		if container.decodeNil() {
+			return nil
+		}
+		if let string = try? container.decode(String.self), let portTime = portTime(fromWallClock: string) {
+			return (portTime, .wallClock)
+		}
+		return (try container.decode(Date.self), .instant)
+	}
+
+	static func encode(_ date: Date, kind: ShipTimeKind, to encoder: Encoder) throws {
+		var container = encoder.singleValueContainer()
+		switch kind {
+		case .instant: try container.encode(date)
+		case .wallClock: try container.encode(wallClockString(fromPortTime: date))
+		}
+	}
+}
+
+/// A schedule time in a content struct that clients may send as an instant or as a ship wall clock. `$startTime` gives the kind.
+@propertyWrapper
+struct ShipTime: Codable, Sendable {
+	var wrappedValue: Date
+	var projectedValue: ShipTimeKind
+
+	init(wrappedValue: Date) {
+		self.wrappedValue = wrappedValue
+		self.projectedValue = .instant
+	}
+
+	init(from decoder: Decoder) throws {
+		guard let (date, kind) = try ShipTimeCoding.decode(from: decoder) else {
+			throw DecodingError.valueNotFound(Date.self, .init(codingPath: decoder.codingPath, debugDescription: "Expected a date"))
+		}
+		wrappedValue = date
+		projectedValue = kind
+	}
+
+	func encode(to encoder: Encoder) throws {
+		try ShipTimeCoding.encode(wrappedValue, kind: projectedValue, to: encoder)
+	}
+}
+
+/// An optional `ShipTime`. A missing key decodes as nil, and nil isn't encoded.
+@propertyWrapper
+struct OptionalShipTime: Codable, Sendable {
+	var wrappedValue: Date?
+	var projectedValue: ShipTimeKind
+
+	init(wrappedValue: Date?) {
+		self.wrappedValue = wrappedValue
+		self.projectedValue = .instant
+	}
+
+	init(from decoder: Decoder) throws {
+		let decoded = try ShipTimeCoding.decode(from: decoder)
+		wrappedValue = decoded?.0
+		projectedValue = decoded?.1 ?? .instant
+	}
+
+	func encode(to encoder: Encoder) throws {
+		guard let wrappedValue else {
+			var container = encoder.singleValueContainer()
+			try container.encodeNil()
+			return
+		}
+		try ShipTimeCoding.encode(wrappedValue, kind: projectedValue, to: encoder)
+	}
+}
+
+extension KeyedDecodingContainer {
+	func decode(_ type: OptionalShipTime.Type, forKey key: Key) throws -> OptionalShipTime {
+		try decodeIfPresent(type, forKey: key) ?? OptionalShipTime(wrappedValue: nil)
+	}
+}
+
+extension KeyedEncodingContainer {
+	mutating func encode(_ value: OptionalShipTime, forKey key: Key) throws {
+		if value.wrappedValue != nil {
+			try encodeIfPresent(value, forKey: key)
+		}
+	}
+}

@@ -50,6 +50,33 @@ class AdminStructValidationTests {
 		#expect(errs.contains("Announcement DisplayUntil date must be in the future."))
 	}
 
+	@Test
+	func testAnnouncement_WallClockDisplayUntil() throws {
+		// A day either side of now, so the ship's zone can't change the answer.
+		let future = ShipTimeCoding.wallClockString(fromPortTime: Date().addingTimeInterval(2 * 86400))
+		let past = ShipTimeCoding.wallClockString(fromPortTime: Date().addingTimeInterval(-2 * 86400))
+		#expect(try validationErrors(AnnouncementCreateData.self, #"{"text":"hello","displayUntil":"\#(future)"}"#) == [])
+		let errs = try validationErrors(AnnouncementCreateData.self, #"{"text":"hello","displayUntil":"\#(past)"}"#)
+		#expect(errs.contains("Announcement DisplayUntil date must be in the future."))
+	}
+
+	/// On a 2027 AST day: a wall clock is stored as entered, an instant as the wall clock the ship's clocks read then.
+	@Test
+	func testAnnouncement_DisplayUntilStorage() throws {
+		let fixture = SailingFixture.year(2027)
+		let set = try fixture.changeSet()
+		let wallClock = try decoder.decode(AnnouncementCreateData.self,
+				from: Data(#"{"text":"hello","displayUntil":"2027-02-24T17:00"}"#.utf8))
+		#expect(wallClock.$displayUntil == .wallClock)
+		#expect(wallClock.portDisplayUntil(using: set) == fixture.portTime(day: 4, hour: 17))
+		#expect(set.portTimeToDisplayTime(wallClock.portDisplayUntil(using: set)) == instant("2027-02-24T21:00:00Z"))
+
+		let real = try decoder.decode(AnnouncementCreateData.self,
+				from: Data(#"{"text":"hello","displayUntil":"2027-02-24T21:00:00.000Z"}"#.utf8))
+		#expect(real.$displayUntil == .instant)
+		#expect(real.portDisplayUntil(using: set) == fixture.portTime(day: 4, hour: 17))
+	}
+
 	// MARK: - HuntCreateData
 
 	@Test

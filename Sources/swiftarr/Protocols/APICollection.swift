@@ -17,10 +17,9 @@ protocol APICollection {}
 extension APICollection {
 	// Get the next followed event for the user.
 	func getNextFollowedEvent(userID: UUID, db: Database) async throws -> Event? {
-		let filterDate: Date = Settings.shared.getScheduleReferenceDate(Settings.shared.upcomingEventNotificationSetting)
 		// Event times get stored in the TZ we embark from (Port Time), but are really 'floating dates' with no TZ similar to DateComponents.
-		// If we're not in the port TZ, we have to offset the date to make the SQL search work.
-		let portDate = Settings.shared.timeZoneChanges.displayTimeToPortTime(filterDate)
+		// The reference date is already a port time, so it compares directly.
+		let portDate: Date = Settings.shared.getScheduleReferenceDate(Settings.shared.upcomingEventNotificationSetting)
 		let nextFavoriteEvent = try await Event.query(on: db)
 			.filter(\.$startTime > portDate)
 			.sort(\.$startTime, .ascending)
@@ -64,6 +63,7 @@ extension APICollection {
 
 	// Get the next followed event for the user.
 	func getNextAppointment(userID: UUID, db: Database) async throws -> FriendlyFez? {
+		// A port time, like the stored LFG start times.
 		let filterDate: Date = Settings.shared.getScheduleReferenceDate(Settings.shared.upcomingLFGNotificationSetting)
 		let nextJoinedLFG = try await FriendlyFez.query(on: db)
 			.join(FezParticipant.self, on: \FezParticipant.$fez.$id == \FriendlyFez.$id)

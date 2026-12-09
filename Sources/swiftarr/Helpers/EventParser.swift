@@ -197,9 +197,9 @@ final class EventParser {
 		}
 		tzDateFormatter.timeZone = Settings.shared.portTimeZone
 		if let floatingDate = tzDateFormatter.date(from: String(value)) {
-			// A floating date is 'whatever tz we're in at that time' and the tzChangeSet tells us what timezone we'll be in.
-			let tzChangeSet = Settings.shared.timeZoneChanges
-			return tzChangeSet.portTimeToDisplayTime(floatingDate)
+			// A floating date is 'whatever tz we're in at that time'. Read in the port timezone, it's already in the port time form
+			// events are stored in.
+			return floatingDate
 		}
 		else if let gmtDate = gmtDateFormatter.date(from: String(value)) {
 			return gmtDate

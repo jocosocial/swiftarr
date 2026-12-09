@@ -95,18 +95,19 @@ struct SetInitialEventForums: AsyncMigration {
 		let dateFormatter = DateFormatter()
 		dateFormatter.dateFormat = "E, h:mm a"
 		dateFormatter.locale = Locale(identifier: "en_US")
-		dateFormatter.timeZone = timeZoneChanges.tzAtTime(startTime)
+		let zone = timeZoneChanges.tzAtTime(startTime)
+		dateFormatter.timeZone = zone
 		var timeString = dateFormatter.string(from: startTime)
 
 		// Omit endTime date if same as startTime
 		dateFormatter.dateFormat = "E"
 		if dateFormatter.string(from: startTime) == dateFormatter.string(from: endTime) {
-			dateFormatter.dateFormat = "h:mm a z"
+			dateFormatter.dateFormat = "h:mm a"
 		}
 		else {
 			dateFormatter.dateFormat = "E, h:mm a"
 		}
-		timeString.append(" - \(dateFormatter.string(from: endTime))")
+		timeString.append(" - \(dateFormatter.string(from: endTime)) \(zone.gmtOffsetLabel(for: startTime))")
 
 		let postText = """
 							\(event.title)

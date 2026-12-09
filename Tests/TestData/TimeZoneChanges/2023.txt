@@ -1,0 +1,7 @@
+# 2023 sailing time zone table, from twitarr-prod seeds/time-zone-changes.txt.
+# Tab-delimited: UTC start, abbreviation, TimeZone ID. Same format as Sources/swiftarr/seeds/time-zone-changes.txt.
+20230305T070000Z	EST	America/New_York
+20230308T070000Z	AST	America/Puerto_Rico
+20230309T060000Z	AST	America/Tortola
+20230312T070000Z	EDT	America/New_York
+20231105T060000Z	EST	America/New_York

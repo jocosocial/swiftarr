@@ -100,13 +100,9 @@ struct FezController: APIRouteCollection {
 			fezQuery.filter(\.$fezType ~~ typeFilter)
 		}
 		if let dayFilter = urlQuery.cruiseday {
-			let portCalendar = Settings.shared.getPortCalendar()
-			let threeAMCutoff =
-				portCalendar.date(byAdding: .hour, value: 3, to: Settings.shared.cruiseStartDate())
-				?? Settings.shared.cruiseStartDate()
-			let dayStart = portCalendar.date(byAdding: .day, value: dayFilter, to: threeAMCutoff) ?? threeAMCutoff
-			let dayEnd = portCalendar.date(byAdding: .day, value: 1, to: dayStart) ?? Date()
-			fezQuery.filter(\.$startTime >= dayStart).filter(\.$startTime < dayEnd)
+			// `cruiseday` is 0-based for LFGs; Event filters use 1-based days.
+			let dayWindow = Settings.shared.sailing.dayWindow(dayIndex: dayFilter)
+			fezQuery.filter(\.$startTime >= dayWindow.lowerBound).filter(\.$startTime < dayWindow.upperBound)
 		}
 		if var searchStr = urlQuery.search {
 			searchStr = searchStr.escapedForSQLWildcards()
@@ -245,13 +241,9 @@ struct FezController: APIRouteCollection {
 		}
 
 		if let dayFilter = urlQuery.cruiseday {
-			let portCalendar = Settings.shared.getPortCalendar()
-			let threeAMCutoff =
-				portCalendar.date(byAdding: .hour, value: 3, to: Settings.shared.cruiseStartDate())
-				?? Settings.shared.cruiseStartDate()
-			let dayStart = portCalendar.date(byAdding: .day, value: dayFilter, to: threeAMCutoff) ?? threeAMCutoff
-			let dayEnd = portCalendar.date(byAdding: .day, value: 1, to: dayStart) ?? Date()
-			query.filter(\.$startTime >= dayStart).filter(\.$startTime < dayEnd)
+			// `cruiseday` is 0-based for LFGs; Event filters use 1-based days.
+			let dayWindow = Settings.shared.sailing.dayWindow(dayIndex: dayFilter)
+			query.filter(\.$startTime >= dayWindow.lowerBound).filter(\.$startTime < dayWindow.upperBound)
 		}
 
 		if urlQuery.hidePast ?? false {
@@ -1426,11 +1418,9 @@ extension FezController {
 		}
 
 		if let dayFilter = urlQuery.cruiseday {
-			let portCalendar = Settings.shared.getPortCalendar()
-			if let dayStart = portCalendar.date(byAdding: .day, value: dayFilter, to: Settings.shared.cruiseStartDate()),
-					let dayEnd = portCalendar.date(byAdding: DateComponents(day: 1, hour: 3), to: dayStart) {
-				query.filter(FriendlyFez.self, \.$endTime >= dayStart).filter(FriendlyFez.self, \.$startTime < dayEnd)
-			}
+			// `cruiseday` is 0-based here. Returns items that overlap the day at all.
+			let dayWindow = Settings.shared.sailing.dayWindow(dayIndex: dayFilter)
+			query.filter(FriendlyFez.self, \.$endTime > dayWindow.lowerBound).filter(FriendlyFez.self, \.$startTime < dayWindow.upperBound)
 		}
 
 		if urlQuery.hidePast ?? false {
@@ -1550,8 +1540,9 @@ extension FezController {
 			throw Abort(.badRequest, reason: "Cannot create \(data.fezType.lfgLabel) with 0 participants")
 		}
 		let visibility = try resolveVisibilityForCreate(fezType: data.fezType, requested: data.visibility)
+		let portTimes = try data.portTimes(using: Settings.shared.timeZoneChanges)
 		let fez = FriendlyFez(owner: creator.userID, fezType: data.fezType, visibility: visibility, title: data.title, info: data.info,
-				location: data.location, startTime: data.startTime, endTime: data.endTime, minCapacity: data.minCapacity,
+				location: data.location, startTime: portTimes.startTime, endTime: portTimes.endTime, minCapacity: data.minCapacity,
 				maxCapacity: data.maxCapacity, idempotencyKey: data.idempotencyKey)
 		fez.participantArray = initialUsers
 		let participantIDs = initialUsers
@@ -1657,8 +1648,9 @@ extension FezController {
 		fez.visibility = visibility
 		fez.title = data.title
 		fez.info = data.info
-		fez.startTime = Settings.shared.timeZoneChanges.serverTimeToPortTime(data.startTime)
-		fez.endTime = Settings.shared.timeZoneChanges.serverTimeToPortTime(data.endTime)
+		let portTimes = try data.portTimes(using: Settings.shared.timeZoneChanges)
+		fez.startTime = portTimes.startTime
+		fez.endTime = portTimes.endTime
 		fez.location = data.location
 		fez.minCapacity = data.minCapacity
 		fez.maxCapacity = data.maxCapacity
