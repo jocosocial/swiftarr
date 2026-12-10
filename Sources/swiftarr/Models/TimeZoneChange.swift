@@ -73,12 +73,13 @@ struct CreateTimeZoneChangeSchema: AsyncMigration {
 // day, whatever zone the ship is in. They're stored as 'port time': `inst(W, port)`, the instant at which the port timezone
 // reads that wall clock. The API converts them to 'display time', the instant the thing really happens, on the way out.
 //
-// Two wall clock hours need a policy when the ship changes zone. Both follow the instant Sched itself exports for the time, which
-// reads it in the port timezone, so the API, Sched and calendar subscriptions agree:
+// Two wall clock hours need a policy when the ship changes zone:
 // - An hour skipped by a change (clocks go forward 02:00 -> 03:00) doesn't exist on ship clocks. A stored time in it is
-//   moved forward by the length of the gap: 02:30 becomes 03:30.
-// - An hour repeated by a change (clocks go back 02:00 -> 01:00) happens twice. A stored time in it means the second pass, the one
-//   after the change.
+//   moved forward by the length of the gap: 02:30 becomes 03:30. That's also where Sched's own export puts it.
+// - An hour repeated by a change (clocks go back 02:00 -> 01:00) happens twice. A stored time in it means the first pass, the one
+//   before the change, because that's the night it's scheduled for: Sched always lists the clocks-back item at 1:55 or 1:59 AM,
+//   as the last item of the day. Sched's export reads these times in the port timezone, so for this hour it's an hour later
+//   than the API, as it is for every time while the ship isn't on port time.
 struct TimeZoneChangeSet : Codable {
 	var changePoints: [TimeZoneChange] = []
 
@@ -214,8 +215,8 @@ struct TimeZoneChangeSet : Codable {
 			segments.append((change.startTime, upper, zone(for: change) ?? portZone))
 		}
 		let candidates = segments.map { reinterpret(stored, from: portZone, to: $0.zone) }
-		// Segments are in time order, so searching from the end finds the second occurrence of a repeated wall clock.
-		for (segment, candidate) in zip(segments, candidates).reversed() {
+		// Segments are in time order, so the first match is the first occurrence of a repeated wall clock.
+		for (segment, candidate) in zip(segments, candidates) {
 			if segment.lower.map({ candidate >= $0 }) ?? true, segment.upper.map({ candidate < $0 }) ?? true {
 				return candidate
 			}

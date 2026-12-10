@@ -40,17 +40,45 @@ struct ShipTimePassengerTests {
 
 	// MARK: - The night the clocks go back (Thursday 1:00 to 1:59 AM happens twice)
 
-	/// Sched lists a show at 1:30 AM Thursday. Its feed says 06:30Z, which is the second 1:30 on the ship's clocks; the API must agree, or
-	/// the app and a calendar subscription disagree by an hour.
+	/// Sched always lists the clocks-back item at 1:55 or 1:59 AM, as the last item of Wednesday. It's shown then, before the change,
+	/// with its reminder ten minutes earlier, and it's the last thing on Wednesday's list. (Sched's own feed says 06:55Z, an hour
+	/// later, as it does for every time while the ship is on AST.)
+	@Test(arguments: [("20270225T065500Z", "2027-02-25 01:55 GMT-4", "2027-02-25 01:45 GMT-4"),
+			("20270225T065900Z", "2027-02-25 01:59 GMT-4", "2027-02-25 01:49 GMT-4")])
+	func clocksBackItemIsBeforeTheChange(_ schedStart: String, _ shownAt: String, _ reminderAt: String) throws {
+		let sailing = try fixture.sailing()
+		let set = sailing.timeZoneChanges
+		let item = try schedEvent(start: schedStart, end: schedStart)
+		let shown = set.portTimeToDisplayTime(item.startTime)
+		#expect(shipClock(shown, set) == shownAt)
+		#expect(shown < instant("2027-02-25T06:00:00Z"))	// The change: 2:00 AM AST becomes 1:00 AM EST.
+		for setting in [EventNotificationSetting.cruiseWeek, .current] {
+			let ticks = reminderTicks(stored: item.startTime, sailing: sailing, setting: setting)
+			#expect(ticks.map { shipClock($0, set) } == [reminderAt])
+		}
+		// With the default 3 AM boundary it's on Wednesday's list, and nothing in the 2027 sample schedule that night comes after it.
+		let wednesday = sailing.dayWindow(dayIndex: 4)
+		#expect(sailing.currentCruiseDayIndex(now: shown) == 4)
+		#expect(wednesday.contains(item.startTime))
+		let laterThatNight = try fixture.schedule().filter {
+			wednesday.contains($0.startTime) && set.portTimeToDisplayTime($0.startTime) > shown
+		}
+		#expect(laterThatNight.isEmpty, "\(laterThatNight.map(\.title))")
+		// With midnight days it's on Thursday's list.
+		#expect(try self.sailing(dayBoundaryHour: 0).currentCruiseDayIndex(now: shown) == 5)
+	}
+
+	/// Sched lists a show at 1:30 AM Thursday. It's the first 1:30, in AST, before the clocks go back.
 	@Test
-	func showInTheRepeatedHourIsWhenSchedSaysItIs() throws {
+	func showInTheRepeatedHourIsOnTheFirstPass() throws {
 		let set = try fixture.changeSet()
 		let event = try schedEvent(start: "20270225T063000Z", end: "20270225T073000Z")
 		let data = set.portTimesToDisplayTimes(start: event.startTime, end: event.endTime)
-		#expect(data.start == instant("2027-02-25T06:30:00Z"))
-		#expect(shipClock(data.start, set) == "2027-02-25 01:30 GMT-5")
+		#expect(data.start == instant("2027-02-25T05:30:00Z"))
+		#expect(shipClock(data.start, set) == "2027-02-25 01:30 GMT-4")
+		// It ends at 2:30 on the clocks, which comes two real hours later because 1:00 to 2:00 happens twice in between.
 		#expect(shipClock(data.end, set) == "2027-02-25 02:30 GMT-5")
-		#expect(data.end.timeIntervalSince(data.start) == 3600)
+		#expect(data.end.timeIntervalSince(data.start) == 2 * 3600)
 	}
 
 	/// A passenger who follows the 1:30 AM show gets one reminder, ten minutes before the show really starts, not one on each pass.
@@ -59,16 +87,17 @@ struct ShipTimePassengerTests {
 		let sailing = try fixture.sailing()
 		let event = try schedEvent(start: "20270225T063000Z", end: "20270225T073000Z")
 		let ticks = reminderTicks(stored: event.startTime, sailing: sailing, setting: setting)
-		#expect(ticks.map { shipClock($0, sailing.timeZoneChanges) } == ["2027-02-25 01:20 GMT-5"])
+		#expect(ticks.map { shipClock($0, sailing.timeZoneChanges) } == ["2027-02-25 01:20 GMT-4"])
 	}
 
-	/// A one-hour show from 1:00 to 2:00 AM Thursday is shown as one hour long.
+	/// A one-hour show from 12:30 to 1:30 AM Thursday ends before the clocks go back, so it's shown as one hour long.
 	@Test
-	func oneHourShowAcrossTheRepeatedHourLastsAnHour() throws {
+	func showEndingInTheRepeatedHourLastsAnHour() throws {
 		let set = try fixture.changeSet()
-		let event = try schedEvent(start: "20270225T060000Z", end: "20270225T070000Z")
+		let event = try schedEvent(start: "20270225T053000Z", end: "20270225T063000Z")
 		let data = set.portTimesToDisplayTimes(start: event.startTime, end: event.endTime)
-		#expect(shipClock(data.start, set) == "2027-02-25 01:00 GMT-5")
+		#expect(shipClock(data.start, set) == "2027-02-25 00:30 GMT-4")
+		#expect(shipClock(data.end, set) == "2027-02-25 01:30 GMT-4")
 		#expect(data.end.timeIntervalSince(data.start) == 3600)
 	}
 
@@ -88,6 +117,28 @@ struct ShipTimePassengerTests {
 		#expect(shipClock(set.portTimeToDisplayTime(stored), set) == "2027-02-23 03:30 GMT-4")
 		let ticks = reminderTicks(stored: stored, sailing: sailing, setting: setting)
 		#expect(ticks.map { shipClock($0, set) } == ["2027-02-23 03:20 GMT-4"])
+	}
+
+	/// Sched puts the clock change item at 1:55 or 1:59 AM, just before the 2:00 AM change. On the night the clocks go forward it's shown
+	/// at that time, before the jump, its reminder comes ten minutes earlier, and it's on the list of the night it belongs to.
+	@Test(arguments: [("20270223T065500Z", "2027-02-23 01:55 GMT-5", "2027-02-23 01:45 GMT-5"),
+			("20270223T065900Z", "2027-02-23 01:59 GMT-5", "2027-02-23 01:49 GMT-5")])
+	func clockChangeItemIsJustBeforeTheChange(_ schedStart: String, _ shownAt: String, _ reminderAt: String) throws {
+		let set = try fixture.changeSet()
+		let item = try schedEvent(start: schedStart, end: schedStart)
+		let shown = set.portTimeToDisplayTime(item.startTime)
+		#expect(shipClock(shown, set) == shownAt)
+		#expect(shown < instant("2027-02-23T07:00:00Z"))	// The change: 2:00 AM EST becomes 3:00 AM AST.
+		for setting in [EventNotificationSetting.cruiseWeek, .current] {
+			let ticks = reminderTicks(stored: item.startTime, sailing: try fixture.sailing(), setting: setting)
+			#expect(ticks.map { shipClock($0, set) } == [reminderAt])
+		}
+		// Monday night's list with the default 3 AM boundary; Tuesday's with midnight days.
+		for (dayBoundaryHour, dayIndex) in [(3, 2), (0, 3)] {
+			let sailing = try sailing(dayBoundaryHour: dayBoundaryHour)
+			#expect(sailing.currentCruiseDayIndex(now: shown) == dayIndex)
+			#expect(sailing.dayWindow(dayIndex: dayIndex).contains(item.startTime))
+		}
 	}
 
 	// MARK: - Reminders on ordinary times, every day
@@ -110,7 +161,7 @@ struct ShipTimePassengerTests {
 
 	/// Whatever the server's day boundary, an event is on today's list at the moment it starts. So someone opening the schedule at
 	/// 12:45 AM sees the show that started at 12:30 AM.
-	@Test(arguments: [0, 3, 5])
+	@Test(arguments: [3, 0])
 	func eventsAreOnTodaysListWhenTheyStart(_ dayBoundaryHour: Int) throws {
 		for fixture in SailingFixture.all {
 			var sailing = try fixture.sailing()
@@ -119,9 +170,10 @@ struct ShipTimePassengerTests {
 				let startsAt = sailing.timeZoneChanges.portTimeToDisplayTime(event.startTime)
 				let today = sailing.currentCruiseDayIndex(now: startsAt)
 				if sailing.timeZoneChanges.displayTimeToPortTime(startsAt) != event.startTime {
-					// Scheduled in an hour the ship's clocks skip (Sched's own "Set clocks forward one hour" at 2:00 AM in 2022 and 2023).
-					// It's shown at the time it happens, after the jump, but stays on the list of the night it was scheduled for, as
-					// in Sched, so passengers see it before bed. That's the day before only when the boundary falls right after the gap.
+					// Scheduled in an hour the ship's clocks skip. Only 2022 and 2023 did this, putting "Set clocks forward one hour" at
+					// 2:00 AM; since then the clock change item is at 1:55 or 1:59 AM (see `clockChangeItemIsJustBeforeTheChange`). It's
+					// shown at the time it happens, after the jump, but stays on the list of the night it was scheduled for, as in Sched.
+					// That's the day before only when the boundary falls right after the gap.
 					let scheduledDay = sailing.cruiseDayIndex(ofPortTime: event.startTime)
 					#expect(sailing.dayWindow(dayIndex: scheduledDay).contains(event.startTime))
 					#expect(today - scheduledDay == (dayBoundaryHour == 3 ? 1 : 0), "\(fixture.year), boundary \(dayBoundaryHour): \(event.title)")
