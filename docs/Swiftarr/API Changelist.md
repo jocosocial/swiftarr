@@ -450,11 +450,12 @@ additive; the existing count fields are unchanged and are now derived from these
 
 - `POST /api/v3/fez/create`: `FezContentData` gains an optional UUID `idempotencyKey`. Retrying with the same key returns "200 OK" with the original `FezData` instead of creating a duplicate; reusing a key for a different fez, or retrying after the fez was deleted, returns "409 Conflict".
 
-## Dec 6, 2026
+## Dec 10, 2026
 
 - `FezContentData` and `PersonalEventContentData` `startTime`/`endTime` also accept an ISO 8601 local date-time with no offset (`2027-02-24T14:00`), meaning ship wall clock time on that day. Both must use the same form. Instants work as before.
+- `FezContentData` and `PersonalEventContentData` with an `endTime` before `startTime`, or an invalid wall clock date like `2027-02-30T10:00`, now return 400.
 - `FezData` gains `endTimeZoneID` (nil without an `endTime`); `PersonalEventData` gains `endTimeZoneID`.
-- Event `day`, `cruiseday` and `date` filters now return 3 AM to 3 AM ship time (the server can configure the hour), matching the LFG `cruiseday` filter.
-- `UserNotificationData.nextFollowedEventTime` and `nextJoinedLFGTime` are now real instants, like other schedule times.
+- Event `day`, `cruiseday` and `date` filters, and the LFG and personal event `cruiseday` filters, now use the server's day boundary in ship time (default 3 AM). Personal event `cruiseday` previously ran from midnight to 3 AM the next day.
+- `UserNotificationData.nextFollowedEventTime`, `nextJoinedLFGTime` and `EventFeedbackReport.eventTime` are now real instants, like other schedule times.
 - `AnnouncementCreateData.displayUntil` is now read as a real instant, or accepts a ship wall clock like `FezContentData.startTime`.
 - `ClientSettingsData.portTimeZoneAbbrev` and `portTimeZoneOffset` are now for embarkation day.

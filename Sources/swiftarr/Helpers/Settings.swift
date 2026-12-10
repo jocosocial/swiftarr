@@ -200,14 +200,9 @@ final class Settings: Encodable, @unchecked Sendable {
 	/// Configuration of the upcoming LFG notifications.
 	@StoredSettingsValue("upcomingLFGNotificationSetting", defaultValue: EventNotificationSetting.current) var upcomingLFGNotificationSetting: EventNotificationSetting
 
-	/// Hour of the day, in ship time, at which one cruise day ends and the next begins, for the schedule's day filters and the Day Planner.
-	/// Lets after-midnight events belong to the night before.
+	/// Hour of the day, in ship time, at which one cruise day ends and the next begins, for the schedule's day filters, the Day Planner,
+	/// and which day the site UI shows as today. Lets after-midnight events belong to the night before; 0 makes days run midnight to midnight.
 	@SettingsValue var dayBoundaryHour: Int = SailingCalendar.defaultDayBoundaryHour
-
-	/// Enable Late Day Flip where the site UI shows the next days schedule after `dayBoundaryHour` rather than after Midnight.
-	/// For example, with this setting enabled opening the schedule at 2:00AM on Thursday will show you Wednesday's
-	/// schedule by default. If this setting is disabled, at 2:00AM on Thursday you would see Thursdays schedule by default.
-	@SettingsValue var enableLateDayFlip: Bool = false
 
 	// MARK: Images
 	/// The  set of image file types that we can parse with the GD library. I believe GD hard-codes these values on install based on what ./configure finds.

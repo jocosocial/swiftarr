@@ -87,3 +87,15 @@ func wallClock(_ date: Date, in zone: TimeZone) -> String {
 	formatter.dateFormat = "yyyy-MM-dd HH:mm"
 	return formatter.string(from: date)
 }
+
+/// Runs the "starting soon" job's once-a-minute tick (on whole minutes, as the scheduled job does) over the six hours around `around`,
+/// and returns the real times of the ticks that would notify an item stored at `stored`. `around` defaults to when the item really starts.
+func reminderTicks(stored: Date, sailing: SailingCalendar, setting: EventNotificationSetting, leadSeconds: Double = 600,
+		around: Date? = nil) -> [Date] {
+	let center = around ?? sailing.timeZoneChanges.portTimeToDisplayTime(stored)
+	let first = (center.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60 - 3 * 3600
+	return stride(from: first, to: first + 6 * 3600, by: 60).map { Date(timeIntervalSinceReferenceDate: $0) }.filter { tick in
+		let upcoming = UserEventNotificationJob.upcomingStarts(now: tick, leadSeconds: leadSeconds, setting: setting, sailing: sailing)
+		return upcoming.candidates.contains(stored) && upcoming.matches(stored)
+	}
+}

@@ -1147,6 +1147,12 @@ function scheduleNowSeconds() {
 	return Date.now() / 1000 + offsetSeconds;
 }
 
+function soonButtonTappedAction() {
+	if (!scrollToCurrentEvent()) {
+		window.location.href = "/events?now";
+	}
+}
+
 function scrollToCurrentEvent() {
 	let now = scheduleNowSeconds();
 	for (let listItem of document.querySelectorAll('[data-eventid]')) {

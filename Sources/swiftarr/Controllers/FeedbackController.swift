@@ -244,7 +244,7 @@ struct EventFeedbackController: APIRouteCollection {
 	func getFeedbackStats(_ req: Request) async throws -> EventFeedbackStats {
 		let totalEvents = try await Event.query(on: req.db).filter(\.$eventType ~~ [.shadow, .workshop]).count()
 		let completedEvents = try await Event.query(on: req.db).filter(\.$eventType ~~ [.shadow, .workshop])
-				.filter(\.$endTime < Date()).count()
+				.filter(\.$endTime < Settings.shared.timeZoneChanges.displayTimeToPortTime(Date())).count()
 		let totalFeedback = try await EventFeedback.query(on: req.db).count()
 		let uniqueEventsWithFeedback = Set(try await EventFeedback.query(on: req.db).all(\.$event.$id)).count
 		let stats = EventFeedbackStats(totalShadowEvents: totalEvents, completedShadowEvents: completedEvents,

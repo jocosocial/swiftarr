@@ -137,17 +137,17 @@ struct TimeZoneTransitionTests {
 			let stored = set.displayTimeToPortTime(real)
 			let display = set.portTimeToDisplayTime(stored)
 			#expect(set.displayTimeToPortTime(display) == stored)
-			if real.timeIntervalSince(display) == 3600 {
-				// The second pass of a repeated hour comes back as the first pass.
-				repeated += 1
-			}
-			else if display.timeIntervalSince(real) == 3600 {
-				// A ship hour port time skips.
-				#expect(wallClock(stored, in: fixture.portZone) != wallClock(real, in: set.tzAtTime(real)))
-				portGap += 1
-			}
-			else {
-				#expect(display == real, "real \(real)")
+			if display != real {
+				// Either way the time comes back an hour later.
+				#expect(display.timeIntervalSince(real) == 3600, "real \(real)")
+				if wallClock(stored, in: fixture.portZone) == wallClock(real, in: set.tzAtTime(real)) {
+					// The first pass of a repeated hour comes back as the second pass, as Sched exports it.
+					repeated += 1
+				}
+				else {
+					// A ship hour port time skips.
+					portGap += 1
+				}
 			}
 		}
 		#expect(repeated == 4 * Self.awkwardHours[fixture.year]!.repeated)
@@ -176,9 +176,10 @@ struct TimeZoneTransitionTests {
 		#expect(set.portTimeToDisplayTime(fixture.portTime(day: 3, hour: 3)) == instant("2027-02-23T07:00:00Z"))
 		#expect(set.displayTimeToPortTime(instant("2027-02-23T07:00:00Z")) == fixture.portTime(day: 3, hour: 3))
 
-		// Thursday: clocks go from 2:00 AST back to 1:00 EST. 1:30 means the first pass, in AST.
+		// Thursday: clocks go from 2:00 AST back to 1:00 EST. 1:30 means the second pass, in EST: the instant Sched exports for it.
 		let thursdayOneThirty = fixture.portTime(day: 5, hour: 1, minute: 30)
-		#expect(set.portTimeToDisplayTime(thursdayOneThirty) == instant("2027-02-25T05:30:00Z"))
+		#expect(set.portTimeToDisplayTime(thursdayOneThirty) == instant("2027-02-25T06:30:00Z"))
+		#expect(set.portTimeToDisplayTime(fixture.portTime(day: 5, hour: 0, minute: 59)) == instant("2027-02-25T04:59:00Z"))
 		#expect(set.displayTimeToPortTime(instant("2027-02-25T05:30:00Z")) == thursdayOneThirty)
 		#expect(set.displayTimeToPortTime(instant("2027-02-25T06:30:00Z")) == thursdayOneThirty)
 		#expect(set.portTimeToDisplayTime(fixture.portTime(day: 5, hour: 2)) == instant("2027-02-25T07:00:00Z"))
@@ -202,7 +203,7 @@ struct TimeZoneTransitionTests {
 		#expect(set.portTimeToDisplayTime(fixture.portTime(day: 3, hour: 14)) == instant("2022-03-08T18:00:00Z"))
 		// Clocks forward at 2:00 Tuesday, back at 2:00 AST Wednesday.
 		#expect(set.portTimeToDisplayTime(fixture.portTime(day: 3, hour: 2)) == instant("2022-03-08T07:00:00Z"))
-		#expect(set.portTimeToDisplayTime(fixture.portTime(day: 4, hour: 1, minute: 30)) == instant("2022-03-09T05:30:00Z"))
+		#expect(set.portTimeToDisplayTime(fixture.portTime(day: 4, hour: 1, minute: 30)) == instant("2022-03-09T06:30:00Z"))
 		#expect(set.portTimeToDisplayTime(fixture.portTime(day: 4, hour: 2)) == instant("2022-03-09T07:00:00Z"))
 	}
 }

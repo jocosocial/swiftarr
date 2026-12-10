@@ -137,6 +137,23 @@ class FezAndEventValidationTests {
 		#expect(throws: (any Error).self) { try validationErrors(FezContentData.self, json) }
 	}
 
+	/// A typo'd date is a 400, not a silent move to another day.
+	/// Each end is an hour after the date the bad start would silently roll over to, so only the bad start can fail validation.
+	@Test(arguments: [("2027-02-30T10:00", "2027-03-02T11:00"), ("2027-02-29T10:00", "2027-03-01T11:00"),
+			("2027-13-01T10:00", "2028-01-01T11:00"), ("2027-02-24T24:00", "2027-02-25T01:00"), ("2027-02-24T10:60", "2027-02-24T12:00"),
+			("2027-02-24T10:00:60", "2027-02-24T11:00")])
+	func testFez_ImpossibleWallClock_Throws(_ startTime: String, _ endTime: String) {
+		let json = fezJSON(startTime: startTime, endTime: endTime)
+		#expect(throws: (any Error).self) { try validationErrors(FezContentData.self, json) }
+	}
+
+	@Test(arguments: [("2028-02-29T10:00", "2028-02-29T11:00"), ("2027-02-28T23:59:59", "2027-03-01T00:30"),
+			("2027-01-31T00:00", "2027-01-31T01:00")])
+	func testFez_EdgeOfMonthWallClock_OK(_ startTime: String, _ endTime: String) throws {
+		let json = fezJSON(startTime: startTime, endTime: endTime)
+		#expect((try validationErrors(FezContentData.self, json)).isEmpty)
+	}
+
 	@Test
 	func testFez_MixedWallClockAndInstant_Throws() {
 		let json = fezJSON(startTime: "2027-02-24T14:00", endTime: "2027-02-24T20:00:00.000Z")

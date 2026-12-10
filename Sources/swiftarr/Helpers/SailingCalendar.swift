@@ -141,6 +141,21 @@ struct SailingCalendar {
 		return hour < dayBoundaryHour ? days - 1 : days
 	}
 
+	/// The 0-based day of the cruise it is now on the ship, by the same boundaries as `dayWindow`, so "today" is the day whose
+	/// window contains now. Outside the sailing, the matching day of the sailing week (see `dateInCruiseWeek`).
+	///
+	/// Wraps by week, so debarkation day (the same weekday as embarkation) shows embarkation day's schedule, as the site always has.
+	/// That's intended for week-long sailings until debarkation-day scheduling is supported.
+	func currentCruiseDayIndex(now: Date) -> Int {
+		let day = cruiseDayIndex(ofPortTime: scheduleReferencePortTime(.cruiseWeek, now: now))
+		return (day % 7 + 7) % 7
+	}
+
+	/// The 0-based day of the cruise a schedule item belongs to, given its display (real) start time as the API returns it.
+	func cruiseDayIndex(ofDisplayTime displayTime: Date) -> Int {
+		cruiseDayIndex(ofPortTime: timeZoneChanges.displayTimeToPortTime(displayTime))
+	}
+
 	/// Problems with the timezone configuration that would silently produce wrong times. Empty if none found.
 	func configurationWarnings() -> [String] {
 		let changes = timeZoneChanges.changePoints

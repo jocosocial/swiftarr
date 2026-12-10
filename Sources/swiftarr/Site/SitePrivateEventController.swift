@@ -236,7 +236,6 @@ struct SitePrivateEventController: SiteControllerUtils {
 	/// **URL Query Parameters:**
 	/// - cruiseday=INT		Embarkation day is day 1, value should be  less than or equal to `Settings.shared.cruiseLengthInDays`, which will be 8 for the 2022 cruise.
 	func showDayPlanner(_ req: Request) async throws -> View {
-		let dayOfWeek = Settings.shared.calendarForDate(Date()).component(.weekday, from: Date())
 		var cruiseDay: Int
 		var eventParams = [URLQueryItem]()
 		var lfgParams = [URLQueryItem]()
@@ -244,7 +243,8 @@ struct SitePrivateEventController: SiteControllerUtils {
 			cruiseDay = day
 		}
 		else {
-			cruiseDay = (7 + dayOfWeek - Settings.shared.cruiseStartDayOfWeek) % 7 + 1
+			// Today: the cruise day whose window contains now, the same window the planner draws. 1-based.
+			cruiseDay = Settings.shared.sailing.currentCruiseDayIndex(now: Date()) + 1
 		}
 		let shutternautSharedSchedule = req.url.path == "/dayplanner/shutternauts"
 					
