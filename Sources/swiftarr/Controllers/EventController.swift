@@ -550,14 +550,9 @@ struct EventController: APIRouteCollection {
 		}
 
 		if let cruiseday {
-			let portCalendar = Settings.shared.getPortCalendar()
-			let cruiseStartDate = Settings.shared.cruiseStartDate()
-			let addDayPlusThreeHours = DateComponents(day: 1, hour: 3)
-			if let searchStartTime = portCalendar.date(byAdding: .day, value: cruiseday - 1, to: cruiseStartDate),
-				let searchEndTime = portCalendar.date(byAdding: addDayPlusThreeHours, to: searchStartTime)
-			{
-				query.filter(\.$startTime >= searchStartTime).filter(\.$startTime < searchEndTime)
-			}
+			// 1-based, and the same day window as the other Event day filters.
+			let dayWindow = Settings.shared.sailing.dayWindow(dayIndex: cruiseday - 1)
+			query.filter(\.$startTime >= dayWindow.lowerBound).filter(\.$startTime < dayWindow.upperBound)
 		}
 
 		query.sort(\.$startTime, .ascending)

@@ -167,16 +167,9 @@ struct SiteEventsController: SiteControllerUtils {
 		}
 		// Default filter is today's events; only use if no other filter got applied.
 		if components.queryItems?.isEmpty == true {
-			let cal = Settings.shared.calendarForDate(Date())
-			// For the purpose of events, 'days' start and end at `dayBoundaryHour` (3 AM by default). To enable "Late Day Flip"
-			// where the schedule continues showing "Wednesday" until 3 AM Thursday we can adjust the current time
-			// backwards by that many hours. Some day this should be a per-user setting.
-			var currentEffectiveDate = Date()
-			if Settings.shared.enableLateDayFlip {
-				currentEffectiveDate = cal.date(byAdding: .hour, value: -Settings.shared.dayBoundaryHour, to: Date()) ?? Date()
-			}
-			let thisWeekday = cal.component(.weekday, from: currentEffectiveDate)
-			dayOfCruise = (7 + thisWeekday - Settings.shared.cruiseStartDayOfWeek) % 7 + 1
+			// Today is the cruise day whose window (see `SailingCalendar.dayWindow`) contains now, so the default list always
+			// includes what's on right now, even after midnight. 1-based for the Events API.
+			dayOfCruise = Settings.shared.sailing.currentCruiseDayIndex(now: Date()) + 1
 			components.queryItems?.append(URLQueryItem(name: "cruiseday", value: String(dayOfCruise)))
 			filterString = "Today's " + filterString
 		}
@@ -195,18 +188,18 @@ struct SiteEventsController: SiteControllerUtils {
 		var events: [EventData] = []
 		var dayOfCruise: Int = -1
 		let filterString = "Event"
-		let cal = Settings.shared.calendarForDate(Date())
 		let queryStruct = try req.query.decode(EventsQueryStruct.self)
 
-		var thisWeekday = cal.component(.weekday, from: Date())
+		// The cruise day the event belongs to (the same day the Events API's day filters put it in), or today. 1-based.
+		let sailing = Settings.shared.sailing
+		var dayIndex = sailing.currentCruiseDayIndex(now: Date())
 		if let eventID = req.parameters.get(eventIDParam.paramString)?.percentEncodeFilePathEntry() {
 			let response = try await apiQuery(req, endpoint: "/events/\(eventID)")
 			let event = try response.content.decode(EventData.self)
 			events.append(event)
-			thisWeekday = cal.component(.weekday, from: event.startTime)
+			dayIndex = sailing.cruiseDayIndex(ofDisplayTime: event.startTime)
 		}
-
-		dayOfCruise = (7 + thisWeekday - Settings.shared.cruiseStartDayOfWeek) % 7 + 1
+		dayOfCruise = dayIndex + 1
 		let eventContext = EventPageContext(req, events: events, dayOfCruise: dayOfCruise, filterString: filterString, query: queryStruct)
 		return try await req.view.render("Events/singleEvent", eventContext)
 	}

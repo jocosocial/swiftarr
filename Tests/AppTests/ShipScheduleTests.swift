@@ -62,13 +62,11 @@ struct ShipScheduleTests {
 			// UTC is an hour earlier on the AST days.
 			#expect(redDisplay.timeIntervalSince(red.startTime) == (astDays.contains(day) ? -3600 : 0))
 
-			// Reminders go out ten real minutes before each dinner, AST days included.
-			for display in [redDisplay, goldDisplay] {
-				let stored = set.displayTimeToPortTime(display)
+			// One reminder goes out ten real minutes before each dinner, AST days included.
+			for (stored, display) in [(red.startTime, redDisplay), (gold.startTime, goldDisplay)] {
 				for setting in [EventNotificationSetting.cruiseWeek, .current] {
-					let window = UserEventNotificationJob.storageWindow(now: display.addingTimeInterval(-600), leadSeconds: 600,
-							setting: setting, sailing: sailing)
-					#expect(window.contains(stored), "day \(day), \(setting)")
+					#expect(reminderTicks(stored: stored, sailing: sailing, setting: setting) == [display.addingTimeInterval(-600)],
+							"day \(day), \(setting)")
 				}
 			}
 		}
@@ -88,7 +86,7 @@ struct ShipScheduleTests {
 		#expect(sailing.scheduleReferencePortTime(.current, now: now) == instant("2022-03-08T18:50:00Z"))
 		#expect(sailing.scheduleReferencePortTime(.cruiseWeek, now: now) == instant("2022-03-08T18:50:00Z"))
 		#expect(sailing.scheduleReferenceDisplayTime(.cruiseWeek, now: now) == now)
-		#expect(UserEventNotificationJob.storageWindow(now: now, leadSeconds: 600, setting: .cruiseWeek, sailing: sailing).contains(stored))
+		#expect(reminderTicks(stored: stored, sailing: sailing, setting: .cruiseWeek) == [now])
 	}
 
 	@Test
@@ -101,8 +99,9 @@ struct ShipScheduleTests {
 		let reference = sailing.scheduleReferencePortTime(.cruiseWeek, now: now)
 		#expect(reference == fixture.portTime(day: 3, hour: 13, minute: 50))
 		#expect(sailing.scheduleReferenceDisplayTime(.cruiseWeek, now: now) == instant("2022-03-08T17:50:00Z"))
-		#expect(UserEventNotificationJob.storageWindow(now: now, leadSeconds: 600, setting: .cruiseWeek, sailing: sailing)
-				.contains(fixture.portTime(day: 3, hour: 14)))
+		// The 2:00 PM item's reminder goes out at 1:50 PM Eastern today, the matching moment of the virtual week.
+		#expect(reminderTicks(stored: fixture.portTime(day: 3, hour: 14), sailing: sailing, setting: .cruiseWeek,
+				around: now) == [now])
 		// With the real-time setting, now is now.
 		#expect(sailing.scheduleReferencePortTime(.current, now: now) == now)
 	}

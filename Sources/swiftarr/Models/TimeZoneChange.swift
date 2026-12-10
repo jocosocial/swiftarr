@@ -73,10 +73,12 @@ struct CreateTimeZoneChangeSchema: AsyncMigration {
 // day, whatever zone the ship is in. They're stored as 'port time': `inst(W, port)`, the instant at which the port timezone
 // reads that wall clock. The API converts them to 'display time', the instant the thing really happens, on the way out.
 //
-// Two wall clock hours need a policy when the ship changes zone (RFC 5545 rules):
+// Two wall clock hours need a policy when the ship changes zone. Both follow the instant Sched itself exports for the time, which
+// reads it in the port timezone, so the API, Sched and calendar subscriptions agree:
 // - An hour skipped by a change (clocks go forward 02:00 -> 03:00) doesn't exist on ship clocks. A stored time in it is
 //   moved forward by the length of the gap: 02:30 becomes 03:30.
-// - An hour repeated by a change (clocks go back 02:00 -> 01:00) happens twice. A stored time in it means the first pass.
+// - An hour repeated by a change (clocks go back 02:00 -> 01:00) happens twice. A stored time in it means the second pass, the one
+//   after the change.
 struct TimeZoneChangeSet : Codable {
 	var changePoints: [TimeZoneChange] = []
 
@@ -212,8 +214,8 @@ struct TimeZoneChangeSet : Codable {
 			segments.append((change.startTime, upper, zone(for: change) ?? portZone))
 		}
 		let candidates = segments.map { reinterpret(stored, from: portZone, to: $0.zone) }
-		// Segments are in time order, so the first match is the first occurrence of a repeated wall clock.
-		for (segment, candidate) in zip(segments, candidates) {
+		// Segments are in time order, so searching from the end finds the second occurrence of a repeated wall clock.
+		for (segment, candidate) in zip(segments, candidates).reversed() {
 			if segment.lower.map({ candidate >= $0 }) ?? true, segment.upper.map({ candidate < $0 }) ?? true {
 				return candidate
 			}
@@ -226,6 +228,22 @@ struct TimeZoneChangeSet : Codable {
 			}
 		}
 		return reinterpret(stored, from: portZone, to: tzAtTime(stored))
+	}
+
+	/// The most a display time can differ from its stored port time with this table: the largest difference between the port zone's
+	/// UTC offset and the ship's, checked at both ends of each span between changes. Use it to widen a stored-time query that's
+	/// then filtered by display time.
+	var maxDisplayShift: TimeInterval {
+		var result = 0
+		for (index, change) in changePoints.enumerated() {
+			guard let zone = zone(for: change) else { continue }
+			// The last change stays in force; check it a day on too, in case either zone changes DST after it.
+			let end = index + 1 < changePoints.count ? changePoints[index + 1].startTime : change.startTime.addingTimeInterval(86400)
+			for time in [change.startTime, end.addingTimeInterval(-1)] {
+				result = max(result, abs(zone.secondsFromGMT(for: time) - portZone.secondsFromGMT(for: time)))
+			}
+		}
+		return TimeInterval(result)
 	}
 
 	/// Converts a stored start and end to display times. If both fall in an hour the ship skips, the start moves forward past the end;

@@ -22,6 +22,16 @@ enum ShipTimeCoding {
 		}
 		// Drop fractional seconds; schedule times don't need them.
 		let trimmed = string.split(separator: ".", maxSplits: 1)[0]
+		// DateFormatter rolls out-of-range fields over ("2027-02-30" is Mar 2), so reject them first.
+		let fields = trimmed.split(whereSeparator: { "-T:".contains($0) }).compactMap { Int($0) }
+		let gregorian = Calendar(identifier: .gregorian)
+		guard fields.count >= 5, (1...12).contains(fields[1]), (0...23).contains(fields[3]), (0...59).contains(fields[4]),
+				fields.count < 6 || (0...59).contains(fields[5]),
+				let firstOfMonth = gregorian.date(from: DateComponents(year: fields[0], month: fields[1], day: 1)),
+				let daysInMonth = gregorian.range(of: .day, in: .month, for: firstOfMonth),
+				daysInMonth.contains(fields[2]) else {
+			return nil
+		}
 		let formatter = DateFormatter()
 		formatter.locale = Locale(identifier: "en_US_POSIX")
 		formatter.calendar = Calendar(identifier: .gregorian)

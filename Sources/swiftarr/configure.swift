@@ -230,9 +230,9 @@ struct SwiftarrConfigurator {
 			configLog.warning("SCHED_API_KEY is not set. Sched API features will not work.")
 		}
 
-		// Late Day Flip in Site UI
-		if let enableLateDayFlip = Environment.get("SWIFTARR_ENABLE_LATE_DAY_FLIP"), enableLateDayFlip != "" {
-			Settings.shared.enableLateDayFlip = Bool(enableLateDayFlip) ?? false
+		// Replaced by SWIFTARR_DAY_BOUNDARY_HOUR, which sets where every day view, the site UI's "today" included, starts and ends.
+		if Environment.get("SWIFTARR_ENABLE_LATE_DAY_FLIP")?.isEmpty == false {
+			configLog.warning("SWIFTARR_ENABLE_LATE_DAY_FLIP is no longer used. Days start at SWIFTARR_DAY_BOUNDARY_HOUR (default 3); set it to 0 for midnight.")
 		}
 		// Hour at which one cruise day ends and the next begins.
 		if let dayBoundaryHour = Environment.get("SWIFTARR_DAY_BOUNDARY_HOUR"), dayBoundaryHour != "" {
