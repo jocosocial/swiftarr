@@ -15,14 +15,18 @@ enum ShipTimeKind: Sendable {
 enum ShipTimeCoding {
 	private static let wallClockPattern = #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?$"#
 
-	/// Parses a local date-time with no zone designator as a wall clock in the port timezone. Returns nil for anything else.
-	static func portTime(fromWallClock string: String, portTimeZone: TimeZone = Settings.shared.portTimeZone) -> Date? {
+	/// Set a `TimeZone` under this key in a decoder's `userInfo` to decode wall clocks in that port timezone rather than
+	/// `Settings.shared.portTimeZone`.
+	static let portTimeZoneKey = CodingUserInfoKey(rawValue: "shipTimePortTimeZone")!
+
+	/// The fields of a local date-time with no zone designator, as the client wrote them (fractional seconds dropped). Nil for anything
+	/// else, including impossible dates and times like `2027-02-30` or `24:00`.
+	static func wallClockComponents(_ string: String) -> DateComponents? {
 		guard string.range(of: wallClockPattern, options: .regularExpression) != nil else {
 			return nil
 		}
 		// Drop fractional seconds; schedule times don't need them.
 		let trimmed = string.split(separator: ".", maxSplits: 1)[0]
-		// DateFormatter rolls out-of-range fields over ("2027-02-30" is Mar 2), so reject them first.
 		let fields = trimmed.split(whereSeparator: { "-T:".contains($0) }).compactMap { Int($0) }
 		let gregorian = Calendar(identifier: .gregorian)
 		guard fields.count >= 5, (1...12).contains(fields[1]), (0...23).contains(fields[3]), (0...59).contains(fields[4]),
@@ -32,6 +36,24 @@ enum ShipTimeCoding {
 				daysInMonth.contains(fields[2]) else {
 			return nil
 		}
+		return DateComponents(year: fields[0], month: fields[1], day: fields[2], hour: fields[3], minute: fields[4],
+				second: fields.count > 5 ? fields[5] : 0)
+	}
+
+	/// The instant at which `zone` reads the given wall clock.
+	static func instant(of wallClock: DateComponents, in zone: TimeZone) -> Date? {
+		var calendar = Calendar(identifier: .gregorian)
+		calendar.timeZone = zone
+		return calendar.date(from: wallClock)
+	}
+
+	/// Parses a local date-time with no zone designator as a wall clock in the port timezone. Returns nil for anything else.
+	/// A wall clock the port timezone skips (its own DST change) comes back moved forward; `wallClockComponents` keeps what was sent.
+	static func portTime(fromWallClock string: String, portTimeZone: TimeZone = Settings.shared.portTimeZone) -> Date? {
+		guard wallClockComponents(string) != nil else {
+			return nil
+		}
+		let trimmed = string.split(separator: ".", maxSplits: 1)[0]
 		let formatter = DateFormatter()
 		formatter.locale = Locale(identifier: "en_US_POSIX")
 		formatter.calendar = Calendar(identifier: .gregorian)
@@ -55,15 +77,16 @@ enum ShipTimeCoding {
 		return formatter.string(from: date)
 	}
 
-	static func decode(from decoder: Decoder) throws -> (Date, ShipTimeKind)? {
+	static func decode(from decoder: Decoder) throws -> (Date, ShipTimeKind, DateComponents?)? {
 		let container = try decoder.singleValueContainer()
 		if container.decodeNil() {
 			return nil
 		}
-		if let string = try? container.decode(String.self), let portTime = portTime(fromWallClock: string) {
-			return (portTime, .wallClock)
+		let portTimeZone = decoder.userInfo[portTimeZoneKey] as? TimeZone ?? Settings.shared.portTimeZone
+		if let string = try? container.decode(String.self), let portTime = portTime(fromWallClock: string, portTimeZone: portTimeZone) {
+			return (portTime, .wallClock, wallClockComponents(string))
 		}
-		return (try container.decode(Date.self), .instant)
+		return (try container.decode(Date.self), .instant, nil)
 	}
 
 	static func encode(_ date: Date, kind: ShipTimeKind, to encoder: Encoder) throws {
@@ -80,6 +103,8 @@ enum ShipTimeCoding {
 struct ShipTime: Codable, Sendable {
 	var wrappedValue: Date
 	var projectedValue: ShipTimeKind
+	/// For a decoded wall clock, the wall clock exactly as the client sent it.
+	var wallClock: DateComponents?
 
 	init(wrappedValue: Date) {
 		self.wrappedValue = wrappedValue
@@ -87,11 +112,12 @@ struct ShipTime: Codable, Sendable {
 	}
 
 	init(from decoder: Decoder) throws {
-		guard let (date, kind) = try ShipTimeCoding.decode(from: decoder) else {
+		guard let (date, kind, wallClock) = try ShipTimeCoding.decode(from: decoder) else {
 			throw DecodingError.valueNotFound(Date.self, .init(codingPath: decoder.codingPath, debugDescription: "Expected a date"))
 		}
 		wrappedValue = date
 		projectedValue = kind
+		self.wallClock = wallClock
 	}
 
 	func encode(to encoder: Encoder) throws {
@@ -104,6 +130,8 @@ struct ShipTime: Codable, Sendable {
 struct OptionalShipTime: Codable, Sendable {
 	var wrappedValue: Date?
 	var projectedValue: ShipTimeKind
+	/// For a decoded wall clock, the wall clock exactly as the client sent it.
+	var wallClock: DateComponents?
 
 	init(wrappedValue: Date?) {
 		self.wrappedValue = wrappedValue
@@ -114,6 +142,7 @@ struct OptionalShipTime: Codable, Sendable {
 		let decoded = try ShipTimeCoding.decode(from: decoder)
 		wrappedValue = decoded?.0
 		projectedValue = decoded?.1 ?? .instant
+		wallClock = decoded?.2
 	}
 
 	func encode(to encoder: Encoder) throws {

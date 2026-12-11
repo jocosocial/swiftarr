@@ -113,7 +113,7 @@ struct ShipTimePassengerTests {
 			{"fezType":"activity","title":"Stargazing","info":"Back deck","startTime":"2027-02-23T02:30","endTime":"2027-02-23T03:30",
 			"minCapacity":2,"maxCapacity":10,"initialUsers":[]}
 			"""#.utf8))
-		let stored = try #require(try posted.portTimes(using: set).startTime)
+		let stored = try #require(try posted.scheduleTimes(using: set).startTime)
 		#expect(shipClock(set.portTimeToDisplayTime(stored), set) == "2027-02-23 03:30 GMT-4")
 		let ticks = reminderTicks(stored: stored, sailing: sailing, setting: setting)
 		#expect(ticks.map { shipClock($0, set) } == ["2027-02-23 03:20 GMT-4"])
@@ -138,6 +138,138 @@ struct ShipTimePassengerTests {
 			let sailing = try sailing(dayBoundaryHour: dayBoundaryHour)
 			#expect(sailing.currentCruiseDayIndex(now: shown) == dayIndex)
 			#expect(sailing.dayWindow(dayIndex: dayIndex).contains(item.startTime))
+		}
+	}
+
+	// MARK: - LFGs and personal events on the night the clocks go back
+
+	/// An LFG posted the way each client posts one: the web form's wall clock and duration, and Tricordarr's instants in the zone the
+	/// ship is in at the time (start, and start + duration).
+	private func postLFG(at wallClock: String, minutes: Int, now: Date, client: String, existing: (Date, Bool)? = nil)
+			throws -> (times: FezScheduleTimes, shown: (start: Date, end: Date?)) {
+		let set = try fixture.changeSet()
+		var data: FezContentData
+		if client == "web" {
+			let start = try #require(ShipTimeCoding.portTime(fromWallClock: wallClock, portTimeZone: fixture.portZone))
+			data = FezContentData(fezType: .activity, title: "Cards", info: "Hearts", startTime: start,
+					endTime: start.addingTimeInterval(Double(minutes) * 60), minCapacity: 2, maxCapacity: 4, initialUsers: [])
+			data.$startTime = .wallClock
+			data.$endTime = .wallClock
+		}
+		else {
+			let start = try #require(ShipTimeCoding.portTime(fromWallClock: wallClock, portTimeZone: set.tzAtTime(now)))
+			data = FezContentData(fezType: .activity, title: "Cards", info: "Hearts", startTime: start,
+					endTime: start.addingTimeInterval(Double(minutes) * 60), minCapacity: 2, maxCapacity: 4, initialUsers: [])
+		}
+		let times = try data.scheduleTimes(using: set, now: now, existing: existing)
+		let shown = set.displayTimes(start: try #require(times.startTime), end: times.endTime, startSecondPass: times.startSecondPass)
+		return (times, shown)
+	}
+
+	/// At 1:15 AM Thursday after the clocks have gone back, someone posts an LFG for 1:30, in 15 minutes. It's on the second pass, when
+	/// they meant, not an hour ago, and its reminder comes at 1:20.
+	@Test(arguments: ["web", "app"])
+	func lfgPostedDuringTheSecondPassIsInFifteenMinutes(_ client: String) throws {
+		let sailing = try fixture.sailing()
+		let set = sailing.timeZoneChanges
+		let now = instant("2027-02-25T06:15:00Z")
+		#expect(shipClock(now, set) == "2027-02-25 01:15 GMT-5")
+		let lfg = try postLFG(at: "2027-02-25T01:30", minutes: 60, now: now, client: client)
+		#expect(lfg.times.startSecondPass)
+		#expect(shipClock(lfg.shown.start, set) == "2027-02-25 01:30 GMT-5")
+		#expect(lfg.shown.start.timeIntervalSince(now) == 15 * 60)
+		#expect(try #require(lfg.shown.end).timeIntervalSince(lfg.shown.start) == 3600)
+		let ticks = reminderTicks(stored: try #require(lfg.times.startTime), secondPass: true, sailing: sailing, setting: .current)
+		#expect(ticks.map { shipClock($0, set) } == ["2027-02-25 01:20 GMT-5"])
+	}
+
+	/// At 1:15 AM on the first pass, still AST, an LFG for 1:30 is in 15 minutes too: the first pass.
+	@Test(arguments: ["web", "app"])
+	func lfgPostedDuringTheFirstPassIsInFifteenMinutes(_ client: String) throws {
+		let set = try fixture.changeSet()
+		let now = instant("2027-02-25T05:15:00Z")
+		#expect(shipClock(now, set) == "2027-02-25 01:15 GMT-4")
+		let lfg = try postLFG(at: "2027-02-25T01:30", minutes: 60, now: now, client: client)
+		#expect(!lfg.times.startSecondPass)
+		#expect(lfg.shown.start.timeIntervalSince(now) == 15 * 60)
+	}
+
+	/// Posted on Wednesday afternoon for "1:30 AM Thursday", it's the first 1:30, the end of Wednesday night, like Sched's items.
+	@Test(arguments: ["web", "app"])
+	func lfgPostedTheDayBeforeIsOnTheFirstPass(_ client: String) throws {
+		let set = try fixture.changeSet()
+		let lfg = try postLFG(at: "2027-02-25T01:30", minutes: 60, now: instant("2027-02-24T20:00:00Z"), client: client)
+		#expect(!lfg.times.startSecondPass)
+		#expect(shipClock(lfg.shown.start, set) == "2027-02-25 01:30 GMT-4")
+	}
+
+	/// The owner edits the description of the second-pass LFG at 1:45, after both 1:30s have begun. Saving it back doesn't move it.
+	@Test(arguments: ["web", "app"])
+	func editingASecondPassLFGLeavesItThere(_ client: String) throws {
+		let set = try fixture.changeSet()
+		let stored = fixture.portTime(day: 5, hour: 1, minute: 30)
+		let edited = try postLFG(at: "2027-02-25T01:30", minutes: 60, now: instant("2027-02-25T06:45:00Z"), client: client,
+				existing: (stored, true))
+		#expect(edited.times.startSecondPass)
+		#expect(shipClock(edited.shown.start, set) == "2027-02-25 01:30 GMT-5")
+	}
+
+	/// A one-hour LFG from 1:30 AM on the first pass lasts an hour: it ends at 1:30 again, on the second pass.
+	@Test(arguments: ["web", "app"])
+	func lfgAcrossTheRepeatedHourLastsAsLongAsPosted(_ client: String) throws {
+		let set = try fixture.changeSet()
+		let lfg = try postLFG(at: "2027-02-25T01:30", minutes: 60, now: instant("2027-02-24T20:00:00Z"), client: client)
+		#expect(shipClock(lfg.shown.start, set) == "2027-02-25 01:30 GMT-4")
+		#expect(shipClock(try #require(lfg.shown.end), set) == "2027-02-25 01:30 GMT-5")
+	}
+
+	/// A two-hour LFG from 1:30 AM Tuesday, the night the clocks go forward, lasts two hours: it ends at 4:30 AST.
+	@Test(arguments: ["web", "app"])
+	func lfgAcrossTheSkippedHourLastsAsLongAsPosted(_ client: String) throws {
+		let set = try fixture.changeSet()
+		let lfg = try postLFG(at: "2027-02-23T01:30", minutes: 120, now: instant("2027-02-22T20:00:00Z"), client: client)
+		#expect(shipClock(lfg.shown.start, set) == "2027-02-23 01:30 GMT-5")
+		#expect(shipClock(try #require(lfg.shown.end), set) == "2027-02-23 04:30 GMT-4")
+	}
+
+	/// At 1:15 AM EST, after the clocks go back: Sched's 1:00 to 1:30 AM show was the first pass and has ended; an LFG for 1:00 to 1:30
+	/// on the second pass is on now. What the "happening now" queries compare: the stored display times against the real time.
+	@Test
+	func happeningNowDuringTheSecondPass() throws {
+		let set = try fixture.changeSet()
+		let now = instant("2027-02-25T06:15:00Z")
+		let show = try schedEvent(start: "20270225T060000Z", end: "20270225T063000Z")
+		let showTimes = ScheduleDisplayTimes.displayTimes(of: show, using: set)
+		#expect(!(showTimes.start <= now && now < showTimes.end))
+		let lfg = FriendlyFez(owner: UUID(), fezType: .activity, location: "Atrium", startTime: fixture.portTime(day: 5, hour: 1),
+				endTime: fixture.portTime(day: 5, hour: 1, minute: 30))
+		lfg.startSecondPass = true
+		let lfgTimes = ScheduleDisplayTimes.displayTimes(of: lfg, using: set)
+		#expect(try #require(lfgTimes.start) <= now && now < (try #require(lfgTimes.end)))
+		// The real time "now" is: not converted through port time, which can't tell the passes apart.
+		#expect(try fixture.sailing().scheduleReferenceDisplayTime(.current, now: now) == now)
+	}
+
+	// MARK: - Sched's venue hours
+
+	/// Every Sched event in every year ends at the wall clock Sched lists, on the ship's clocks then, whether or not the clocks change
+	/// during it (except an end in an hour the clocks skip, which moves forward like any time there). Most long Sched items are venue
+	/// hours, like 2022's Nighttime Quiet Zone until 3:00 AM on both change nights.
+	@Test(arguments: SailingFixture.all)
+	func schedEventsEndAtTheirListedClockTime(_ fixture: SailingFixture) throws {
+		let set = try fixture.changeSet()
+		var spanningAChange = 0
+		for event in try fixture.schedule() {
+			let shown = ScheduleDisplayTimes.displayTimes(of: event, using: set)
+			guard !set.occurrences(ofPortTime: event.endTime).isEmpty, event.endTime >= event.startTime else { continue }
+			#expect(wallClock(shown.end, in: set.tzAtTime(shown.end)) == wallClock(event.endTime, in: fixture.portZone),
+					"\(fixture.year): \(event.title)")
+			if set.tzAtTime(shown.start).secondsFromGMT(for: shown.start) != set.tzAtTime(shown.end).secondsFromGMT(for: shown.end) {
+				spanningAChange += 1
+			}
+		}
+		if fixture.year == 2022 {
+			#expect(spanningAChange >= 4)	// The Quiet Zone and Crafting Area on both change nights.
 		}
 	}
 

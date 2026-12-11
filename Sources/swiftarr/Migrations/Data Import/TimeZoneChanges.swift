@@ -46,6 +46,10 @@ struct ImportTimeZoneChanges: AsyncMigration {
 			// Build a TimeZoneChangeSet with the new data, and store it in Settings.
 			let tzSet = try await TimeZoneChangeSet(database)
 			Settings.shared.timeZoneChanges = tzSet
+			// At migration time the display time columns may not exist yet; startup recomputes them anyway.
+			if !isMigrationTime {
+				try await ScheduleDisplayTimes.refresh(on: database, using: tzSet)
+			}
 			for warning in Settings.shared.sailing.configurationWarnings() {
 				database.logger.warning("Time zone configuration: \(warning)")
 			}

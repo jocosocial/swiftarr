@@ -353,6 +353,12 @@ extension Settings {
 		sailing.scheduleReferencePortTime(settingType, now: date)
 	}
 
+	/// "Now" as a real time, for comparing with the stored `startDisplayTime` and `endDisplayTime` of schedule items, and with the
+	/// times the API returns. See `SailingCalendar.scheduleReferenceDisplayTime`.
+	func getScheduleReferenceDisplayDate(_ settingType: EventNotificationSetting, from date: Date = Date()) -> Date {
+		sailing.scheduleReferenceDisplayTime(settingType, now: date)
+	}
+
 	/// Returns the maximum number of images allowed for forum posts for the given user.
 	/// Shutternauts are allowed up to 8 images, other users are limited by the `maxForumPostImages` setting.
 	func getMaxForumPostImages(for user: UserCacheData) -> Int {

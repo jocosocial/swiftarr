@@ -15,14 +15,12 @@ import Vapor
 protocol APICollection {}
 
 extension APICollection {
-	// Get the next followed event for the user.
-	func getNextFollowedEvent(userID: UUID, db: Database) async throws -> Event? {
-		// Event times get stored in the TZ we embark from (Port Time), but are really 'floating dates' with no TZ similar to DateComponents.
-		// The reference date is already a port time, so it compares directly.
-		let portDate: Date = Settings.shared.getScheduleReferenceDate(Settings.shared.upcomingEventNotificationSetting)
+	// Get the next followed event for the user. `now` is a real time; compares real times, so it's right in both passes of an hour
+	// the clocks repeat.
+	func getNextFollowedEvent(userID: UUID, db: Database,
+			now: Date = Settings.shared.getScheduleReferenceDisplayDate(Settings.shared.upcomingEventNotificationSetting)) async throws -> Event? {
 		let nextFavoriteEvent = try await Event.query(on: db)
-			.filter(\.$startTime > portDate)
-			.sort(\.$startTime, .ascending)
+			.filterStarting(after: now)
 			.join(EventFavorite.self, on: \Event.$id == \EventFavorite.$event.$id)
 			.filter(EventFavorite.self, \.$user.$id == userID)
 			.first()
@@ -36,12 +34,14 @@ extension APICollection {
 		guard let event = nextFavoriteEvent, let id = event.id else {
 			return nil
 		}
+		// Cached as a display time, like every schedule time the API returns.
+		let startTime = ScheduleDisplayTimes.displayTimes(of: event, using: Settings.shared.timeZoneChanges).start
 		let userHash = try await app.redis.getUserHash(userID: userID)
 		let currentNextEvent = app.redis.getNextEventFromUserHash(userHash)
 		// If there are no inconsistencies then return the previous values.
 		// No need to generate any notifications or alter any values.
-		guard currentNextEvent?.1 != id || currentNextEvent?.0 != event.startTime else {
-			return (event.startTime, id)
+		guard currentNextEvent?.1 != id || currentNextEvent?.0 != startTime else {
+			return (startTime, id)
 		}
 		app.logger.info("Inconsistency found for user \(userID). Setting nextFollowedEvent to \(id).")
 		// .addNotifications() has an entire chain of dependencies on Request that are very hard
@@ -49,7 +49,7 @@ extension APICollection {
 		// This will "clear" the next Event values of the UserNotificationData if no Events match the
 		// query (which is to say there is no next Event). Thought about using subtractNotifications()
 		// but this just seems easier for now.
-		try await app.redis.setNextEventInUserHash(date: event.startTime, eventID: id, userID: userID)
+		try await app.redis.setNextEventInUserHash(date: startTime, eventID: id, userID: userID)
 		// Whenever there's a change to notification data for a user, the API layer should add
 		// that user to the set by calling .addUsersWithStateChange().
 		// Doing so causes `NotificationMiddleware` to reload the user's notification data the
@@ -58,21 +58,18 @@ extension APICollection {
 		// this call internally. Until we decide to untangle those from Request we need to
 		// replicate that behavior here.
 		try await app.redis.addUsersWithStateChange([userID])
-		return (event.startTime, id)
+		return (startTime, id)
 	}
 
-	// Get the next followed event for the user.
-	func getNextAppointment(userID: UUID, db: Database) async throws -> FriendlyFez? {
-		// A port time, like the stored LFG start times.
-		let filterDate: Date = Settings.shared.getScheduleReferenceDate(Settings.shared.upcomingLFGNotificationSetting)
+	// Get the next joined LFG or personal event for the user. `now` is a real time; see `getNextFollowedEvent`.
+	func getNextAppointment(userID: UUID, db: Database,
+			now: Date = Settings.shared.getScheduleReferenceDisplayDate(Settings.shared.upcomingLFGNotificationSetting)) async throws -> FriendlyFez? {
 		let nextJoinedLFG = try await FriendlyFez.query(on: db)
 			.join(FezParticipant.self, on: \FezParticipant.$fez.$id == \FriendlyFez.$id)
 			.filter(FezParticipant.self, \.$user.$id == userID)
 			.filter(\.$fezType !~ [.open, .closed])
 			.filter(\.$cancelled == false)
-			.filter(\.$startTime != nil)
-			.filter(\.$startTime > filterDate)
-			.sort(\.$startTime, .ascending)
+			.filterStarting(after: now)
 			.first()
 		return nextJoinedLFG
 	}
@@ -82,7 +79,9 @@ extension APICollection {
 	@discardableResult
 	func storeNextJoinedAppointment(userID: UUID, on app: Application) async throws -> (Date, UUID)? {
 		let nextJoinedLFG = try await getNextAppointment(userID: userID, db: app.db)
-		guard let lfg = nextJoinedLFG, let id = lfg.id, let startTime = lfg.startTime else {
+		// Cached as a display time, like every schedule time the API returns.
+		guard let lfg = nextJoinedLFG, let id = lfg.id,
+				let startTime = ScheduleDisplayTimes.displayTimes(of: lfg, using: Settings.shared.timeZoneChanges).start else {
 			return nil
 		}
 		let userHash = try await app.redis.getUserHash(userID: userID)

@@ -149,8 +149,8 @@ struct EventController: APIRouteCollection {
 			dayWindow = sailing.dayWindow(dayIndex: dayIndex)
 		}
 		else if let time = timeParam {
-			let portTime = Settings.shared.timeZoneChanges.displayTimeToPortTime(time)
-			query.filter(\.$startTime <= portTime).filter(\.$endTime > portTime)
+			// A real time, compared with real times, so it's right in both passes of an hour the clocks repeat.
+			query.filterHappening(at: time)
 		}
 		if let dayWindow {
 			query.filter(\.$startTime >= dayWindow.lowerBound).filter(\.$startTime < dayWindow.upperBound)

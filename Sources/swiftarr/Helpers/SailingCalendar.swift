@@ -109,9 +109,15 @@ struct SailingCalendar {
 		return timeZoneChanges.displayTimeToPortTime(currentFilterDate(from: now))
 	}
 
-	/// "Now" as a display time, for comparing with schedule times the API returns. See `scheduleReferencePortTime`.
+	/// "Now" as a real time, for comparing with display times: those the API returns, and the stored `startDisplayTime` and
+	/// `endDisplayTime`. During the sailing (or with the `.current` setting) it's `now` itself, so it tells the two passes of a repeated
+	/// hour apart, as `scheduleReferencePortTime` can't. With the `.cruiseWeek` setting outside the sailing, it's the matching moment of
+	/// the sailing week (see `dateInCruiseWeek`), as a display time.
 	func scheduleReferenceDisplayTime(_ setting: EventNotificationSetting, now: Date) -> Date {
-		return timeZoneChanges.portTimeToDisplayTime(scheduleReferencePortTime(setting, now: now))
+		if setting == .cruiseWeek && !isDuringSailing(now) {
+			return timeZoneChanges.portTimeToDisplayTime(dateInCruiseWeek(from: now))
+		}
+		return currentFilterDate(from: now)
 	}
 
 	/// The port times covered by the given 0-based day of the cruise: from `dayBoundaryHour` on that day's ship wall clock
