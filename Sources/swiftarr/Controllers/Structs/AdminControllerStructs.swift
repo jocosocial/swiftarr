@@ -984,6 +984,8 @@ struct FezSaveRestoreData: Content, Sendable {
 	let info: String
 	let location: String?
 	let startTime: Date?
+	/// See `FriendlyFez.startSecondPass`. Nil in exports from before it existed.
+	let startSecondPass: Bool?
 	let endTime: Date?
 	let minCapacity: Int
 	let maxCapacity: Int
@@ -998,6 +1000,7 @@ extension FezSaveRestoreData {
 		info = fez.info
 		location = fez.location
 		startTime = fez.startTime
+		startSecondPass = fez.startSecondPass
 		endTime = fez.endTime
 		minCapacity = fez.minCapacity
 		maxCapacity = fez.maxCapacity

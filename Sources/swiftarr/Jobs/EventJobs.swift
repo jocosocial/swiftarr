@@ -120,32 +120,28 @@ public struct UserEventNotificationJob: AsyncScheduledJob {
 		return Date(timeIntervalSinceReferenceDate: slotStart)..<Date(timeIntervalSinceReferenceDate: slotStart + 60)
 	}
 
-	/// Which schedule items a tick should notify: fetch those with stored (port time) start times in `candidates`, then keep the ones
-	/// whose stored start `matches`.
-	struct UpcomingStarts {
-		let candidates: Range<Date>
-		let matches: (Date) -> Bool
+	/// Which schedule items a tick should notify.
+	enum UpcomingStarts: Equatable {
+		/// Items whose stored (port time) start is in the range.
+		case portTimes(Range<Date>)
+		/// Items whose real start, the stored `startDisplayTime`, is in the range.
+		case displayTimes(Range<Date>)
 	}
 
 	/// The schedule items to notify on a tick running at real time `now`, for items starting `leadSeconds` from now.
 	///
-	/// During the sailing (or with the `.current` setting), an item is due when its display time, the moment it really starts, falls in
-	/// the tick's one-minute slot. Matching on display time sends exactly one notification for an item in an hour the ship repeats, and
-	/// still sends one for an item in an hour the ship skips; converting "now" to port time does neither. Outside the sailing with the
+	/// During the sailing (or with the `.current` setting), an item is due when the moment it really starts falls in the tick's one-minute
+	/// slot. Matching on real time sends exactly one notification for an item in an hour the ship repeats, on the pass it's on, and still
+	/// sends one for an item in an hour the ship skips; converting "now" to port time does neither. Outside the sailing with the
 	/// `.cruiseWeek` setting, "now" is already a ship wall clock moving through the sailing week (see `SailingCalendar.dateInCruiseWeek`),
-	/// so matching on stored time is exact.
+	/// so matching on stored time is exact there.
 	static func upcomingStarts(now: Date, leadSeconds: Double, setting: EventNotificationSetting, sailing: SailingCalendar)
 			-> UpcomingStarts {
 		let target = now.addingTimeInterval(leadSeconds)
 		if setting == .cruiseWeek && !sailing.isDuringSailing(target) {
-			return UpcomingStarts(candidates: startTimeWindow(from: sailing.dateInCruiseWeek(from: target), offsetSeconds: 0),
-					matches: { _ in true })
+			return .portTimes(startTimeWindow(from: sailing.dateInCruiseWeek(from: target), offsetSeconds: 0))
 		}
-		let slot = startTimeWindow(from: target, offsetSeconds: 0)
-		let changes = sailing.timeZoneChanges
-		let margin = changes.maxDisplayShift
-		return UpcomingStarts(candidates: slot.lowerBound.addingTimeInterval(-margin)..<slot.upperBound.addingTimeInterval(margin),
-				matches: { slot.contains(changes.portTimeToDisplayTime($0)) })
+		return .displayTimes(startTimeWindow(from: target, offsetSeconds: 0))
 	}
 
 	func processEvents(_ context: QueueContext) async throws {
@@ -157,12 +153,14 @@ public struct UserEventNotificationJob: AsyncScheduledJob {
 		let upcoming = Self.upcomingStarts(now: Date(), leadSeconds: Settings.shared.upcomingEventNotificationSeconds,
 				setting: Settings.shared.upcomingEventNotificationSetting, sailing: Settings.shared.sailing)
 
-		let upcomingEvents = try await Event.query(on: context.application.db)
-			.with(\.$favorites)
-			.filter(\.$startTime >= upcoming.candidates.lowerBound)
-			.filter(\.$startTime < upcoming.candidates.upperBound)
-			.all()
-			.filter { upcoming.matches($0.startTime) }
+		let eventQuery = Event.query(on: context.application.db).with(\.$favorites)
+		switch upcoming {
+		case .portTimes(let range):
+			eventQuery.filter(\.$startTime >= range.lowerBound).filter(\.$startTime < range.upperBound)
+		case .displayTimes(let range):
+			eventQuery.filterStarting(in: range)
+		}
+		let upcomingEvents = try await eventQuery.all()
 		context.logger.debug("Found \(upcomingEvents.count) upcoming events")
 		for event in upcomingEvents {
 			let eventID = try event.requireID()
@@ -195,13 +193,16 @@ public struct UserEventNotificationJob: AsyncScheduledJob {
 		let upcoming = Self.upcomingStarts(now: Date(), leadSeconds: Settings.shared.upcomingEventNotificationSeconds,
 				setting: Settings.shared.upcomingLFGNotificationSetting, sailing: Settings.shared.sailing)
 
-		let upcomingFezzes = try await FriendlyFez.query(on: context.application.db)
-			.filter(\.$startTime >= upcoming.candidates.lowerBound)
-			.filter(\.$startTime < upcoming.candidates.upperBound)
+		let fezQuery = FriendlyFez.query(on: context.application.db)
 			.filter(\.$fezType !~ [.open, .closed])
 			.filter(\.$cancelled == false)
-			.all()
-			.filter { $0.startTime.map(upcoming.matches) ?? false }
+		switch upcoming {
+		case .portTimes(let range):
+			fezQuery.filter(\.$startTime >= range.lowerBound).filter(\.$startTime < range.upperBound)
+		case .displayTimes(let range):
+			fezQuery.filterStarting(in: range)
+		}
+		let upcomingFezzes = try await fezQuery.all()
 		for fez in upcomingFezzes {
 			let fezID = try fez.requireID()
 			var infoStr = "\(fez.title) is starting Soon™"

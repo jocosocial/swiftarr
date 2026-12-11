@@ -410,6 +410,11 @@ struct SwiftarrConfigurator {
 		for warning in Settings.shared.sailing.configurationWarnings() {
 			configLog.warning("Time zone configuration: \(warning)")
 		}
+		// The table or the port timezone may have changed since the stored display times were computed.
+		let refreshed = try await ScheduleDisplayTimes.refresh(on: app.db, using: Settings.shared.timeZoneChanges)
+		if refreshed > 0 {
+			configLog.notice("Recomputed the display times of \(refreshed) schedule items.")
+		}
 	}
 
 	func configureHTTPServer(_ app: Application) throws {
@@ -638,6 +643,9 @@ struct SwiftarrConfigurator {
 	}
 
 	func configureMigrations(_ app: Application) throws {
+		// Keep the stored display times of schedule items current on every save, migrations included.
+		app.databases.middleware.use(EventDisplayTimeMiddleware(), on: .psql)
+		app.databases.middleware.use(FezDisplayTimeMiddleware(), on: .psql)
 
 		// Migration order is important here, particularly for initializing a new database.
 		// First initialize custom enum types. These are custom 'types' for fields (like .string, .int, or .uuid) -- but custom.
@@ -730,6 +738,7 @@ struct SwiftarrConfigurator {
 		app.migrations.add(CreateFezPostReactionSchema(), to: .psql)
 		app.migrations.add(MigratePostLikesToReactions(), to: .psql)
 		app.migrations.add(AddReactionRevisions(), to: .psql)
+		app.migrations.add(AddScheduleDisplayTimes(), to: .psql)
 
 		// At this point the db *schema* should be set, and the rest of these migrations operate on the db's *data*.
 

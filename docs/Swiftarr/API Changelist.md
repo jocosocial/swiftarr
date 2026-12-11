@@ -440,6 +440,8 @@ additive; the existing count fields are unchanged and are now derived from these
 - `FezContentData` and `PersonalEventContentData` `startTime`/`endTime` also accept an ISO 8601 local date-time with no offset (`2027-02-24T14:00`), meaning ship wall clock time on that day. Both must use the same form. Instants work as before.
 - `FezContentData` and `PersonalEventContentData` with an `endTime` before `startTime`, or an invalid wall clock date like `2027-02-30T10:00`, now return 400.
 - `FezData` gains `endTimeZoneID` (nil without an `endTime`); `PersonalEventData` gains `endTimeZoneID`.
+- `FezContentData` and `PersonalEventContentData` gain optional `timeZoneID` and `endTimeZoneID`, the zone each time was read in (send back `FezData.timeZoneID`/`endTimeZoneID` when editing). In the hour repeated when the ship's clocks go back, `timeZoneID` picks which pass; without it a time there means the first pass, unless that has already begun. Unknown zone IDs return 400.
+- LFGs and personal events now last the length between the posted start and end even if the ship's clocks change during them, so the returned `endTime` can differ from the posted end's wall clock by the change.
 - Event `day`, `cruiseday` and `date` filters, and the LFG and personal event `cruiseday` filters, now use the server's day boundary in ship time (default 3 AM). Personal event `cruiseday` previously ran from midnight to 3 AM the next day.
 - `UserNotificationData.nextFollowedEventTime`, `nextJoinedLFGTime` and `EventFeedbackReport.eventTime` are now real instants, like other schedule times.
 - `AnnouncementCreateData.displayUntil` is now read as a real instant, or accepts a ship wall clock like `FezContentData.startTime`.

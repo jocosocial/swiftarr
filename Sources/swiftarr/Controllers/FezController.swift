@@ -134,8 +134,8 @@ struct FezController: APIRouteCollection {
 			.filter(\.$cancelled == false)
 
 		if urlQuery.hidePast ?? true {
-			let searchStartTime = Settings.shared.timeZoneChanges.displayTimeToPortTime().addingTimeInterval(-3600)
-			fezQuery.filter(\.$startTime > searchStartTime)
+			// Real times, so it's right in both passes of an hour the clocks repeat.
+			fezQuery.filter(\.$startDisplayTime > Date().addingTimeInterval(-3600))
 		}
 
 		if let typeFilter = try urlQuery.getTypes() {
@@ -289,8 +289,8 @@ struct FezController: APIRouteCollection {
 		}
 
 		if urlQuery.hidePast ?? false {
-			let searchStartTime = Settings.shared.timeZoneChanges.displayTimeToPortTime().addingTimeInterval(-3600)
-			query.filter(\.$startTime > searchStartTime)
+			// Real times, so it's right in both passes of an hour the clocks repeat.
+			query.filter(\.$startDisplayTime > Date().addingTimeInterval(-3600))
 		}
 
 		if var searchStr = urlQuery.search {
@@ -1456,8 +1456,8 @@ extension FezController {
 		}
 
 		if urlQuery.hidePast ?? false {
-			let searchStartTime = Settings.shared.timeZoneChanges.displayTimeToPortTime().addingTimeInterval(-3600)
-			query.filter(FriendlyFez.self, \.$startTime > searchStartTime)
+			// Real times, so it's right in both passes of an hour the clocks repeat.
+			query.filter(FriendlyFez.self, \.$startDisplayTime > Date().addingTimeInterval(-3600))
 		}
 
 		if let onlyNew = urlQuery.onlynew {
@@ -1572,10 +1572,11 @@ extension FezController {
 			throw Abort(.badRequest, reason: "Cannot create \(data.fezType.lfgLabel) with 0 participants")
 		}
 		let visibility = try resolveVisibilityForCreate(fezType: data.fezType, requested: data.visibility)
-		let portTimes = try data.portTimes(using: Settings.shared.timeZoneChanges)
+		let times = try data.scheduleTimes(using: Settings.shared.timeZoneChanges)
 		let fez = FriendlyFez(owner: creator.userID, fezType: data.fezType, visibility: visibility, title: data.title, info: data.info,
-				location: data.location, startTime: portTimes.startTime, endTime: portTimes.endTime, minCapacity: data.minCapacity,
+				location: data.location, startTime: times.startTime, endTime: times.endTime, minCapacity: data.minCapacity,
 				maxCapacity: data.maxCapacity)
+		fez.startSecondPass = times.startSecondPass
 		fez.participantArray = initialUsers
 		let participantIDs = initialUsers
 		if let firstPost = data.firstPost {
@@ -1669,9 +1670,12 @@ extension FezController {
 		fez.visibility = visibility
 		fez.title = data.title
 		fez.info = data.info
-		let portTimes = try data.portTimes(using: Settings.shared.timeZoneChanges)
-		fez.startTime = portTimes.startTime
-		fez.endTime = portTimes.endTime
+		// An unchanged start keeps the pass it was on, so loading a fez and saving it back doesn't move it.
+		let times = try data.scheduleTimes(using: Settings.shared.timeZoneChanges,
+				existing: fez.startTime.map { ($0, fez.startSecondPass) })
+		fez.startTime = times.startTime
+		fez.startSecondPass = times.startSecondPass
+		fez.endTime = times.endTime
 		fez.location = data.location
 		fez.minCapacity = data.minCapacity
 		fez.maxCapacity = data.maxCapacity

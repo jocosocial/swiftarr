@@ -294,9 +294,9 @@ struct PhotostreamController: APIRouteCollection {
 		// year our schedule data is for), so that we can test getting event placeenames year-round. During cruise week
 		// this translation should no-op.
 		// Search for current events; if we're validating an upload include the event if it ended in the last 5 mins
-		let currentPortTime = Settings.shared.sailing.scheduleReferencePortTime(.cruiseWeek, now: Date())
-		let validationEndTime = forValidation ? currentPortTime - 300.0 : currentPortTime
-		let currentEvents = try await Event.query(on: req.db).filter(\.$startTime <= currentPortTime).filter(\.$endTime > validationEndTime)
+		// Real times, so it's right in both passes of an hour the clocks repeat.
+		let now = Settings.shared.sailing.scheduleReferenceDisplayTime(.cruiseWeek, now: Date())
+		let currentEvents = try await Event.query(on: req.db).filterHappening(at: now, endedWithin: forValidation ? 300 : 0)
 				.filter(\.$eventType != .dining)
 				.joinWithFilter(method: .left, from: \.$id, to: \EventFavorite.$event.$id, otherFilters: 
 				[.value(.path(EventFavorite.path(for: \.$user.$id), schema: EventFavorite.schema), .equal, .bind(user.userID))]).all()

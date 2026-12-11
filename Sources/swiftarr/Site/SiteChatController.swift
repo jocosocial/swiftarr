@@ -58,10 +58,8 @@ struct FezCreateUpdatePageContext: Encodable {
 			groupLabel = fez.fezType.lfgLabel
 			startTime = fez.startTime
 			if let start = fez.startTime, let end = fez.endTime {
-				// Wall clock minutes, as the form posts start + duration as ship wall clock times. Differs from elapsed time if
-				// the ship changes zones during the fez.
-				let tz = Settings.shared.timeZoneChanges
-				minutes = Int(tz.displayTimeToPortTime(end).timeIntervalSince(tz.displayTimeToPortTime(start)) / 60 + 0.01)  // should be 30, 60, 90, etc.
+				// Elapsed minutes: the API keeps an LFG's length when the clocks change during it, and the form posts start + duration.
+				minutes = Int(end.timeIntervalSince(start) / 60 + 0.01)  // should be 30, 60, 90, etc.
 			}
 			minPeople = fez.minParticipants
 			maxPeople = fez.maxParticipants

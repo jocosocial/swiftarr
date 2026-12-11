@@ -89,13 +89,18 @@ func wallClock(_ date: Date, in zone: TimeZone) -> String {
 }
 
 /// Runs the "starting soon" job's once-a-minute tick (on whole minutes, as the scheduled job does) over the six hours around `around`,
-/// and returns the real times of the ticks that would notify an item stored at `stored`. `around` defaults to when the item really starts.
-func reminderTicks(stored: Date, sailing: SailingCalendar, setting: EventNotificationSetting, leadSeconds: Double = 600,
-		around: Date? = nil) -> [Date] {
-	let center = around ?? sailing.timeZoneChanges.portTimeToDisplayTime(stored)
+/// and returns the real times of the ticks that would notify an item stored at `stored` (on the second pass of a repeated hour if
+/// `secondPass`, as an LFG can be). `around` defaults to when the item really starts. Matches as the job's queries do: on the stored
+/// start, or on the stored `startDisplayTime`, which is what `ScheduleDisplayTimes` computes.
+func reminderTicks(stored: Date, secondPass: Bool = false, sailing: SailingCalendar, setting: EventNotificationSetting,
+		leadSeconds: Double = 600, around: Date? = nil) -> [Date] {
+	let display = sailing.timeZoneChanges.portTimeToDisplayTime(stored, secondPass: secondPass)
+	let center = around ?? display
 	let first = (center.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60 - 3 * 3600
 	return stride(from: first, to: first + 6 * 3600, by: 60).map { Date(timeIntervalSinceReferenceDate: $0) }.filter { tick in
-		let upcoming = UserEventNotificationJob.upcomingStarts(now: tick, leadSeconds: leadSeconds, setting: setting, sailing: sailing)
-		return upcoming.candidates.contains(stored) && upcoming.matches(stored)
+		switch UserEventNotificationJob.upcomingStarts(now: tick, leadSeconds: leadSeconds, setting: setting, sailing: sailing) {
+		case .portTimes(let range): return range.contains(stored)
+		case .displayTimes(let range): return range.contains(display)
+		}
 	}
 }

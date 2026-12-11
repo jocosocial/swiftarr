@@ -1515,6 +1515,7 @@ struct AdminController: APIRouteCollection {
 					fez.id = fezData.id
 					// The exported times are already port time; set them directly rather than converting again.
 					fez.startTime = fezData.startTime
+					fez.startSecondPass = fezData.startSecondPass ?? false
 					fez.endTime = fezData.endTime
 					fez.participantArray = [userID]
 					try await req.db.transaction { db in

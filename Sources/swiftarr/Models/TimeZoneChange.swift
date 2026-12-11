@@ -80,6 +80,15 @@ struct CreateTimeZoneChangeSchema: AsyncMigration {
 //   before the change, because that's the night it's scheduled for: Sched always lists the clocks-back item at 1:55 or 1:59 AM,
 //   as the last item of the day. Sched's export reads these times in the port timezone, so for this hour it's an hour later
 //   than the API, as it is for every time while the ship isn't on port time.
+//   LFGs and personal events can be on the second pass instead: `FriendlyFez.startSecondPass` records it (see
+//   `FezContentData.scheduleTimes(using:now:existing:)` for how a posted time gets it).
+//
+// A Sched event ends at its listed clock time; an LFG or personal event keeps the length it was created with. See
+// `portTimesToDisplayTimes(start:end:)` and `displayTimes(start:end:startSecondPass:)`.
+//
+// Display times are also stored, in `Event` and `FriendlyFez`'s `startDisplayTime` and `endDisplayTime`, so queries can compare
+// them with the real time. They're derived data: `ScheduleDisplayTimes` fills them on every save and recomputes them all at startup
+// and whenever this table is reloaded.
 struct TimeZoneChangeSet : Codable {
 	var changePoints: [TimeZoneChange] = []
 
@@ -205,53 +214,90 @@ struct TimeZoneChangeSet : Codable {
 	// the ship's clocks read the stored wall clock, with the skipped and repeated hours resolved as described at the top of this struct.
 	func portTimeToDisplayTime(_ time: Date? = nil) -> Date {
 		let stored = time ?? Date()
-		guard !changePoints.isEmpty else {
-			return stored
-		}
-		// Each segment is a span of time during which the ship is in one zone. Before the first change, it's in the port zone.
-		var segments: [(lower: Date?, upper: Date?, zone: TimeZone)] = [(nil, changePoints[0].startTime, portZone)]
-		for (index, change) in changePoints.enumerated() {
-			let upper = index + 1 < changePoints.count ? changePoints[index + 1].startTime : nil
-			segments.append((change.startTime, upper, zone(for: change) ?? portZone))
-		}
-		let candidates = segments.map { reinterpret(stored, from: portZone, to: $0.zone) }
-		// Segments are in time order, so the first match is the first occurrence of a repeated wall clock.
-		for (segment, candidate) in zip(segments, candidates) {
-			if segment.lower.map({ candidate >= $0 }) ?? true, segment.upper.map({ candidate < $0 }) ?? true {
-				return candidate
-			}
+		// The first occurrence of a repeated wall clock is the first pass.
+		if let first = occurrences(ofPortTime: stored).first {
+			return first
 		}
 		// No segment reads this wall clock, so it's in an hour skipped by a change. Read it in the zone in force before the change,
 		// which lands after the change and so moves it forward.
+		let segments = self.segments
 		for index in 0..<(segments.count - 1) {
-			if let upper = segments[index].upper, candidates[index] >= upper, candidates[index + 1] < upper {
-				return candidates[index]
+			guard let upper = segments[index].upper else { continue }
+			let before = reinterpret(stored, from: portZone, to: segments[index].zone)
+			if before >= upper, reinterpret(stored, from: portZone, to: segments[index + 1].zone) < upper {
+				return before
 			}
 		}
 		return reinterpret(stored, from: portZone, to: tzAtTime(stored))
 	}
 
-	/// The most a display time can differ from its stored port time with this table: the largest difference between the port zone's
-	/// UTC offset and the ship's, checked at both ends of each span between changes. Use it to widen a stored-time query that's
-	/// then filtered by display time.
-	var maxDisplayShift: TimeInterval {
-		var result = 0
-		for (index, change) in changePoints.enumerated() {
-			guard let zone = zone(for: change) else { continue }
-			// The last change stays in force; check it a day on too, in case either zone changes DST after it.
-			let end = index + 1 < changePoints.count ? changePoints[index + 1].startTime : change.startTime.addingTimeInterval(86400)
-			for time in [change.startTime, end.addingTimeInterval(-1)] {
-				result = max(result, abs(zone.secondsFromGMT(for: time) - portZone.secondsFromGMT(for: time)))
+	/// The display time for a stored time, on the given pass if it's in an hour a change repeats. LFGs and personal events record
+	/// the pass (`FriendlyFez.startSecondPass`); Sched events are always on the first.
+	func portTimeToDisplayTime(_ stored: Date, secondPass: Bool) -> Date {
+		if secondPass {
+			let occurrences = occurrences(ofPortTime: stored)
+			if occurrences.count > 1 {
+				return occurrences[1]
 			}
 		}
-		return TimeInterval(result)
+		return portTimeToDisplayTime(stored)
 	}
 
-	/// Converts a stored start and end to display times. If both fall in an hour the ship skips, the start moves forward past the end;
-	/// the end is then clamped to the start, so clients never see (or save back) an item that ends before it starts.
+	/// The spans of time the ship spends in one zone, in time order. Before the first change, it's in the port zone.
+	private var segments: [(lower: Date?, upper: Date?, zone: TimeZone)] {
+		guard let first = changePoints.first else {
+			return [(nil, nil, portZone)]
+		}
+		var result: [(lower: Date?, upper: Date?, zone: TimeZone)] = [(nil, first.startTime, portZone)]
+		for (index, change) in changePoints.enumerated() {
+			let upper = index + 1 < changePoints.count ? changePoints[index + 1].startTime : nil
+			result.append((change.startTime, upper, zone(for: change) ?? portZone))
+		}
+		return result
+	}
+
+	/// The real times at which the ship's clocks read the wall clock stored as `stored`, in time order: one for most times, two in an
+	/// hour a change repeats, and none in an hour a change skips.
+	func occurrences(ofPortTime stored: Date) -> [Date] {
+		segments.compactMap { segment in
+			let candidate = reinterpret(stored, from: portZone, to: segment.zone)
+			guard segment.lower.map({ candidate >= $0 }) ?? true, segment.upper.map({ candidate < $0 }) ?? true else {
+				return nil
+			}
+			return candidate
+		}
+	}
+
+	/// TRUE if the real time `real` is the second time that night the ship's clocks show its wall clock, in an hour a change repeats.
+	func isSecondPass(_ real: Date) -> Bool {
+		let occurrences = occurrences(ofPortTime: displayTimeToPortTime(real))
+		guard occurrences.count > 1 else {
+			return false
+		}
+		return abs(real.timeIntervalSince(occurrences[1])) < abs(real.timeIntervalSince(occurrences[0]))
+	}
+
+	/// The instant at which `zone` reads the wall clock stored as `stored`. Used to read a client's wall clock in the zone the client
+	/// says it's in; that's a real time only if the ship is in `zone` then.
+	func instant(ofPortTime stored: Date, in zone: TimeZone) -> Date {
+		reinterpret(stored, from: portZone, to: zone)
+	}
+
+	/// Converts a Sched event's stored start and end to display times. Each is converted on its own, so the event ends at its listed
+	/// clock time even when the ship changes zone during it: Sched's long items are mostly venue hours ("Quiet Zone until 3 AM").
+	/// If both fall in an hour the ship skips, the start moves forward past the end; the end is then clamped to the start, so clients
+	/// never see (or save back) an item that ends before it starts.
 	func portTimesToDisplayTimes(start: Date, end: Date) -> (start: Date, end: Date) {
 		let displayStart = portTimeToDisplayTime(start)
 		return (displayStart, max(displayStart, portTimeToDisplayTime(end)))
+	}
+
+	/// Converts an LFG's or personal event's stored times to display times. The start is on the pass `startSecondPass` says, in an
+	/// hour a change repeats. The end keeps the item's length, `end - start` as stored, which is the length its creator entered: both
+	/// clients create these as a start time plus a duration. So a one-hour LFG lasts an hour even if the clocks change during it.
+	func displayTimes(start: Date, end: Date?, startSecondPass: Bool) -> (start: Date, end: Date?) {
+		let displayStart = portTimeToDisplayTime(start, secondPass: startSecondPass)
+		return (displayStart, end.map { displayStart.addingTimeInterval(max(0, $0.timeIntervalSince(start))) })
 	}
 
 	// Adjusts the given Date so that it's the same 'clock time' but in the boat's Port timezone. Useful for building queries
