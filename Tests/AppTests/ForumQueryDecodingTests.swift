@@ -62,9 +62,10 @@ struct ForumQueryDecodingTests {
 		for query in ["byself", "byself=true", "byself=1", "byself=on"] {
 			#expect(try decode(ForumPostSearchQuery.self, query, flags: literalTrue).byself == true, "\(query)")
 		}
-		for query in ["byself=false", "byself=garbage", "byself="] {
+		for query in ["byself=false", "byself=0"] {
 			#expect(try decode(ForumPostSearchQuery.self, query, flags: literalTrue).byself != true, "\(query)")
 		}
+		#expect(throws: DecodingError.self) { try decode(ForumPostSearchQuery.self, "byself=garbage", flags: literalTrue) }
 	}
 
 	@Test func postSearchRejectsMalformedIdentifiers() throws {
@@ -104,7 +105,7 @@ struct ForumQueryDecodingTests {
 		#expect(try decode(ForumRecentQuery.self, "start=-5&limit=0").pagination(maxPageSize: 100).start == 0)
 		#expect(try decode(ForumRecentQuery.self, "start=-5&limit=0").pagination(maxPageSize: 100).limit == 1)
 		#expect(try decode(ForumRecentQuery.self, "limit=5000").pagination(maxPageSize: 100).limit == 100)
-		#expect(try decode(ForumRecentQuery.self, "start=99999999999999999999").start == nil)
+		#expect(throws: DecodingError.self) { try decode(ForumRecentQuery.self, "start=99999999999999999999") }
 		let huge = try decode(ForumRecentQuery.self, "start=9000000000000000000").pagination(maxPageSize: 100)
 		#expect(huge.start == Pagination.maxStart)
 		#expect(try decode(ForumRecentQuery.self, "").pagination(maxPageSize: 100, defaultLimit: 20).limit == 20)
