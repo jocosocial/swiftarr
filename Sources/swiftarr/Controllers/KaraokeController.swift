@@ -69,7 +69,7 @@ struct KaraokeController: APIRouteCollection {
 		}
 		var filteringFavorites = false
 		if let user = req.auth.get(UserCacheData.self) {
-			if let fav = filters.favorite, fav.lowercased() == "true" {
+			if filters.favorite == true {
 				songQuery.join(KaraokeFavorite.self, on: \KaraokeSong.$id == \KaraokeFavorite.$song.$id)
 					.filter(KaraokeFavorite.self, \.$user.$id == user.userID)
 				filteringFavorites = true
@@ -91,7 +91,7 @@ struct KaraokeController: APIRouteCollection {
 			}
 		}
 		else {
-			if let fav = filters.favorite, fav.lowercased() == "true" {
+			if filters.favorite == true {
 				throw Abort(.badRequest, reason: "Must be logged in to view favorites")
 			}
 		}

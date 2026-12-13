@@ -288,16 +288,16 @@ struct MessagePostContext: Encodable {
 	/// which the moderation views append to their Edit links. It is deliberately not inferred from the
 	/// user's access level: a moderator editing one of their own posts from the forum is an ordinary
 	/// edit and should return to the forum, not to the moderation view.
-	enum EditIntent: String {
+	enum EditIntent: String, Codable {
 		/// The user reached the edit form the ordinary way, from the content itself.
 		case normal
 		/// The user reached the edit form from a moderation view, and should be returned there.
 		case modEdit
 
-		/// Reads the intent from a request's `intent` query parameter. An absent or unrecognized
-		/// value is `.normal`, so a hand-edited URL cannot do anything but the default.
-		init(_ req: Request) {
-			self = (try? req.decodeQuery(SiteEditIntentQuery.self))?.intent.flatMap(EditIntent.init(rawValue:)) ?? .normal
+		/// Reads the intent from a request's `intent` query parameter. An absent value is `.normal`;
+		/// an unrecognized one is a 400.
+		init(_ req: Request) throws {
+			self = try req.decodeQuery(SiteEditIntentQuery.self).intent ?? .normal
 		}
 	}
 

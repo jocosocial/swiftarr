@@ -37,7 +37,7 @@ struct SiteKaraokeController: SiteControllerUtils {
 	func karaokePageHandler(_ req: Request) async throws -> View {
 		let pageQuery = try req.decodeQuery(SiteKaraokePageQuery.self)
 		let searchStr = pageQuery.search ?? ""
-		let favorite = pageQuery.favorite != nil
+		let favorite = pageQuery.favorite == true
 		if !searchStr.isEmpty || favorite {
 			// Show filtered results, either favorites or a search string.
 			var isKaraokeMgr = false

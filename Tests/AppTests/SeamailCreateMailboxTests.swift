@@ -49,8 +49,8 @@ class SeamailCreateMailboxTests: XCTestCase {
 	func testMailboxComesFromTheQueryParameter() async throws {
 		let app = try await Application.make(.testing)
 
-		func mailbox(for url: String) -> SeamailCreateMailbox {
-			SeamailCreateMailbox(
+		func mailbox(for url: String) throws -> SeamailCreateMailbox {
+			try SeamailCreateMailbox(
 				Request(
 					application: app,
 					method: .GET,
@@ -60,18 +60,18 @@ class SeamailCreateMailboxTests: XCTestCase {
 			)
 		}
 
-		let asModerator = mailbox(for: "/seamail/create?foruser=moderator")
+		let asModerator = try mailbox(for: "/seamail/create?foruser=moderator")
 		XCTAssertTrue(asModerator.postAsModerator)
 		XCTAssertFalse(asModerator.postAsTwitarrTeam)
 		XCTAssertEqual(asModerator.postSuccessURL, "/seamail?foruser=moderator")
 
-		let asTwitarrTeam = mailbox(for: "/seamail/create?foruser=twitarrteam")
+		let asTwitarrTeam = try mailbox(for: "/seamail/create?foruser=twitarrteam")
 		XCTAssertTrue(asTwitarrTeam.postAsTwitarrTeam)
 		XCTAssertEqual(asTwitarrTeam.postSuccessURL, "/seamail?foruser=twitarrteam")
 
-		XCTAssertFalse(mailbox(for: "/seamail/create").postAsModerator)
-		XCTAssertFalse(mailbox(for: "/seamail/create?foruser=").postAsModerator)
-		XCTAssertFalse(mailbox(for: "/seamail/create?foruser=moderatorx").postAsModerator)
+		XCTAssertFalse(try mailbox(for: "/seamail/create").postAsModerator)
+		XCTAssertFalse(try mailbox(for: "/seamail/create?foruser=").postAsModerator)
+		XCTAssertFalse(try mailbox(for: "/seamail/create?foruser=moderatorx").postAsModerator)
 
 		try await app.asyncShutdown()
 	}

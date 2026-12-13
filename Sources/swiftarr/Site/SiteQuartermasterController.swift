@@ -286,9 +286,9 @@ struct QuartermasterCreateUpdatePageContext: Encodable {
 	// Maps a `?from=` query value to where the ajax form should send the browser next. The value is
 	// either a `QuartermasterListPageContext.QMTab` raw value (edited from a list page: return to
 	// that tab) or a Quartermaster item ID (edited from that item's own detail page: return there).
-	// Falls back to Owned when the param is missing or unrecognized.
-	private static func successURL(from req: Request) -> String {
-		switch (try? req.decodeQuery(SiteQuartermasterFromQuery.self))?.from {
+	// Falls back to Owned when the param is missing or isn't a recognized tab or item ID.
+	private static func successURL(from req: Request) throws -> String {
+		switch try req.decodeQuery(SiteQuartermasterFromQuery.self).from {
 			case "have": return "/quartermaster"
 			case "need": return "/quartermaster/need"
 			case .some(let itemID) where UUID(uuidString: itemID) != nil: return "/quartermaster/\(itemID)"
@@ -298,19 +298,17 @@ struct QuartermasterCreateUpdatePageContext: Encodable {
 
 	// Create: empty header, one blank starting row, name shown by default. The category dropdown
 	// preselects to whichever of Have/Need the caller followed the "Add Item(s)" link from, via an
-	// optional `?category=` query param; an absent or invalid value falls back to the "have" default.
+	// optional `?category=` query param; an absent value falls back to the "have" default and an invalid one is a 400.
 	init(_ req: Request) throws {
 		trunk = .init(req, title: "Add Quartermastarr Item(s)", tab: .quartermaster)
 		pageTitle = "Add Item(s)"
 		formAction = "/quartermaster/create"
-		if let requestedCategory = try req.decodeQuery(SiteQuartermasterCategoryQuery.self).category,
-			let parsedCategory = try? QuartermasterCategory.fromAPIString(requestedCategory)
-		{
-			category = parsedCategory.rawValue
+		if let requestedCategory = try req.decodeQuery(SiteQuartermasterCategoryQuery.self).category {
+			category = requestedCategory.rawValue
 		}
 		items = [ItemRow(itemName: "", itemDescription: "")]
 		isEdit = false
-		successURL = Self.successURL(from: req)
+		successURL = try Self.successURL(from: req)
 	}
 
 	// Edit: prefill everything from the existing item; exactly one row, locked.
@@ -331,7 +329,7 @@ struct QuartermasterCreateUpdatePageContext: Encodable {
 			hasImage: !imageFilename.isEmpty
 		)]
 		isEdit = true
-		successURL = Self.successURL(from: req)
+		successURL = try Self.successURL(from: req)
 	}
 }
 

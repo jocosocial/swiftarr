@@ -45,7 +45,7 @@ struct BoardgameController: APIRouteCollection {
 		if let search = filters.search {
 			query.fullTextFilter(\.$gameName, search)
 		}
-		if let fav = filters.favorite, fav.lowercased() == "true", let user = user {
+		if filters.favorite == true, let user = user {
 			query.join(BoardgameFavorite.self, on: \Boardgame.$id == \BoardgameFavorite.$boardgame.$id)
 				.filter(BoardgameFavorite.self, \.$user.$id == user.userID)
 		}

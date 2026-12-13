@@ -75,8 +75,8 @@ struct EventController: APIRouteCollection {
 	/// - Returns: An array of `EventData` containing filtered events.
 	func eventsHandler(_ req: Request) async throws -> [EventData] {
 		let options = try req.decodeQuery(EventsQuery.self)
-		let dateParam = try Date.fromQuerySeconds(options.date, parameter: "date")
-		let timeParam = try Date.fromQuerySeconds(options.time, parameter: "time")
+		let dateParam = options.date
+		let timeParam = options.time
 		let query = Event.query(on: req.db).sort(\.$startTime, .ascending)
 		if !Settings.shared.disabledFeatures.isFeatureDisabled(.performers) {
 			query.with(\.$performers)

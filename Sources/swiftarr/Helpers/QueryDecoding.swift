@@ -89,20 +89,6 @@ enum QueryDecoding {
 	}
 }
 
-extension Date {
-	/// Parses a date query parameter given as seconds since 1970, the form Vapor's URL query decoder accepts for a `Date`.
-	/// Returns nil if the parameter is absent; throws a 400 if it isn't a number.
-	static func fromQuerySeconds(_ value: String?, parameter: String) throws -> Date? {
-		guard let value = value else {
-			return nil
-		}
-		guard let seconds = Double(value) else {
-			throw Abort(.badRequest, reason: "\(parameter) must be a number of seconds since 1970.")
-		}
-		return Date(timeIntervalSince1970: seconds)
-	}
-}
-
 extension SortDirection {
 	/// The Fluent equivalent, for passing to `sort()`.
 	var queryDirection: DatabaseQuery.Sort.Direction {
@@ -114,8 +100,10 @@ extension SortDirection {
 }
 
 extension Request {
-	/// The `foruser` URL query parameter naming a privileged mailbox, if any.
+	/// The `foruser` URL query parameter naming a privileged mailbox, if any. Throws a 400 if the query can't be decoded.
 	var forUser: String? {
-		return (try? decodeQuery(ForUserQuery.self))?.foruser
+		get throws {
+			return try decodeQuery(ForUserQuery.self).foruser
+		}
 	}
 }

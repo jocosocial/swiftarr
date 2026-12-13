@@ -40,9 +40,9 @@ public struct ForumCategoryForumsQuery: Content, PaginatedQuery {
 	/// The max number of entries to return. Defaults to 50. Clamped to a max value set in Settings.
 	var limit: Int?
 	/// Only return threads before this time, given as seconds since 1970 (fractions allowed).
-	var beforedate: String?
+	var beforedate: Date?
 	/// Only return threads after this time, given as seconds since 1970 (fractions allowed).
-	var afterdate: String?
+	var afterdate: Date?
 }
 
 /// Filters, sorting, and paging for searching forums across all categories the user can access.
@@ -152,7 +152,7 @@ public struct ForumPostSearchQuery: Content, PaginatedQuery {
 	/// Confines the search to posts in this forum.
 	var forum: UUID?
 	/// Confines the search to posts in the forum category with this ID.
-	var category: String?
+	var category: UUID?
 	/// Matches posts created by this user ID. Moderators only.
 	var creatorid: UUID?
 	/// The index into the list of posts to start returning results. 0 for the first item, which is the default.
@@ -196,9 +196,9 @@ public struct ForumThreadQuery: Content, PaginatedQuery {
 /// Array parameters repeat the key (`?type=a&type=b`).
 public struct FezListQuery: Content, PaginatedQuery {
 	/// Only return chats of these types.
-	var type: [String] = []
+	var type: [FezType] = []
 	/// Don't return chats of these types.
-	var excludetype: [String] = []
+	var excludetype: [FezType] = []
 	/// Shorthand to include (true) or exclude (false) all the LFG types.
 	var lfgtypes: Bool?
 	/// Only return chats with unread messages (true), or only chats without (false).
@@ -285,7 +285,7 @@ public struct KaraokeSongsQuery: Content, PaginatedQuery {
 	/// starts with that letter, or a number.
 	var search: String?
 	/// Send `true` to only return songs favorited by the current user. Requires being logged in.
-	var favorite: String?
+	var favorite: Bool?
 	/// Offset from the start of the results.
 	var start: Int?
 	/// The maximum number of songs to return. Defaults to 50. Clamped to a max value set in Settings.
@@ -311,7 +311,7 @@ public struct BoardgameListQuery: Content, PaginatedQuery {
 	/// Only show boardgames whose title contains this string.
 	var search: String?
 	/// Send `true` to only return games favorited by the current user.
-	var favorite: String?
+	var favorite: Bool?
 	/// Offset from the start of the results.
 	var start: Int?
 	/// The maximum number of games to return. Defaults to 50. Clamped to a max value set in Settings.
@@ -325,7 +325,7 @@ public struct BoardgameListQuery: Content, PaginatedQuery {
 /// A `category` that isn't a recognized value is rejected.
 public struct QuartermasterListQuery: Content, PaginatedQuery {
 	/// Filter to items in this category. Case-insensitive; `have` or `need`.
-	var category: String?
+	var category: QuartermasterCategory?
 	/// Full-text search string. Matches item name, description, and location.
 	var search: String?
 	/// If true, only return items owned by the current user.
@@ -367,9 +367,9 @@ public struct EventsQuery: Content {
 	/// A day of the week name such as `sun` or `1sa`; only the first three characters are significant.
 	var day: String?
 	/// A date, as seconds since 1970. Returns events on that day in the ship's time zone.
-	var date: String?
+	var date: Date?
 	/// A time, as seconds since 1970. Returns events in progress at that time.
-	var time: String?
+	var time: Date?
 	/// Pass `shadow` to only return shadow events; any other value excludes them.
 	var type: String?
 	/// Only return events whose title or info contains this string.
@@ -469,8 +469,26 @@ public struct BulkPerformerApplyQuery: Content {
 ///
 /// Required by (as URL query): `GET /api/v3/admin/clients`
 public struct ClientAppListQuery: Content {
-	/// `web`, `ios`, `android`, or `other` to only return apps available on that platform. `all` or no value returns every app.
-	var platform: String?
+	/// `web`, `ios`, `android`, or `other` (any letter case) to only return apps available on that platform. `all`, an empty
+	/// value, or no value returns every app.
+	var platform: ClientAppPlatform?
+}
+
+extension ClientAppListQuery {
+	public init(from decoder: Decoder) throws {
+		let string = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(String.self, forKey: .platform)
+		switch string?.lowercased() {
+		case nil, "", "all":
+			platform = nil
+		case let lc?:
+			guard let parsed = ClientAppPlatform(rawValue: lc) else {
+				throw DecodingError.dataCorrupted(
+					.init(codingPath: decoder.codingPath, debugDescription: "Unknown platform value '\(string ?? "")'.")
+				)
+			}
+			platform = parsed
+		}
+	}
 }
 
 /// Cruise day shift for comparing daily themes against the schedule.
@@ -502,11 +520,11 @@ public struct DailyThemeScheduleApplyQuery: Content {
 /// An unknown `type` value is rejected.
 public struct AuditLogQuery: Content, PaginatedQuery {
 	/// Only entries at or after this time, in seconds since 1970.
-	var since: String?
+	var since: Date?
 	/// Only entries before this time, in seconds since 1970.
-	var until: String?
+	var until: Date?
 	/// Only entries of these `AuditEventType`s. Repeat the key for several.
-	var type: [String]?
+	var type: [AuditEventType]?
 	/// The index of the first entry to return.
 	var start: Int?
 	/// The maximum number of entries to return. Defaults to 50, up to 200.
@@ -527,10 +545,10 @@ public struct ScheduleChangeApplyQuery: Content {
 ///
 /// Required by (as URL query): `GET /api/v3/communitysupport/reports`
 ///
-/// An empty `status` value means no filter. An unknown status is rejected.
+/// An unknown status is rejected.
 public struct CommunitySupportReportsQuery: Content, PaginatedQuery {
 	/// Only reports with these statuses: `new`, `inProgress`, `resolved`, or `infoOnly`. Repeat the key for several.
-	var status: [String]?
+	var status: [CommunitySupportReportStatus]?
 	/// The index of the first report to return.
 	var start: Int?
 	/// The maximum number of reports to return. Defaults to 50, up to 200.

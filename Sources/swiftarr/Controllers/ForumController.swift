@@ -223,7 +223,7 @@ struct ForumController: APIRouteCollection {
 			_ = countQuery.sort(Event.self, \Event.$startTime, orderDirection ?? .ascending)
 				.sort(Event.self, \Event.$title, orderDirection ?? .ascending)
 		}
-		if let beforeDate = try Date.fromQuerySeconds(urlQuery.beforedate, parameter: "beforedate") {
+		if let beforeDate = urlQuery.beforedate {
 			if dateFilterUsesUpdate {
 				countQuery.filter(\.$lastPostTime < beforeDate)
 			}
@@ -231,7 +231,7 @@ struct ForumController: APIRouteCollection {
 				countQuery.filter(\.$createdAt < beforeDate)
 			}
 		}
-		else if let afterDate = try Date.fromQuerySeconds(urlQuery.afterdate, parameter: "afterdate") {
+		else if let afterDate = urlQuery.afterdate {
 			if dateFilterUsesUpdate {
 				countQuery.filter(\.$lastPostTime > afterDate)
 			}
@@ -768,10 +768,7 @@ struct ForumController: APIRouteCollection {
 			}
 			query.filter(.sql(SQLColumn("id", table: ForumPost.schema), SQLBinaryOperator.in, reactedPostIDs))
 		}
-		if let categoryStr = urlQuery.category {
-			guard let categoryID = UUID(categoryStr) else {
-				throw Abort(.badRequest, reason: "category parameter requires a valid UUID")
-			}
+		if let categoryID = urlQuery.category {
 			// Depends on `.join(Forum.self, on: \ForumPost.$forum.$id == \Forum.$id)`, above
 			query = query.filter(Forum.self, \.$category.$id == categoryID)
 		}

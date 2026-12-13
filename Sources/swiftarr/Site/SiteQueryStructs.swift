@@ -17,7 +17,7 @@ struct SiteDayPlannerQuery: Content {
 /// Search, favorites, and history search for the karaoke page. `favorite` counts as set whenever it has a value.
 struct SiteKaraokePageQuery: Content {
 	var search: String?
-	var favorite: String?
+	var favorite: Bool?
 	var searchhistory: String?
 }
 
@@ -34,7 +34,7 @@ struct SiteForumThreadPageQuery: Content {
 
 /// The `intent` of an edit form.
 struct SiteEditIntentQuery: Content {
-	var intent: String?
+	var intent: MessagePostContext.EditIntent?
 }
 
 /// Deck number for the ship map page.
@@ -66,12 +66,15 @@ struct SiteQuartermasterFromQuery: Content {
 
 /// The category the Quartermaster create form preselects.
 struct SiteQuartermasterCategoryQuery: Content {
-	var category: String?
+	var category: QuartermasterCategory?
 }
 
 /// Status filter for the Community Support reports page.
 struct SiteCommunitySupportStatusQuery: Content {
+	/// The status filter form submits an empty value for "All statuses".
 	var status: String?
+	var start: Int?
+	var limit: Int?
 }
 
 /// Filters for the event feedback reports page.

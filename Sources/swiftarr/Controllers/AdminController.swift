@@ -93,7 +93,7 @@ struct AdminController: APIRouteCollection {
 	///   `all` or no parameter returns every app.
 	/// - Returns: `[ClientAppData]`
 	func clientAppListHandler(_ req: Request) async throws -> [ClientAppData] {
-		let platform = try ClientAppPlatform.fromAPIString(try req.decodeQuery(ClientAppListQuery.self).platform)
+		let platform = try req.decodeQuery(ClientAppListQuery.self).platform
 		let apps = try await ClientApp.query(on: req.db).sort(\.$sortName).sort(\.$name).all()
 		return try apps.filter { platform == nil || $0.platforms.contains(platform!) }.map { try ClientAppData($0) }
 	}
@@ -463,19 +463,13 @@ struct AdminController: APIRouteCollection {
 		let urlQuery = try req.decodeQuery(AuditLogQuery.self)
 		let pagination = urlQuery.pagination(maxPageSize: 200)
 		let query = AuditLogEntry.query(on: req.db)
-		if let since = try Date.fromQuerySeconds(urlQuery.since, parameter: "since") {
+		if let since = urlQuery.since {
 			query.filter(\.$createdAt >= since)
 		}
-		if let until = try Date.fromQuerySeconds(urlQuery.until, parameter: "until") {
+		if let until = urlQuery.until {
 			query.filter(\.$createdAt < until)
 		}
-		if let typeStrings = urlQuery.type?.filter({ !$0.isEmpty }), !typeStrings.isEmpty {
-			let types = try typeStrings.map { str -> AuditEventType in
-				guard let type = AuditEventType(rawValue: str) else {
-					throw Abort(.badRequest, reason: "Unknown audit event type '\(str)'.")
-				}
-				return type
-			}
+		if let types = urlQuery.type, !types.isEmpty {
 			query.filter(\.$eventType ~~ types)
 		}
 		let total = try await query.count()

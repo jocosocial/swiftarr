@@ -98,23 +98,22 @@ enum FezType: String, CaseIterable, Codable {
 		}
 	}
 
-	/// This gives us a bit more control than `init(rawValue:)`. Since the strings for FezTypes are part of the API (specifically, they're URL query values),
-	/// they should be somewhat abstracted from internal representation.
-	/// URL Parameters that take a FezType string should use this function to make a `FezType` from the input.
-	static func fromAPIString(_ str: String) throws -> Self {
-		let lcString = str.lowercased()
-		if lcString == "private" {
-			return .closed
+	/// Decodes from the raw value, case-insensitively, and also accepts the aliases `private` (for `closed`),
+	/// `privateevent`, and `personalevent`. Anything else is a decoding error, which Vapor turns into a 400.
+	init(from decoder: Decoder) throws {
+		let string = try decoder.singleValueContainer().decode(String.self)
+		let lcString = string.lowercased()
+		switch lcString {
+		case "private": self = .closed
+		case "privateevent": self = .privateEvent
+		case "personalevent": self = .personalEvent
+		default:
+			guard let result = FezType(rawValue: lcString) else {
+				throw DecodingError.dataCorrupted(
+					.init(codingPath: decoder.codingPath, debugDescription: "Unknown fezType value '\(string)'.")
+				)
+			}
+			self = result
 		}
-		else if lcString == "privateevent" {
-			return .privateEvent
-		}
-		else if lcString == "personalevent" {
-			return .personalEvent
-		}
-		if let result = FezType(rawValue: lcString) {
-			return result
-		}
-		throw Abort(.badRequest, reason: "Unknown fezType parameter value.")
 	}
 }

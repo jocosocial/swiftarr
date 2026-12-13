@@ -94,15 +94,7 @@ struct CommunitySupportController: APIRouteCollection {
 		let urlQuery = try req.decodeQuery(CommunitySupportReportsQuery.self)
 		let pagination = urlQuery.pagination(maxPageSize: 200)
 		let query = CommunitySupportReport.query(on: req.db)
-		// An empty value (the web form's "All statuses" option) means no filter.
-		let statusStrings: [String] = (urlQuery.status ?? []).filter { !$0.isEmpty }
-		if !statusStrings.isEmpty {
-			let statuses = try statusStrings.map { string -> CommunitySupportReportStatus in
-				guard let status = CommunitySupportReportStatus(rawValue: string) else {
-					throw Abort(.badRequest, reason: "Unknown status value '\(string)'.")
-				}
-				return status
-			}
+		if let statuses = urlQuery.status, !statuses.isEmpty {
 			query.filter(\.$status ~~ statuses)
 		}
 		let total = try await query.count()

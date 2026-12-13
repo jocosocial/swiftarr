@@ -67,7 +67,7 @@ struct QuartermasterController: APIRouteCollection {
 		if urlQuery.mine == true {
 			query.filter(\.$owner.$id == cacheUser.userID)
 		}
-		if let cat = try urlQuery.getCategory() {
+		if let cat = urlQuery.category {
 			query.filter(\.$category == cat)
 		}
 		if var searchStr = urlQuery.search {
@@ -323,13 +323,5 @@ struct QuartermasterController: APIRouteCollection {
 		let data = try req.content.decode(ReportData.self)
 		let item = try await findItem(on: req)
 		return try await item.fileReport(submitter: submitter, submitterMessage: data.message, on: req)
-	}
-}
-
-extension QuartermasterListQuery {
-	/// Parses the optional `category` string into a `QuartermasterCategory`.
-	/// Returns `nil` when the parameter was not supplied; throws 400 on unknown values.
-	func getCategory() throws -> QuartermasterCategory? {
-		return try category.map { try QuartermasterCategory.fromAPIString($0) }
 	}
 }

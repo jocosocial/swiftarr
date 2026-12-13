@@ -74,7 +74,7 @@ struct FezController: APIRouteCollection {
 	/// **URL Query Parameters:**
 	///
 	/// * `?cruiseday=INT` - Only return fezzes occuring on this day of the cruise. Embarkation Day is day 0.
-	/// * `?type=STRING` - Only return fezzes of this type, there STRING is a `FezType.fromAPIString()` string.
+	/// * `?type=STRING` - Only return fezzes of this type, where STRING is a `FezType` string.
 	/// * `?start=INT` - The offset to the first result to return in the filtered + sorted array of results.
 	/// * `?limit=INT` - The maximum number of fezzes to return; defaults to 50.
 	/// - `?hidepast=BOOLEAN` - Show fezzes that started more than one hour in the past. For this endpoint, this defaults to TRUE.
@@ -96,7 +96,7 @@ struct FezController: APIRouteCollection {
 			fezQuery.filter(\.$startTime > searchStartTime)
 		}
 
-		if let typeFilter = try urlQuery.getTypes() {
+		if let typeFilter = urlQuery.getTypes() {
 			fezQuery.filter(\.$fezType ~~ typeFilter)
 		}
 		if let dayFilter = urlQuery.cruiseday {
@@ -207,10 +207,10 @@ struct FezController: APIRouteCollection {
 		if cacheUser.preregistrationApplies {
 			query.filter(\.$fezType ~~ FezType.preregistrationTypes)
 		}
-		if let includeTypes = try urlQuery.getTypes() {
+		if let includeTypes = urlQuery.getTypes() {
 			query.filter(\.$fezType ~~ includeTypes)
 		}
-		else if let excludeTypes = try urlQuery.getExcludeTypes() {
+		else if let excludeTypes = urlQuery.getExcludeTypes() {
 			query.filter(\.$fezType !~ excludeTypes)
 		}
 		if urlQuery.favorite == true {
@@ -1400,10 +1400,10 @@ extension FezController {
 				.custom("@>"),
 				DatabaseQuery.Value.custom("ARRAY['\(unsafeRaw: effectiveUser.userID.uuidString)']::uuid[]" as SQLQueryString)
 			)
-		if let includeTypes = try urlQuery.getTypes() {
+		if let includeTypes = urlQuery.getTypes() {
 			query.filter(FriendlyFez.self, \.$fezType ~~ includeTypes)
 		}
-		else if let excludeTypes = try urlQuery.getExcludeTypes() {
+		else if let excludeTypes = urlQuery.getExcludeTypes() {
 			query.filter(FriendlyFez.self, \.$fezType !~ excludeTypes)
 		}
 
@@ -2037,8 +2037,8 @@ extension FezController {
 }
 
 extension FezListQuery {
-	func getTypes() throws -> [FezType]? {
-		var includeTypes = try type.map { try FezType.fromAPIString($0) }
+	func getTypes() -> [FezType]? {
+		var includeTypes = type
 		if lfgtypes == true {
 			includeTypes.append(contentsOf: FezType.lfgTypes)
 		}
@@ -2046,8 +2046,8 @@ extension FezListQuery {
 		return includeTypes.count > 0 ? includeTypes : nil
 	}
 
-	func getExcludeTypes() throws -> [FezType]? {
-		var excludeTypes = try excludetype.map { try FezType.fromAPIString($0) }
+	func getExcludeTypes() -> [FezType]? {
+		var excludeTypes = excludetype
 		if lfgtypes == false {
 			excludeTypes.append(contentsOf: FezType.lfgTypes)
 		}

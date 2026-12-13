@@ -72,8 +72,8 @@ struct ForumQueryDecodingTests {
 		for query in ["mentionid=nope", "forum=x", "creatorid=y"] {
 			#expect(throws: DecodingError.self, "\(query)") { try decode(ForumPostSearchQuery.self, query, flags: literalTrue) }
 		}
-		// category stays a string so the handler can report it with its own message.
-		#expect(try decode(ForumPostSearchQuery.self, "category=nope").category == "nope")
+		#expect(throws: DecodingError.self) { try decode(ForumPostSearchQuery.self, "category=nope") }
+		#expect(try decode(ForumPostSearchQuery.self, "category=\(catA)").category == catA)
 	}
 
 	@Test func invalidSortAndOrderAreRejected() throws {
@@ -119,10 +119,12 @@ struct ForumQueryDecodingTests {
 	}
 
 	@Test func dateParametersUseSecondsSince1970() throws {
-		let query = try decode(ForumCategoryForumsQuery.self, "beforedate=1700000000.5&afterdate=nope")
-		#expect(try Date.fromQuerySeconds(query.beforedate, parameter: "beforedate") == Date(timeIntervalSince1970: 1_700_000_000.5))
-		#expect(throws: Abort.self) { try Date.fromQuerySeconds(query.afterdate, parameter: "afterdate") }
-		#expect(try Date.fromQuerySeconds(nil, parameter: "x") == nil)
+		let query = try decode(ForumCategoryForumsQuery.self, "beforedate=1700000000.5")
+		#expect(query.beforedate == Date(timeIntervalSince1970: 1_700_000_000.5))
+		#expect(query.afterdate == nil)
+		#expect(throws: DecodingError.self) { try decode(ForumCategoryForumsQuery.self, "afterdate=nope") }
+		#expect(throws: DecodingError.self) { try decode(EventsQuery.self, "date=tomorrow") }
+		#expect(try decode(AuditLogQuery.self, "since=1700000000").since == Date(timeIntervalSince1970: 1_700_000_000))
 	}
 
 	@Test func caseInsensitiveFlagRules() throws {
@@ -148,11 +150,32 @@ struct ForumQueryDecodingTests {
 	}
 
 	@Test func fezListQueryRejectsMalformedCruiseDay() throws {
-		let query = try decode(FezListQuery.self, "type=a&type=b&cruiseday=3&lfgtypes")
-		#expect(query.type == ["a", "b"])
+		let query = try decode(FezListQuery.self, "type=Activity&type=private&type=privateevent&cruiseday=3&lfgtypes")
+		#expect(query.type == [.activity, .closed, .privateEvent])
+		#expect(throws: DecodingError.self) { try decode(FezListQuery.self, "type=bogus") }
+		#expect(throws: DecodingError.self) { try decode(FezListQuery.self, "excludetype=bogus") }
 		#expect(query.cruiseday == 3)
 		#expect(query.lfgtypes == true)
 		#expect(throws: DecodingError.self) { try decode(FezListQuery.self, "cruiseday=soon") }
 		#expect(throws: DecodingError.self) { try decode(FezListQuery.self, "limit=x") }
+	}
+
+	@Test func realTypesRejectUnknownValues() throws {
+		#expect(try decode(QuartermasterListQuery.self, "category=HAVE").category == .have)
+		#expect(throws: DecodingError.self) { try decode(QuartermasterListQuery.self, "category=want") }
+		#expect(try decode(AuditLogQuery.self, "type=roleGranted&type=settingsChanged").type == [.roleGranted, .settingsChanged])
+		#expect(throws: DecodingError.self) { try decode(AuditLogQuery.self, "type=nope") }
+		#expect(try decode(CommunitySupportReportsQuery.self, "status=new&status=resolved").status == [.new, .resolved])
+		#expect(throws: DecodingError.self) { try decode(CommunitySupportReportsQuery.self, "status=bogus") }
+		#expect(try decode(KaraokeSongsQuery.self, "favorite=true").favorite == true)
+		#expect(throws: DecodingError.self) { try decode(BoardgameListQuery.self, "favorite=maybe") }
+	}
+
+	@Test func clientAppPlatformFilter() throws {
+		for query in ["", "platform=", "platform=all", "platform=ALL"] {
+			#expect(try decode(ClientAppListQuery.self, query).platform == nil, "\(query)")
+		}
+		#expect(try decode(ClientAppListQuery.self, "platform=iOS").platform == .ios)
+		#expect(throws: DecodingError.self) { try decode(ClientAppListQuery.self, "platform=windows") }
 	}
 }

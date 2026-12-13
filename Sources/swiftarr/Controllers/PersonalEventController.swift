@@ -54,7 +54,7 @@ struct PersonalEventController: APIRouteCollection {
 			throw Abort(.badRequest, reason: "Cannot specify both parameters 'joined' and 'owned'.")
 		}
 		var fezQuery = try req.decodeQuery(FezListQuery.self)
-		fezQuery.type = FezType.privateEventTypes.map { $0.rawValue }
+		fezQuery.type = FezType.privateEventTypes
 		fezQuery.excludetype = []
 		fezQuery.lfgtypes = nil
 		let fezList =

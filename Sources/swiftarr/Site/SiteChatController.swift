@@ -399,7 +399,7 @@ struct SiteFriendlyFezController: SiteControllerUtils {
 				if fez.owner.userID == cacheUser.userID, fez.fezType != .personalEvent {
 					share = ShareContext(fez)
 				}
-				post = .init(forType: .fezPost(fez), foruser: req.forUser)
+				post = .init(forType: .fezPost(fez), foruser: try req.forUser)
 				paginator = PaginatorContext(
 					start: 0,
 					total: 40,

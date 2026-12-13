@@ -40,7 +40,7 @@ struct ForumPageContext: Encodable {
 		self.post = .init(
 			forType: .forumPost(forum.forumID.uuidString),
 			userRoles: userRoles,
-			foruser: req.forUser
+			foruser: try req.forUser
 		)
 		if cat.count > 0 {
 			category = cat[0]
@@ -161,7 +161,7 @@ extension ForumPostSearchQuery {
 		if let _ = byself { elements.append(URLQueryItem(name: "byself", value: "true")) }
 		if let _ = bookmarked { elements.append(URLQueryItem(name: "bookmarked", value: "true")) }
 		if let forum = forum { elements.append(URLQueryItem(name: "forum", value: forum.uuidString)) }
-		if let category = category { elements.append(URLQueryItem(name: "category", value: category)) }
+		if let category = category { elements.append(URLQueryItem(name: "category", value: category.uuidString)) }
 		let newOffset = max(startOffset ?? start ?? 0, 0)
 		if newOffset != 0 { elements.append(URLQueryItem(name: "start", value: String(newOffset))) }
 		if let limit = limit { elements.append(URLQueryItem(name: "limit", value: String(limit))) }
@@ -429,7 +429,7 @@ struct SiteForumController: SiteControllerUtils {
 				self.post = .init(
 					forType: .forum(catID),
 					userRoles: userRoles,
-					foruser: req.forUser
+					foruser: try req.forUser
 				)
 				if cat.count > 0 {
 					category = cat[0]
@@ -791,7 +791,7 @@ struct SiteForumController: SiteControllerUtils {
 				self.post = .init(
 					forType: .forumPostEdit(post),
 					userRoles: req.auth.get(UserCacheData.self)?.userRoles,
-					editIntent: .init(req)
+					editIntent: try .init(req)
 				)
 			}
 		}
