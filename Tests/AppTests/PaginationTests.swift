@@ -45,7 +45,7 @@ class PaginationTests {
 			url: URI(string: "/?start=12&limit=201"),
 			on: app.eventLoopGroup.next()
 		)
-		let pagination = Pagination(on: req, defaultLimit: 30, maxPageSize: 200)
+		let pagination = try! req.decodeQuery(PaginationQuery.self).pagination(maxPageSize: 200, defaultLimit: 30)
 		#expect(pagination.start == 12)
 		#expect(pagination.limit == 200)
 		#expect(pagination.range == 12..<212)
