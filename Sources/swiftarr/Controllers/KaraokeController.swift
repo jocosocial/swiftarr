@@ -43,18 +43,8 @@ struct KaraokeController: APIRouteCollection {
 	///
 	/// - Returns: `KaraokeSongResponseData`
 	func getKaraokeSongs(_ req: Request) async throws -> KaraokeSongResponseData {
-		struct SongQueryOptions: Decodable {
-			var search: String?
-			var favorite: String?
-			var start: Int?
-			var limit: Int?
-		}
-		let filters = try req.query.decode(SongQueryOptions.self)
-		let pagination = Pagination(
-			start: filters.start,
-			limit: filters.limit,
-			maxPageSize: Settings.shared.maximumTwarrts
-		)
+		let filters = try req.decodeQuery(KaraokeSongsQuery.self, lenientKeys: [])
+		let pagination = filters.pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let songQuery = KaraokeSong.query(on: req.db).sort(\.$artist, .ascending).sort(\.$title, .ascending)
 		var filteringLetters = false
 		if let search = filters.search {
@@ -155,17 +145,8 @@ struct KaraokeController: APIRouteCollection {
 	/// * `?limit=INT` - the maximum number of songs to retrieve: 1-200, default is 50.
 	/// - Returns: An array of up to 10 `KaraokePerformedSongsData`
 	func getLatestPerformedSongs(_ req: Request) async throws -> KaraokePerformedSongsResult {
-		struct QueryOptions: Decodable {
-			var search: String?
-			var start: Int?
-			var limit: Int?
-		}
-		let filters = try req.query.decode(QueryOptions.self)
-		let pagination = Pagination(
-			start: filters.start,
-			limit: filters.limit,
-			maxPageSize: Settings.shared.maximumTwarrts
-		)
+		let filters = try req.decodeQuery(KaraokePerformedQuery.self, lenientKeys: [])
+		let pagination = filters.pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let songQuery = KaraokePlayedSong.query(on: req.db)
 		if let search = filters.search {
 			songQuery.join(KaraokeSong.self, on: \KaraokePlayedSong.$song.$id == \KaraokeSong.$id).group(.or) { (or) in

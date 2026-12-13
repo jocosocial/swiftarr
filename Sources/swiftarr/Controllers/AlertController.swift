@@ -148,12 +148,7 @@ struct AlertController: APIRouteCollection {
 	/// - Returns: `Paginated<NotificationLogData>`
 	func notificationLogHandler(_ req: Request) async throws -> Paginated<NotificationLogData> {
 		let user = try req.auth.require(UserCacheData.self)
-		struct QueryOptions: Content {
-			var start: Int?
-			var limit: Int?
-		}
-		let options = try req.query.decode(QueryOptions.self)
-		let pagination = Pagination(start: options.start, limit: options.limit, maxPageSize: Settings.shared.maximumTwarrts)
+		let pagination = try req.decodeQuery(PaginationQuery.self, lenientKeys: []).pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let query = NotificationLogEntry.query(on: req.db)
 			.join(NotificationRecipient.self, on: \NotificationLogEntry.$id == \NotificationRecipient.$notification.$id)
 			.filter(NotificationRecipient.self, \.$user.$id == user.userID)
@@ -334,8 +329,8 @@ struct AlertController: APIRouteCollection {
 		let query = Announcement.query(on: req.db).sort(\.$id, .descending)
 
 		// Prevent users with access levels below TwitarrTeam from loading inactive annoucnements
-		let includeInactives: Bool =
-			(user?.accessLevel.hasAccess(.twitarrteam) ?? false) && req.query[String.self, at: "inactives"] == "true"
+		let inactivesRequested = try req.decodeQuery(AnnouncementsQuery.self, literalTrueKeys: ["inactives"]).inactives == true
+		let includeInactives: Bool = (user?.accessLevel.hasAccess(.twitarrteam) ?? false) && inactivesRequested
 		if includeInactives {
 			query.withDeleted()
 		}

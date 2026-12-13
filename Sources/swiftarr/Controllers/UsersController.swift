@@ -50,11 +50,6 @@ struct UsersController: APIRouteCollection {
 		blockableAuthGroup.post("userrole", userRoleParam, "removerole", userIDParam, use: removeRoleForUser)
 	}
 
-	/// Sort order for `GET /api/v3/users/match/allnames/:search_string`.
-	enum UserMatchSort: String, Content {
-		case favorites
-	}
-
 	// MARK: - Finding Other Users
 	/// `GET /api/v3/users/find/:username`
 	///
@@ -256,11 +251,7 @@ struct UsersController: APIRouteCollection {
 		}
 
 		// Process query params
-		struct QueryOptions: Content {
-			var favorers: Bool?
-			var sort: UserMatchSort?
-		}
-		let options: QueryOptions = try req.query.decode(QueryOptions.self)
+		let options = try req.decodeQuery(UserMatchQuery.self, lenientKeys: [])
 		let matchingUsers = try await buildUserMatchQuery(
 			on: req,
 			requester: requester,

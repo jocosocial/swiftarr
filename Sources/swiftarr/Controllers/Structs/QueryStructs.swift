@@ -256,3 +256,156 @@ public struct PersonalEventListQuery: Content {
 	/// Only return events the user joined.
 	var joined: Bool?
 }
+
+/// Sort order for user name matches.
+///
+/// Used by the `sort` URL query parameter of `GET /api/v3/users/match/allnames/STRING`.
+public enum UserMatchSort: String, Content, Sendable {
+	/// Users the requester has favorited first, then the remaining matches.
+	case favorites
+}
+
+/// Paging only.
+///
+/// Required by (as URL query):
+/// * `POST /api/v3/boardgames/recommend`
+/// * `GET /api/v3/notification/log`
+public struct PaginationQuery: Content, PaginatedQuery {
+	/// The index of the first item to return. 0 for the first item, which is the default.
+	var start: Int?
+	/// The maximum number of items to return. Defaults to 50. Clamped to a max value set in Settings.
+	var limit: Int?
+}
+
+/// Search, favorite filter, and paging for the karaoke song library.
+///
+/// Required by (as URL query): `GET /api/v3/karaoke`
+///
+/// Requires either a `search` string of more than 2 characters or `favorite=true`. A malformed value is rejected.
+public struct KaraokeSongsQuery: Content, PaginatedQuery {
+	/// Only show songs whose artist or title contains this string. A single letter, or `#`, returns songs whose artist
+	/// starts with that letter, or a number.
+	var search: String?
+	/// Send `true` to only return songs favorited by the current user. Requires being logged in.
+	var favorite: String?
+	/// Offset from the start of the results.
+	var start: Int?
+	/// The maximum number of songs to return. Defaults to 50. Clamped to a max value set in Settings.
+	var limit: Int?
+}
+
+/// Search and paging for songs that have been performed.
+///
+/// Required by (as URL query): `GET /api/v3/karaoke/latest`
+public struct KaraokePerformedQuery: Content, PaginatedQuery {
+	/// Only show songs whose artist, title, or performers contain this string.
+	var search: String?
+	/// Offset from the start of the results.
+	var start: Int?
+	/// The maximum number of songs to return. Defaults to 50. Clamped to a max value set in Settings.
+	var limit: Int?
+}
+
+/// Search, favorite filter, and paging for boardgames.
+///
+/// Required by (as URL query): `GET /api/v3/boardgames`
+public struct BoardgameListQuery: Content, PaginatedQuery {
+	/// Only show boardgames whose title contains this string.
+	var search: String?
+	/// Send `true` to only return games favorited by the current user.
+	var favorite: String?
+	/// Offset from the start of the results.
+	var start: Int?
+	/// The maximum number of games to return. Defaults to 50. Clamped to a max value set in Settings.
+	var limit: Int?
+}
+
+/// Filters and paging for the Quartermaster item list.
+///
+/// Required by (as URL query): `GET /api/v3/quartermaster`
+///
+/// A `category` that isn't a recognized value is rejected.
+public struct QuartermasterListQuery: Content, PaginatedQuery {
+	/// Filter to items in this category. Case-insensitive; `have` or `need`.
+	var category: String?
+	/// Full-text search string. Matches item name, description, and location.
+	var search: String?
+	/// If true, only return items owned by the current user.
+	var mine: Bool?
+	/// The index of the first item to return.
+	var start: Int?
+	/// The maximum number of items to return. Defaults to 50. Clamped to a max value set in Settings.
+	var limit: Int?
+}
+
+/// Whether to include expired and deleted announcements.
+///
+/// Required by (as URL query): `GET /api/v3/notification/announcements`
+public struct AnnouncementsQuery: Content {
+	/// Only the exact value `true` counts. Honored for TwitarrTeam and above; ignored for others.
+	var inactives: Bool?
+}
+
+/// Options for matching users by name.
+///
+/// Required by (as URL query): `GET /api/v3/users/match/allnames/STRING`
+public struct UserMatchQuery: Content {
+	/// Only return users who have favorited the requester.
+	var favorers: Bool?
+	/// How to sort the matches, applied before the 10-result cap. An unrecognized value is rejected.
+	var sort: UserMatchSort?
+}
+
+/// Filters for the event schedule.
+///
+/// Required by (as URL query): `GET /api/v3/events`
+///
+/// Only one of `day`, `cruiseday`, `date`, and `time` is used, in that order of precedence. `day`, `cruiseday`, and `date`
+/// return events from 3AM on the given day until 3AM the next day. A malformed value is rejected. The photographer
+/// filters are only honored for Shutternauts, Shutternaut Managers, and TwitarrTeam and above.
+public struct EventsQuery: Content {
+	/// Day of the cruise. Embarkation day is day 1.
+	var cruiseday: Int?
+	/// A day of the week name such as `sun` or `1sa`; only the first three characters are significant.
+	var day: String?
+	/// A date, as seconds since 1970. Returns events on that day in the ship's time zone.
+	var date: String?
+	/// A time, as seconds since 1970. Returns events in progress at that time.
+	var time: String?
+	/// Pass `shadow` to only return shadow events; any other value excludes them.
+	var type: String?
+	/// Only return events whose title or info contains this string.
+	var search: String?
+	/// Only return events at locations containing this string.
+	var location: String?
+	/// Only return events with this age rating, or `unrated` for events with none.
+	var ageRating: String?
+	/// Only return events the user has favorited.
+	var following: Bool?
+	/// Only return events in the user's day planner.
+	var dayplanner: Bool?
+	/// Return events marked as needing a photographer (true) or not (false).
+	var needsPhotographer: Bool?
+	/// Return events that have a photographer assigned (true), or events that need one but have none (false).
+	var hasPhotographer: Bool?
+}
+
+/// Filter and paging for the photographer coverage report.
+///
+/// Required by (as URL query): `GET /api/v3/events/photographerreport`
+public struct PhotographerReportQuery: Content, PaginatedQuery {
+	/// Only include events on this day of the cruise. Embarkation day is day 1.
+	var cruiseday: Int?
+	/// The index of the first row to return.
+	var start: Int?
+	/// The maximum number of rows to return. Defaults to 50. Clamped to a max value set in Settings.
+	var limit: Int?
+}
+
+/// Filter for the photographer coverage report download.
+///
+/// Required by (as URL query): `GET /api/v3/events/photographerreport/download`
+public struct PhotographerReportDownloadQuery: Content {
+	/// Only include events on this day of the cruise. Embarkation day is day 1.
+	var cruiseday: Int?
+}
