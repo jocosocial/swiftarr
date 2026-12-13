@@ -148,7 +148,7 @@ struct AlertController: APIRouteCollection {
 	/// - Returns: `Paginated<NotificationLogData>`
 	func notificationLogHandler(_ req: Request) async throws -> Paginated<NotificationLogData> {
 		let user = try req.auth.require(UserCacheData.self)
-		let pagination = try req.decodeQuery(PaginationQuery.self, lenientKeys: []).pagination(maxPageSize: Settings.shared.maximumTwarrts)
+		let pagination = try req.decodeQuery(PaginationQuery.self).pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let query = NotificationLogEntry.query(on: req.db)
 			.join(NotificationRecipient.self, on: \NotificationLogEntry.$id == \NotificationRecipient.$notification.$id)
 			.filter(NotificationRecipient.self, \.$user.$id == user.userID)

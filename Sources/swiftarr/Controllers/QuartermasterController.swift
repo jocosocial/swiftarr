@@ -56,7 +56,7 @@ struct QuartermasterController: APIRouteCollection {
 	/// - Throws: 400 if `category` is not a recognized value; 401 if unauthenticated.
 	/// - Returns: `QuartermasterListData`
 	func listHandler(_ req: Request) async throws -> QuartermasterListData {
-		let urlQuery = try req.decodeQuery(QuartermasterListQuery.self, lenientKeys: [])
+		let urlQuery = try req.decodeQuery(QuartermasterListQuery.self)
 		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let cacheUser = try req.auth.require(UserCacheData.self)
 

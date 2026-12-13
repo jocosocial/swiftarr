@@ -223,7 +223,7 @@ struct ForumController: APIRouteCollection {
 			_ = countQuery.sort(Event.self, \Event.$startTime, orderDirection ?? .ascending)
 				.sort(Event.self, \Event.$title, orderDirection ?? .ascending)
 		}
-		if let beforeDate = Date(querySeconds: urlQuery.beforedate) {
+		if let beforeDate = try Date.fromQuerySeconds(urlQuery.beforedate, parameter: "beforedate") {
 			if dateFilterUsesUpdate {
 				countQuery.filter(\.$lastPostTime < beforeDate)
 			}
@@ -231,7 +231,7 @@ struct ForumController: APIRouteCollection {
 				countQuery.filter(\.$createdAt < beforeDate)
 			}
 		}
-		else if let afterDate = Date(querySeconds: urlQuery.afterdate) {
+		else if let afterDate = try Date.fromQuerySeconds(urlQuery.afterdate, parameter: "afterdate") {
 			if dateFilterUsesUpdate {
 				countQuery.filter(\.$lastPostTime > afterDate)
 			}
@@ -281,8 +281,7 @@ struct ForumController: APIRouteCollection {
 	/// - Returns: A `ForumSearchData` containing all matching forums.
 	func forumSearchHandler(_ req: Request) async throws -> ForumSearchData {
 		let cacheUser = try req.auth.require(UserCacheData.self)
-		// Everything but sort and order rejects malformed values. Those two have always ignored them.
-		var urlQuery = try req.decodeQuery(ForumSearchQuery.self, lenientKeys: ["sort", "order"])
+		var urlQuery = try req.decodeQuery(ForumSearchQuery.self)
 		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumForums)
 		urlQuery.search = urlQuery.search?.escapedForSQLWildcards()
 		if let search = urlQuery.search, search.isEmpty {

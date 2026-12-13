@@ -39,7 +39,7 @@ struct BoardgameController: APIRouteCollection {
 	/// - Returns: `BoardgameResponseData`
 	func getBoardgames(_ req: Request) async throws -> BoardgameResponseData {
 		let user = req.auth.get(UserCacheData.self)
-		let filters = try req.decodeQuery(BoardgameListQuery.self, lenientKeys: [])
+		let filters = try req.decodeQuery(BoardgameListQuery.self)
 		let pagination = filters.pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let query = Boardgame.query(on: req.db).with(\.$expansions)
 		if let search = filters.search {

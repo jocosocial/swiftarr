@@ -264,7 +264,7 @@ struct FormatPostTextTag: UnsafeUnescapedLeafTag {
 			}
 			// SwiftSoup's `strict` decodes with the rules for an attribute value.
 			let encodedURL = String(result[value])
-			let url = (try? Entities.unescape(string: encodedURL, strict: true)) ?? encodedURL
+			let url = (try? Entities.unescape(string: encodedURL)) ?? encodedURL
 			if isDangerousURLScheme(url) {
 				result.replaceSubrange(attribute, with: "\(result[name])=\"javascript:void(0)\"")
 			}

@@ -82,7 +82,7 @@ struct FezController: APIRouteCollection {
 	/// - Throws: A 5xx response should be reported as a likely bug, please and thank you.
 	/// - Returns: An array of `FezData` containing current fezzes with open slots.
 	func openHandler(_ req: Request) async throws -> FezListData {
-		let urlQuery = try req.decodeQuery(FezListQuery.self, lenientKeys: ["cruiseday"])
+		let urlQuery = try req.decodeQuery(FezListQuery.self)
 		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let cacheUser = try req.auth.require(UserCacheData.self)
 
@@ -158,7 +158,7 @@ struct FezController: APIRouteCollection {
 	/// - Throws: A 5xx response should be reported as a likely bug, please and thank you.
 	/// - Returns: An array of `FezData` containing all the fezzes joined by the user.
 	func joinedHandler(_ req: Request) async throws -> FezListData {
-		let urlQuery = try req.decodeQuery(FezListQuery.self, lenientKeys: ["cruiseday"])
+		let urlQuery = try req.decodeQuery(FezListQuery.self)
 		return try await getJoinedChats(req, urlQuery: urlQuery)
 	}
 	
@@ -191,7 +191,7 @@ struct FezController: APIRouteCollection {
 	/// - Throws: A 5xx response should be reported as a likely bug, please and thank you.
 	/// - Returns: An array of `FezData` containing all the fezzes created by the user.
 	func ownerHandler(_ req: Request) async throws -> FezListData {
-		let urlQuery = try req.decodeQuery(FezListQuery.self, lenientKeys: ["cruiseday"])
+		let urlQuery = try req.decodeQuery(FezListQuery.self)
 		return try await getOwnedChats(req, urlQuery: urlQuery)
 	}
 
@@ -392,7 +392,7 @@ struct FezController: APIRouteCollection {
 	/// Retrieve information about (open) Seamails, Private Events, and LFGs  the user was previously a member of, but no longer.  Won't return info on 
 	/// closed Seamails or Personal Events as their member lists cannot change.
 	func formerlyJoinedFezHandler(_ req: Request) async throws -> FezListData {
-		let urlQuery = try req.decodeQuery(FezListQuery.self, lenientKeys: ["cruiseday"])
+		let urlQuery = try req.decodeQuery(FezListQuery.self)
 		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let cacheUser = try req.auth.require(UserCacheData.self)
 		let effectiveUser = try getEffectiveUser(user: cacheUser, req: req)

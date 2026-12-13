@@ -463,10 +463,10 @@ struct AdminController: APIRouteCollection {
 		let urlQuery = try req.decodeQuery(AuditLogQuery.self)
 		let pagination = urlQuery.pagination(maxPageSize: 200)
 		let query = AuditLogEntry.query(on: req.db)
-		if let since = Date(querySeconds: urlQuery.since) {
+		if let since = try Date.fromQuerySeconds(urlQuery.since, parameter: "since") {
 			query.filter(\.$createdAt >= since)
 		}
-		if let until = Date(querySeconds: urlQuery.until) {
+		if let until = try Date.fromQuerySeconds(urlQuery.until, parameter: "until") {
 			query.filter(\.$createdAt < until)
 		}
 		if let typeStrings = urlQuery.type?.filter({ !$0.isEmpty }), !typeStrings.isEmpty {

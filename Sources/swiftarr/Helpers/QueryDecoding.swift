@@ -24,15 +24,12 @@ extension PaginatedQuery {
 }
 
 extension Request {
-	/// Decodes the request's URL query into a query struct, with Swiftarr's compatibility rules for hand-written clients.
+	/// Decodes the request's URL query into a query struct. A malformed value for any parameter fails the request with a 400.
 	///
-	/// - Parameters:
-	///   - lenientKeys: The parameters whose malformed values are treated as absent instead of failing the request with a 400.
-	///     `nil` makes every parameter lenient. Leniency is how the individual `req.query[...]` lookups behaved before query structs.
-	///   - flags: Boolean parameters that only recognize one literal spelling, keyed by parameter name. See `QueryFlagRule`.
-	///     Every other boolean accepts the forms Vapor does: `true`, `1`, `on`, `false`, `0`, and a bare `?flag`.
-	func decodeQuery<T: Content>(_ type: T.Type, lenientKeys: Set<String>? = nil, flags: [String: QueryFlagRule] = [:]) throws -> T {
-		return try QueryDecoding.decode(type, from: url, lenientKeys: lenientKeys, flags: flags)
+	/// - Parameter flags: Boolean parameters that only recognize one literal spelling, keyed by parameter name. See `QueryFlagRule`.
+	///   Every other boolean accepts the forms Vapor does: `true`, `1`, `on`, `false`, `0`, and a bare `?flag`.
+	func decodeQuery<T: Content>(_ type: T.Type, flags: [String: QueryFlagRule] = [:]) throws -> T {
+		return try QueryDecoding.decode(type, from: url, flags: flags)
 	}
 }
 
@@ -48,13 +45,8 @@ enum QueryFlagRule {
 }
 
 enum QueryDecoding {
-	/// See `Request.decodeQuery(_:lenientKeys:flags:)`.
-	static func decode<T: Content>(
-		_ type: T.Type,
-		from url: URI,
-		lenientKeys: Set<String>? = nil,
-		flags: [String: QueryFlagRule] = [:]
-	) throws -> T {
+	/// See `Request.decodeQuery(_:flags:)`.
+	static func decode<T: Content>(_ type: T.Type, from url: URI, flags: [String: QueryFlagRule] = [:]) throws -> T {
 		let decoder = try ContentConfiguration.global.requireURLDecoder()
 		var items = (url.query ?? "").split(separator: "&").map(String.init)
 		for (key, rule) in flags {
@@ -74,32 +66,10 @@ enum QueryDecoding {
 			}
 		}
 		var uri = url
-		while true {
-			uri.query = items.isEmpty ? nil : items.joined(separator: "&")
-			do {
-				var result = try decoder.decode(type, from: uri)
-				try result.afterDecode()
-				return result
-			}
-			catch let error as DecodingError {
-				// Drop the parameter that failed to parse and try again, as long as it's one we're allowed to ignore.
-				guard let key = failedKey(of: error), lenientKeys?.contains(key) ?? true,
-					items.contains(where: { name(of: $0) == key })
-				else {
-					throw error
-				}
-				items.removeAll { name(of: $0) == key }
-			}
-		}
-	}
-
-	private static func failedKey(of error: DecodingError) -> String? {
-		switch error {
-		case .typeMismatch(_, let context), .valueNotFound(_, let context), .dataCorrupted(let context):
-			return context.codingPath.first?.stringValue
-		default:
-			return nil
-		}
+		uri.query = items.isEmpty ? nil : items.joined(separator: "&")
+		var result = try decoder.decode(type, from: uri)
+		try result.afterDecode()
+		return result
 	}
 
 	private static func decoded(_ text: Substring) -> String {
@@ -121,12 +91,15 @@ enum QueryDecoding {
 
 extension Date {
 	/// Parses a date query parameter given as seconds since 1970, the form Vapor's URL query decoder accepts for a `Date`.
-	/// Returns nil for a missing or malformed value.
-	init?(querySeconds value: String?) {
-		guard let value = value, let seconds = Double(value) else {
+	/// Returns nil if the parameter is absent; throws a 400 if it isn't a number.
+	static func fromQuerySeconds(_ value: String?, parameter: String) throws -> Date? {
+		guard let value = value else {
 			return nil
 		}
-		self = Date(timeIntervalSince1970: seconds)
+		guard let seconds = Double(value) else {
+			throw Abort(.badRequest, reason: "\(parameter) must be a number of seconds since 1970.")
+		}
+		return Date(timeIntervalSince1970: seconds)
 	}
 }
 

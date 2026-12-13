@@ -1,8 +1,8 @@
 import Vapor
 
 // Structs describing URL query parameters. Handlers decode these with `Request.decodeQuery(_:)`, so each struct
-// is the contract for the parameters its routes accept. Decoding is lenient: a value that can't be parsed as its
-// field's type is treated as if the parameter were absent, unless a type's doc comment says otherwise.
+// is the contract for the parameters its routes accept. A value that can't be parsed as its field's type is
+// rejected with a 400.
 
 /// Direction to sort a list.
 ///
@@ -29,7 +29,7 @@ public struct ForumCategoriesQuery: Content {
 ///
 /// `beforedate` and `afterdate` set the anchor point for returning threads. By default the anchor is 'newest create date'.
 /// When sorting on update time they operate on the threads' update time; otherwise they use create time.
-/// The two are mutually exclusive: if both are present, `beforedate` is used. A value that isn't a number is ignored.
+/// The two are mutually exclusive: if both are present, `beforedate` is used. A value that isn't a number is rejected.
 public struct ForumCategoryForumsQuery: Content, PaginatedQuery {
 	/// How to sort the forums.
 	var sort: ForumSort?
@@ -51,8 +51,7 @@ public struct ForumCategoryForumsQuery: Content, PaginatedQuery {
 ///
 /// At least one of `search`, `category`, `creatorself`, `creator`, `creatorid`, `favorite`, `mute`, `searchposts`,
 /// `unread`, or `posted` must be given; a request with none of them is rejected. `search` and `searchposts` must not be
-/// empty if present. Unlike most query types, a malformed `start`, `limit`, boolean, UUID, or `creator` value is
-/// rejected rather than ignored. Results are sorted by most recent post time unless `sort` says otherwise.
+/// empty if present. Results are sorted by most recent post time unless `sort` says otherwise.
 ///
 /// Array parameters repeat the key (`?category=A&category=B`) and match any of the given values.
 public struct ForumSearchQuery: Content, PaginatedQuery {
@@ -94,7 +93,7 @@ public struct ForumSearchQuery: Content, PaginatedQuery {
 /// * `GET /api/v3/forum/mutes`
 /// * `GET /api/v3/forum/unread`
 ///
-/// `sort` accepts `create`, `update`, and `title`; any other value falls back to the route's default sort, which is
+/// `sort` accepts `create`, `update`, and `title`; `event` and no `sort` use the route's default sort, which is
 /// `title` for `owner` and `update` for the others.
 public struct ForumListQuery: Content, PaginatedQuery {
 	/// Limit results to forums in this category.
@@ -128,8 +127,8 @@ public struct ForumRecentQuery: Content, PaginatedQuery {
 /// ID of an existing user is rejected.
 ///
 /// `mentionid`, `mentionname`, and `mentionself` are mutually exclusive. If more than one is given, `mentionid` takes
-/// precedence over `mentionname`, which takes precedence over `mentionself`. A `mentionid` that isn't a valid UUID or
-/// doesn't match a user is skipped in favor of the next one. `mentionname` does not check that the name matches a user.
+/// precedence over `mentionname`, which takes precedence over `mentionself`. A `mentionid` that doesn't match a user is
+/// skipped in favor of the next one. `mentionname` does not check that the name matches a user.
 ///
 /// `bookmarked`, `ownreacts`, and `mentionself` are only set by the exact value `true`. `byself` also accepts `1`, `on`,
 /// and a bare `?byself`.
@@ -190,8 +189,7 @@ public struct ForumThreadQuery: Content, PaginatedQuery {
 /// * `GET /api/v3/fez/former`
 /// * `GET /api/v3/personalevents`
 ///
-/// Routes only use the parameters that make sense for them; the rest are ignored. A malformed value for any parameter
-/// other than `cruiseday` is rejected. `type` and `excludetype` take `FezType` strings (see `GET /api/v3/fez/types`);
+/// Routes only use the parameters that make sense for them; the rest are ignored. `type` and `excludetype` take `FezType` strings (see `GET /api/v3/fez/types`);
 /// `type` takes precedence if both are given. `lfgtypes` is shorthand for adding all the LFG types to `type` (when true)
 /// or `excludetype` (when false). `hidePast` defaults to true for `open` and false elsewhere.
 ///
@@ -211,7 +209,7 @@ public struct FezListQuery: Content, PaginatedQuery {
 	var start: Int?
 	/// The maximum number of chats to return. Defaults to 50. Clamped to a max value set in Settings.
 	var limit: Int?
-	/// Only return chats occurring on this day of the cruise. Embarkation day is day 0. A non-numeric value is ignored.
+	/// Only return chats occurring on this day of the cruise. Embarkation day is day 0.
 	var cruiseday: Int?
 	/// Only return chats whose title, info, or any post contains this string.
 	var search: String?
@@ -281,7 +279,7 @@ public struct PaginationQuery: Content, PaginatedQuery {
 ///
 /// Required by (as URL query): `GET /api/v3/karaoke`
 ///
-/// Requires either a `search` string of more than 2 characters or `favorite=true`. A malformed value is rejected.
+/// Requires either a `search` string of more than 2 characters or `favorite=true`.
 public struct KaraokeSongsQuery: Content, PaginatedQuery {
 	/// Only show songs whose artist or title contains this string. A single letter, or `#`, returns songs whose artist
 	/// starts with that letter, or a number.
@@ -361,7 +359,7 @@ public struct UserMatchQuery: Content {
 /// Required by (as URL query): `GET /api/v3/events`
 ///
 /// Only one of `day`, `cruiseday`, `date`, and `time` is used, in that order of precedence. `day`, `cruiseday`, and `date`
-/// return events from 3AM on the given day until 3AM the next day. A malformed value is rejected. The photographer
+/// return events from 3AM on the given day until 3AM the next day. The photographer
 /// filters are only honored for Shutternauts, Shutternaut Managers, and TwitarrTeam and above.
 public struct EventsQuery: Content {
 	/// Day of the cruise. Embarkation day is day 1.
@@ -501,7 +499,7 @@ public struct DailyThemeScheduleApplyQuery: Content {
 ///
 /// Required by (as URL query): `GET /api/v3/admin/auditlog`
 ///
-/// An unknown `type` value is rejected. A malformed `since` or `until` is ignored.
+/// An unknown `type` value is rejected.
 public struct AuditLogQuery: Content, PaginatedQuery {
 	/// Only entries at or after this time, in seconds since 1970.
 	var since: String?

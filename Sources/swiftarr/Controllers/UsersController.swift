@@ -251,7 +251,7 @@ struct UsersController: APIRouteCollection {
 		}
 
 		// Process query params
-		let options = try req.decodeQuery(UserMatchQuery.self, lenientKeys: [])
+		let options = try req.decodeQuery(UserMatchQuery.self)
 		let matchingUsers = try await buildUserMatchQuery(
 			on: req,
 			requester: requester,

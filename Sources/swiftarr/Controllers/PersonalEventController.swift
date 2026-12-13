@@ -49,11 +49,11 @@ struct PersonalEventController: APIRouteCollection {
 	/// - Returns: An array of `PersonalEeventData` containing the `PersonalEvent`s.
 	func personalEventsHandler(_ req: Request) async throws -> [PersonalEventData] {
 		let cacheUser = try req.auth.require(UserCacheData.self)
-		let options = try req.decodeQuery(PersonalEventListQuery.self, lenientKeys: [])
+		let options = try req.decodeQuery(PersonalEventListQuery.self)
 		if  options.owned == true, options.joined == true {
 			throw Abort(.badRequest, reason: "Cannot specify both parameters 'joined' and 'owned'.")
 		}
-		var fezQuery = try req.decodeQuery(FezListQuery.self, lenientKeys: ["cruiseday"])
+		var fezQuery = try req.decodeQuery(FezListQuery.self)
 		fezQuery.type = FezType.privateEventTypes.map { $0.rawValue }
 		fezQuery.excludetype = []
 		fezQuery.lfgtypes = nil

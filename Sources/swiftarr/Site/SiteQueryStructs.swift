@@ -2,7 +2,7 @@ import Vapor
 
 // URL query parameters read by the web UI's own pages. These aren't part of the API contract, so they live apart
 // from QueryStructs.swift. Pages that pass their query through to the API reuse the API's query structs instead.
-// Decoding is lenient, as for the API: a value that can't be parsed is treated as absent.
+// A value that cannot be parsed is rejected with a 400, as for the API.
 
 /// A single free-text `search` parameter.
 struct SiteSearchQuery: Content {

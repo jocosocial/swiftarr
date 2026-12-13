@@ -10,12 +10,12 @@ struct ForumQueryDecodingTests {
 	private let catC = UUID()
 	private let literalTrue: [String: QueryFlagRule] = ["bookmarked": .exactTrue, "ownreacts": .exactTrue, "mentionself": .exactTrue]
 
-	private func decode<T: Content>(_ type: T.Type, _ query: String, lenientKeys: Set<String>? = nil, flags: [String: QueryFlagRule] = [:]) throws -> T {
-		return try QueryDecoding.decode(type, from: URI(path: "/api/v3/forum/x?\(query)"), lenientKeys: lenientKeys, flags: flags)
+	private func decode<T: Content>(_ type: T.Type, _ query: String, flags: [String: QueryFlagRule] = [:]) throws -> T {
+		return try QueryDecoding.decode(type, from: URI(path: "/api/v3/forum/x?\(query)"), flags: flags)
 	}
 
 	private func searchQuery(_ query: String) throws -> ForumSearchQuery {
-		return try decode(ForumSearchQuery.self, query, lenientKeys: ["sort", "order"])
+		return try decode(ForumSearchQuery.self, query)
 	}
 
 	@Test func bareFlagAndExplicitTrueAreEquivalent() throws {
@@ -67,25 +67,18 @@ struct ForumQueryDecodingTests {
 		}
 	}
 
-	@Test func postSearchIgnoresMalformedIdentifiers() throws {
-		let result = try decode(ForumPostSearchQuery.self, "mentionid=nope&mentionname=bob&forum=x&creatorid=y&search=hi", flags: literalTrue)
-		#expect(result.mentionid == nil)
-		#expect(result.mentionname == "bob")
-		#expect(result.forum == nil)
-		#expect(result.creatorid == nil)
-		#expect(result.search == "hi")
-		// category stays a string so the handler can report it as a 400.
+	@Test func postSearchRejectsMalformedIdentifiers() throws {
+		for query in ["mentionid=nope", "forum=x", "creatorid=y"] {
+			#expect(throws: DecodingError.self, "\(query)") { try decode(ForumPostSearchQuery.self, query, flags: literalTrue) }
+		}
+		// category stays a string so the handler can report it with its own message.
 		#expect(try decode(ForumPostSearchQuery.self, "category=nope").category == "nope")
 	}
 
-	@Test func invalidSortAndOrderAreIgnored() throws {
-		let listQuery = try decode(ForumListQuery.self, "sort=bogus&order=sideways&start=5")
-		#expect(listQuery.sort == nil)
-		#expect(listQuery.order == nil)
-		#expect(listQuery.start == 5)
-		let search = try searchQuery("search=x&sort=bogus&order=sideways")
-		#expect(search.sort == nil)
-		#expect(search.order == nil)
+	@Test func invalidSortAndOrderAreRejected() throws {
+		#expect(throws: DecodingError.self) { try decode(ForumListQuery.self, "sort=bogus") }
+		#expect(throws: DecodingError.self) { try decode(ForumListQuery.self, "order=sideways") }
+		#expect(throws: DecodingError.self) { try searchQuery("search=x&sort=bogus") }
 		let valid = try decode(ForumListQuery.self, "sort=title&order=descending")
 		#expect(valid.sort == .title)
 		#expect(valid.order == .descending)
@@ -100,13 +93,11 @@ struct ForumQueryDecodingTests {
 		#expect(try searchQuery("search=x").category == nil)
 	}
 
-	@Test func malformedValuesAreDroppedForLenientQueries() throws {
-		let query = try decode(ForumListQuery.self, "cat=nope&start=abc&limit=")
-		#expect(query.cat == nil)
-		#expect(query.start == nil)
-		#expect(query.limit == nil)
-		#expect(query.pagination(maxPageSize: 100).start == 0)
-		#expect(query.pagination(maxPageSize: 100).limit == 50)
+	@Test func malformedValuesAreRejected() throws {
+		for query in ["cat=nope", "start=abc", "limit="] {
+			#expect(throws: DecodingError.self, "\(query)") { try decode(ForumListQuery.self, query) }
+		}
+		#expect(try decode(ForumListQuery.self, "").pagination(maxPageSize: 100).limit == 50)
 	}
 
 	@Test func paginationClamps() throws {
@@ -128,9 +119,9 @@ struct ForumQueryDecodingTests {
 
 	@Test func dateParametersUseSecondsSince1970() throws {
 		let query = try decode(ForumCategoryForumsQuery.self, "beforedate=1700000000.5&afterdate=nope")
-		#expect(Date(querySeconds: query.beforedate) == Date(timeIntervalSince1970: 1_700_000_000.5))
-		#expect(Date(querySeconds: query.afterdate) == nil)
-		#expect(Date(querySeconds: nil) == nil)
+		#expect(try Date.fromQuerySeconds(query.beforedate, parameter: "beforedate") == Date(timeIntervalSince1970: 1_700_000_000.5))
+		#expect(throws: Abort.self) { try Date.fromQuerySeconds(query.afterdate, parameter: "afterdate") }
+		#expect(try Date.fromQuerySeconds(nil, parameter: "x") == nil)
 	}
 
 	@Test func caseInsensitiveFlagRules() throws {
@@ -150,16 +141,17 @@ struct ForumQueryDecodingTests {
 	}
 
 	@Test func strictQueriesRejectMalformedValues() throws {
-		#expect(throws: DecodingError.self) { try decode(PhotographerReportQuery.self, "cruiseday=x", lenientKeys: []) }
-		#expect(throws: DecodingError.self) { try decode(UserMatchQuery.self, "sort=bogus", lenientKeys: []) }
-		#expect(try decode(UserMatchQuery.self, "sort=favorites&favorers", lenientKeys: []).favorers == true)
+		#expect(throws: DecodingError.self) { try decode(PhotographerReportQuery.self, "cruiseday=x") }
+		#expect(throws: DecodingError.self) { try decode(UserMatchQuery.self, "sort=bogus") }
+		#expect(try decode(UserMatchQuery.self, "sort=favorites&favorers").favorers == true)
 	}
 
-	@Test func fezListQueryIgnoresMalformedCruiseDay() throws {
-		let query = try decode(FezListQuery.self, "type=a&type=b&cruiseday=soon&lfgtypes", lenientKeys: ["cruiseday"])
+	@Test func fezListQueryRejectsMalformedCruiseDay() throws {
+		let query = try decode(FezListQuery.self, "type=a&type=b&cruiseday=3&lfgtypes")
 		#expect(query.type == ["a", "b"])
-		#expect(query.cruiseday == nil)
+		#expect(query.cruiseday == 3)
 		#expect(query.lfgtypes == true)
-		#expect(throws: DecodingError.self) { try decode(FezListQuery.self, "limit=x", lenientKeys: ["cruiseday"]) }
+		#expect(throws: DecodingError.self) { try decode(FezListQuery.self, "cruiseday=soon") }
+		#expect(throws: DecodingError.self) { try decode(FezListQuery.self, "limit=x") }
 	}
 }
