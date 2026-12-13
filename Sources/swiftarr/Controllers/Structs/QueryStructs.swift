@@ -180,3 +180,79 @@ public struct ForumThreadQuery: Content, PaginatedQuery {
 	/// The max number of entries to return. Defaults to 50. Clamped to a max value set in Settings.
 	var limit: Int?
 }
+
+/// Filters and paging for lists of LFGs, Seamails, and Private Events.
+///
+/// Required by (as URL query):
+/// * `GET /api/v3/fez/open`
+/// * `GET /api/v3/fez/joined`
+/// * `GET /api/v3/fez/owner`
+/// * `GET /api/v3/fez/former`
+/// * `GET /api/v3/personalevents`
+///
+/// Routes only use the parameters that make sense for them; the rest are ignored. A malformed value for any parameter
+/// other than `cruiseday` is rejected. `type` and `excludetype` take `FezType` strings (see `GET /api/v3/fez/types`);
+/// `type` takes precedence if both are given. `lfgtypes` is shorthand for adding all the LFG types to `type` (when true)
+/// or `excludetype` (when false). `hidePast` defaults to true for `open` and false elsewhere.
+///
+/// Array parameters repeat the key (`?type=a&type=b`).
+public struct FezListQuery: Content, PaginatedQuery {
+	/// Only return chats of these types.
+	var type: [String] = []
+	/// Don't return chats of these types.
+	var excludetype: [String] = []
+	/// Shorthand to include (true) or exclude (false) all the LFG types.
+	var lfgtypes: Bool?
+	/// Only return chats with unread messages (true), or only chats without (false).
+	var onlynew: Bool?
+	/// Only return chats the user has favorited.
+	var favorite: Bool?
+	/// The offset to the first result to return in the filtered and sorted array of results.
+	var start: Int?
+	/// The maximum number of chats to return. Defaults to 50. Clamped to a max value set in Settings.
+	var limit: Int?
+	/// Only return chats occurring on this day of the cruise. Embarkation day is day 0. A non-numeric value is ignored.
+	var cruiseday: Int?
+	/// Only return chats whose title, info, or any post contains this string.
+	var search: String?
+	/// Hide chats that started more than one hour in the past.
+	var hidePast: Bool?
+	/// Only return the chat with this ID.
+	var matchID: UUID?
+}
+
+/// Paging within a single chat's posts.
+///
+/// Required by (as URL query): `GET /api/v3/fez/ID`
+///
+/// With no `start`, begins at the page containing the user's last read post.
+public struct FezPostsQuery: Content, PaginatedQuery {
+	/// The index of the first post to return.
+	var start: Int?
+	/// The maximum number of posts to return. Defaults to 50. Clamped to a max value set in Settings.
+	var limit: Int?
+}
+
+/// Selects a privileged mailbox to act as.
+///
+/// Required by (as URL query): any `/api/v3/fez/*` route that reads or writes Seamail, such as `GET /api/v3/fez/joined`
+public struct ForUserQuery: Content {
+	/// Moderators and above can name a pseudo-account (such as the moderator or twitarrteam mailbox) to access its Seamail.
+	var foruser: String?
+}
+
+/// Filters for the user's Private Events.
+///
+/// Required by (as URL query): `GET /api/v3/personalevents`
+///
+/// `owned` and `joined` are mutually exclusive. Also accepts the parameters of `FezListQuery`.
+public struct PersonalEventListQuery: Content {
+	/// Only return events on this day of the cruise.
+	var cruiseday: Int?
+	/// Only return events whose title or description contains this string.
+	var search: String?
+	/// Only return events the user created.
+	var owned: Bool?
+	/// Only return events the user joined.
+	var joined: Bool?
+}

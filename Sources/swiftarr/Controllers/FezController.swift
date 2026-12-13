@@ -6,48 +6,6 @@ import Vapor
 /// The collection of `/api/v3/fez/*` route endpoints and handler functions related to Looking For Group and Seamail chats.
 struct FezController: APIRouteCollection {
 
-	// A struct with common URL query parameters for routes in the Fez Controller.
-	// Most route handlers don't actually use all these options; each handler's header comment
-	// specifies what URL options it uses.
-	// The decode() call decodes the URL Query into this struct; trying to decode keys the the handler doesn't use
-	// doesn't matter; whether or not the URL Query contains the option or not. However, it is possible a malformed
-	// but unused query parameter would result in an error for the call.
-	struct FezURLQueryStruct: Content {
-		var type: [String] = []
-		var excludetype: [String] = []
-		var lfgtypes: Bool?
-		var onlynew: Bool?
-		var favorite: Bool?
-		var start: Int?
-		var limit: Int?
-		var cruiseday: Int?
-		var search: String?
-		var hidePast: Bool?
-		var matchID: UUID?
-
-		func getTypes() throws -> [FezType]? {
-			var includeTypes = try type.map { try FezType.fromAPIString($0) }
-			if lfgtypes == true { 
-				includeTypes.append(contentsOf: FezType.lfgTypes) 
-			}
-			includeTypes = Array(Set(includeTypes))
-			return includeTypes.count > 0 ? includeTypes : nil
-		}
-
-		func getExcludeTypes() throws -> [FezType]? {
-			var excludeTypes = try excludetype.map { try FezType.fromAPIString($0) }
-			if lfgtypes == false { 
-				excludeTypes.append(contentsOf: FezType.lfgTypes) 
-			}
-			excludeTypes = Array(Set(excludeTypes))
-			return excludeTypes.count > 0 ? excludeTypes : nil
-		}
-
-		var pagination: Pagination {
-			return Pagination(start: start, limit: limit, maxPageSize: Settings.shared.maximumTwarrts)
-		}
-	}
-
 	/// Required. Registers routes to the incoming router.
 	func registerRoutes(_ app: Application) throws {
 
@@ -124,8 +82,8 @@ struct FezController: APIRouteCollection {
 	/// - Throws: A 5xx response should be reported as a likely bug, please and thank you.
 	/// - Returns: An array of `FezData` containing current fezzes with open slots.
 	func openHandler(_ req: Request) async throws -> FezListData {
-		let urlQuery = try req.query.decode(FezURLQueryStruct.self)
-		let pagination = urlQuery.pagination
+		let urlQuery = try req.decodeQuery(FezListQuery.self, lenientKeys: ["cruiseday"])
+		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let cacheUser = try req.auth.require(UserCacheData.self)
 
 		let fezQuery = FriendlyFez.query(on: req.db)
@@ -141,7 +99,7 @@ struct FezController: APIRouteCollection {
 		if let typeFilter = try urlQuery.getTypes() {
 			fezQuery.filter(\.$fezType ~~ typeFilter)
 		}
-		if let dayFilter = req.query[Int.self, at: "cruiseday"] {
+		if let dayFilter = urlQuery.cruiseday {
 			let portCalendar = Settings.shared.getPortCalendar()
 			let threeAMCutoff =
 				portCalendar.date(byAdding: .hour, value: 3, to: Settings.shared.cruiseStartDate())
@@ -200,7 +158,7 @@ struct FezController: APIRouteCollection {
 	/// - Throws: A 5xx response should be reported as a likely bug, please and thank you.
 	/// - Returns: An array of `FezData` containing all the fezzes joined by the user.
 	func joinedHandler(_ req: Request) async throws -> FezListData {
-		let urlQuery = try req.query.decode(FezURLQueryStruct.self)
+		let urlQuery = try req.decodeQuery(FezListQuery.self, lenientKeys: ["cruiseday"])
 		return try await getJoinedChats(req, urlQuery: urlQuery)
 	}
 	
@@ -233,13 +191,13 @@ struct FezController: APIRouteCollection {
 	/// - Throws: A 5xx response should be reported as a likely bug, please and thank you.
 	/// - Returns: An array of `FezData` containing all the fezzes created by the user.
 	func ownerHandler(_ req: Request) async throws -> FezListData {
-		let urlQuery = try req.query.decode(FezURLQueryStruct.self)
+		let urlQuery = try req.decodeQuery(FezListQuery.self, lenientKeys: ["cruiseday"])
 		return try await getOwnedChats(req, urlQuery: urlQuery)
 	}
 
 	// The bulk of ownerHandler, pulled out so callers can adjust the urlQuery arguments first.
-	func getOwnedChats(_ req: Request, urlQuery: FezURLQueryStruct) async throws -> FezListData {
-		let pagination = urlQuery.pagination
+	func getOwnedChats(_ req: Request, urlQuery: FezListQuery) async throws -> FezListData {
+		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let cacheUser = try req.auth.require(UserCacheData.self)
 		let user = try getEffectiveUser(user: cacheUser, req: req)
 		let query = FriendlyFez.query(on: req.db).filter(\.$owner.$id == user.userID)
@@ -286,7 +244,7 @@ struct FezController: APIRouteCollection {
 			query.filter(\.$id == matchID)
 		}
 
-		if let dayFilter = req.query[Int.self, at: "cruiseday"] {
+		if let dayFilter = urlQuery.cruiseday {
 			let portCalendar = Settings.shared.getPortCalendar()
 			let threeAMCutoff =
 				portCalendar.date(byAdding: .hour, value: 3, to: Settings.shared.cruiseStartDate())
@@ -434,8 +392,8 @@ struct FezController: APIRouteCollection {
 	/// Retrieve information about (open) Seamails, Private Events, and LFGs  the user was previously a member of, but no longer.  Won't return info on 
 	/// closed Seamails or Personal Events as their member lists cannot change.
 	func formerlyJoinedFezHandler(_ req: Request) async throws -> FezListData {
-		let urlQuery = try req.query.decode(FezURLQueryStruct.self)
-		let pagination = urlQuery.pagination
+		let urlQuery = try req.decodeQuery(FezListQuery.self, lenientKeys: ["cruiseday"])
+		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let cacheUser = try req.auth.require(UserCacheData.self)
 		let effectiveUser = try getEffectiveUser(user: cacheUser, req: req)
 		// .withDeleted keeps Fluent from filtering out soft-deleted FriendlyFezzes and FezParticipants. The deletedAt filter then matches
@@ -1404,8 +1362,8 @@ extension FezController {
 
 	// This is the bulk of the joinedHandler, pulled out into a separate fn. This allows us to modify the urlQuery arguments
 	// before calling.
-	func getJoinedChats(_ req: Request, urlQuery: FezURLQueryStruct) async throws -> FezListData {
-		let pagination = urlQuery.pagination
+	func getJoinedChats(_ req: Request, urlQuery: FezListQuery) async throws -> FezListData {
+		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let cacheUser = try req.auth.require(UserCacheData.self)
 		let effectiveUser = try getEffectiveUser(user: cacheUser, req: req)
 
@@ -1449,7 +1407,7 @@ extension FezController {
 			query.filter(FriendlyFez.self, \.$fezType !~ excludeTypes)
 		}
 
-		if let dayFilter = req.query[Int.self, at: "cruiseday"] {
+		if let dayFilter = urlQuery.cruiseday {
 			let portCalendar = Settings.shared.getPortCalendar()
 			if let dayStart = portCalendar.date(byAdding: .day, value: dayFilter, to: Settings.shared.cruiseStartDate()),
 					let dayEnd = portCalendar.date(byAdding: DateComponents(day: 1, hour: 3), to: dayStart) {
@@ -1772,10 +1730,11 @@ extension FezController {
 	{
 		let readCount = pivot?.readCount ?? 0
 		let hiddenCount = pivot?.hiddenCount ?? 0
-		let requestedPagination = Pagination(on: req, maxPageSize: Settings.shared.maximumTwarrts)
+		let postsQuery = try req.decodeQuery(FezPostsQuery.self)
+		let requestedPagination = postsQuery.pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let defaultStart = ((readCount - 1) / requestedPagination.limit) * requestedPagination.limit
 		let pagination = Pagination(
-			start: req.query[Int.self, at: "start"],
+			start: postsQuery.start,
 			limit: requestedPagination.limit,
 			defaultStart: defaultStart,
 			maxPageSize: Settings.shared.maximumTwarrts
@@ -2034,7 +1993,7 @@ extension FezController {
 	// Seamail to @moderator and @TwitarrTeam may be read by any user with the respective access levels.
 	// Instead of designing a new entity for these group inboxes, they're just users that can't log in.
 	func getEffectiveUser(user: UserCacheData, req: Request) throws -> UserCacheData {
-		guard let effectiveUserParam = req.query[String.self, at: "foruser"],
+		guard let effectiveUserParam = try req.decodeQuery(ForUserQuery.self).foruser,
 			let mailbox = PrivilegedMailbox.matching(queryParam: effectiveUserParam),
 			let phantom = mailbox.phantomUser(on: req)
 		else {
@@ -2074,5 +2033,25 @@ extension FezController {
 	func redisNotifyAddedToFez(_ fez: FriendlyFez, users: [UUID], by adder: UserCacheData, on req: Request) async throws {
 		let infoStr = "@\(adder.username) added you to their \(fez.fezType.lfgLabel) titled \"\(fez.title)\""
 		try await addNotifications(users: users, type: .addedToChat(fez.requireID(), fez.fezType), info: infoStr, on: req)
+	}
+}
+
+extension FezListQuery {
+	func getTypes() throws -> [FezType]? {
+		var includeTypes = try type.map { try FezType.fromAPIString($0) }
+		if lfgtypes == true {
+			includeTypes.append(contentsOf: FezType.lfgTypes)
+		}
+		includeTypes = Array(Set(includeTypes))
+		return includeTypes.count > 0 ? includeTypes : nil
+	}
+
+	func getExcludeTypes() throws -> [FezType]? {
+		var excludeTypes = try excludetype.map { try FezType.fromAPIString($0) }
+		if lfgtypes == false {
+			excludeTypes.append(contentsOf: FezType.lfgTypes)
+		}
+		excludeTypes = Array(Set(excludeTypes))
+		return excludeTypes.count > 0 ? excludeTypes : nil
 	}
 }
