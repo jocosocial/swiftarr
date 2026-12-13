@@ -93,7 +93,7 @@ struct AdminController: APIRouteCollection {
 	///   `all` or no parameter returns every app.
 	/// - Returns: `[ClientAppData]`
 	func clientAppListHandler(_ req: Request) async throws -> [ClientAppData] {
-		let platform = try req.decodeQuery(ClientAppListQuery.self).platform
+		let platform = try req.decodeQuery(ClientAppListQuery.self).platform.flatMap { ClientAppPlatform(rawValue: $0.rawValue) }
 		let apps = try await ClientApp.query(on: req.db).sort(\.$sortName).sort(\.$name).all()
 		return try apps.filter { platform == nil || $0.platforms.contains(platform!) }.map { try ClientAppData($0) }
 	}

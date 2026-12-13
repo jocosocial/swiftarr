@@ -465,30 +465,22 @@ public struct BulkPerformerApplyQuery: Content {
 	var linkEvents: Bool?
 }
 
+/// Platforms accepted by the client app list filter.
+public enum ClientAppPlatformFilter: String, Codable, CaseIterable, Sendable {
+	/// Every app, regardless of platform.
+	case all
+	case web
+	case ios
+	case android
+	case other
+}
+
 /// Platform filter for the client app list.
 ///
 /// Required by (as URL query): `GET /api/v3/admin/clients`
 public struct ClientAppListQuery: Content {
-	/// `web`, `ios`, `android`, or `other` (any letter case) to only return apps available on that platform. `all`, an empty
-	/// value, or no value returns every app.
-	var platform: ClientAppPlatform?
-}
-
-extension ClientAppListQuery {
-	public init(from decoder: Decoder) throws {
-		let string = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(String.self, forKey: .platform)
-		switch string?.lowercased() {
-		case nil, "", "all":
-			platform = nil
-		case let lc?:
-			guard let parsed = ClientAppPlatform(rawValue: lc) else {
-				throw DecodingError.dataCorrupted(
-					.init(codingPath: decoder.codingPath, debugDescription: "Unknown platform value '\(string ?? "")'.")
-				)
-			}
-			platform = parsed
-		}
-	}
+	/// Only return apps available on this platform. Omitting it is the same as `all`.
+	var platform: ClientAppPlatformFilter?
 }
 
 /// Cruise day shift for comparing daily themes against the schedule.

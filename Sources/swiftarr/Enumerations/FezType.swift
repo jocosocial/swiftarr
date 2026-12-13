@@ -97,23 +97,4 @@ enum FezType: String, CaseIterable, Codable {
 		default: return "/lfg/post"
 		}
 	}
-
-	/// Decodes from the raw value, case-insensitively, and also accepts the aliases `private` (for `closed`),
-	/// `privateevent`, and `personalevent`. Anything else is a decoding error, which Vapor turns into a 400.
-	init(from decoder: Decoder) throws {
-		let string = try decoder.singleValueContainer().decode(String.self)
-		let lcString = string.lowercased()
-		switch lcString {
-		case "private": self = .closed
-		case "privateevent": self = .privateEvent
-		case "personalevent": self = .personalEvent
-		default:
-			guard let result = FezType(rawValue: lcString) else {
-				throw DecodingError.dataCorrupted(
-					.init(codingPath: decoder.codingPath, debugDescription: "Unknown fezType value '\(string)'.")
-				)
-			}
-			self = result
-		}
-	}
 }

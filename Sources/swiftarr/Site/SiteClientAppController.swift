@@ -59,7 +59,7 @@ struct SiteClientAppController: SiteControllerUtils {
 	///
 	/// Shows the list of client apps. `platform=all` and no `platform` both show every app.
 	func clientAppsPageHandler(_ req: Request) async throws -> View {
-		let platform = try req.decodeQuery(ClientAppListQuery.self).platform
+		let platform = try req.decodeQuery(ClientAppListQuery.self).platform.flatMap { ClientAppPlatform(rawValue: $0.rawValue) }
 		let response = try await apiQuery(req, endpoint: "/admin/clients", passThroughQuery: true)
 		let apps = try response.content.decode([ClientAppData].self)
 		let tab = platform.flatMap { ClientAppsPageContext.ClientAppTab(rawValue: $0.rawValue) } ?? .all

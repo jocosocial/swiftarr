@@ -14,7 +14,7 @@ struct SiteDayPlannerQuery: Content {
 	var cruiseday: Int?
 }
 
-/// Search, favorites, and history search for the karaoke page. `favorite` counts as set whenever it has a value.
+/// Search, favorites, and history search for the karaoke page.
 struct SiteKaraokePageQuery: Content {
 	var search: String?
 	var favorite: Bool?

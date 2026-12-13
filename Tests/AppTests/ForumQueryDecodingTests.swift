@@ -150,8 +150,11 @@ struct ForumQueryDecodingTests {
 	}
 
 	@Test func fezListQueryRejectsMalformedCruiseDay() throws {
-		let query = try decode(FezListQuery.self, "type=Activity&type=private&type=privateevent&cruiseday=3&lfgtypes")
+		let query = try decode(FezListQuery.self, "type=activity&type=closed&type=privateEvent&cruiseday=3&lfgtypes")
 		#expect(query.type == [.activity, .closed, .privateEvent])
+		for alias in ["Activity", "private", "privateevent"] {
+			#expect(throws: DecodingError.self) { try decode(FezListQuery.self, "type=\(alias)") }
+		}
 		#expect(throws: DecodingError.self) { try decode(FezListQuery.self, "type=bogus") }
 		#expect(throws: DecodingError.self) { try decode(FezListQuery.self, "excludetype=bogus") }
 		#expect(query.cruiseday == 3)
@@ -161,7 +164,8 @@ struct ForumQueryDecodingTests {
 	}
 
 	@Test func realTypesRejectUnknownValues() throws {
-		#expect(try decode(QuartermasterListQuery.self, "category=HAVE").category == .have)
+		#expect(try decode(QuartermasterListQuery.self, "category=have").category == .have)
+		#expect(throws: DecodingError.self) { try decode(QuartermasterListQuery.self, "category=HAVE") }
 		#expect(throws: DecodingError.self) { try decode(QuartermasterListQuery.self, "category=want") }
 		#expect(try decode(AuditLogQuery.self, "type=roleGranted&type=settingsChanged").type == [.roleGranted, .settingsChanged])
 		#expect(throws: DecodingError.self) { try decode(AuditLogQuery.self, "type=nope") }
@@ -172,10 +176,11 @@ struct ForumQueryDecodingTests {
 	}
 
 	@Test func clientAppPlatformFilter() throws {
-		for query in ["", "platform=", "platform=all", "platform=ALL"] {
-			#expect(try decode(ClientAppListQuery.self, query).platform == nil, "\(query)")
+		#expect(try decode(ClientAppListQuery.self, "").platform == nil)
+		#expect(try decode(ClientAppListQuery.self, "platform=all").platform == .all)
+		#expect(try decode(ClientAppListQuery.self, "platform=ios").platform == .ios)
+		for query in ["platform=", "platform=ALL", "platform=iOS", "platform=windows"] {
+			#expect(throws: DecodingError.self) { try decode(ClientAppListQuery.self, query) }
 		}
-		#expect(try decode(ClientAppListQuery.self, "platform=iOS").platform == .ios)
-		#expect(throws: DecodingError.self) { try decode(ClientAppListQuery.self, "platform=windows") }
 	}
 }

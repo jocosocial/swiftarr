@@ -26,15 +26,4 @@ enum QuartermasterCategory: String, CaseIterable, Codable, Sendable {
 		}
 		throw Abort(.badRequest, reason: "Unknown category parameter value.")
 	}
-
-	/// Decodes case-insensitively. Unknown values are a decoding error, which Vapor turns into a 400.
-	init(from decoder: Decoder) throws {
-		let string = try decoder.singleValueContainer().decode(String.self)
-		guard let result = QuartermasterCategory(rawValue: string.lowercased()) else {
-			throw DecodingError.dataCorrupted(
-				.init(codingPath: decoder.codingPath, debugDescription: "Unknown category value '\(string)'.")
-			)
-		}
-		self = result
-	}
 }
