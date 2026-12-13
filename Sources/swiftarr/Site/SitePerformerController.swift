@@ -15,7 +15,7 @@ struct PerformersListContext: Encodable {
 	init(_ req: Request, performers: PerformerResponseData, official: Bool) throws {
 		trunk = .init(req, title: "Performers", tab: .home)
 		self.performers = performers
-		searchText = req.query[String.self, at: "search"] ?? ""
+		searchText = try req.decodeQuery(SiteSearchQuery.self).search ?? ""
 		let limit = performers.paginator.limit
 		paginator = .init(performers.paginator) { pageIndex in
 			"/boardgames?start=\(pageIndex * limit)&limit=\(limit)"
@@ -318,16 +318,17 @@ struct SitePerformerController: SiteControllerUtils {
 	func upsertPerformer(_ req: Request) async throws -> View {
 		var performer: PerformerData?
 		var performerImageURL: String?
-		if let performerID = req.query[UUID.self, at: "performer"] {
+		let formQuery = try req.decodeQuery(SitePerformerFormQuery.self)
+		if let performerID = formQuery.performer {
 			performer = try await apiQuery(req, endpoint: "/performer/\(performerID)").content.decode(PerformerData.self)
 		}
-		else if let performerURL = req.query[String.self, at: "performerurl"] {
+		else if let performerURL = formQuery.performerurl {
 			performer = try await buildPerformerFromURL(performerURL, on: req)
 			performerImageURL = performer?.header.photo
 			performer?.header.photo = nil
 			performer?.header.isOfficialPerformer = true
 		}
-		else if let schedURL = req.query[String.self, at: "schedurl"] {
+		else if let schedURL = formQuery.schedurl {
 			performer = try await buildPerformerFromSchedURL(schedURL, on: req)
 			performerImageURL = performer?.header.photo
 			performer?.header.photo = nil
@@ -581,7 +582,7 @@ struct SitePerformerController: SiteControllerUtils {
 	// Calls the API verify endpoint and renders the diff page showing new, updated, unchanged, and not-in-source performers.
 	// `?overwrite=true` shows the diff for an overwrite-mode apply instead of the default merge mode.
 	func bulkAddVerifyPage(_ req: Request) async throws -> View {
-		let overwrite = req.query[String.self, at: "overwrite"]?.lowercased() == "true"
+		let overwrite = try req.decodeQuery(BulkPerformerVerifyQuery.self, flags: ["overwrite": .trueIgnoringCase]).overwrite == true
 		let response = try await apiQuery(req, endpoint: "/admin/performer/bulk/verify\(overwrite ? "?overwrite=true" : "")")
 		let differenceData = try response.content.decode(PerformerUpdateDifferenceData.self)
 

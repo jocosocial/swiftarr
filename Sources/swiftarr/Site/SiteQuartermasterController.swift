@@ -189,7 +189,7 @@ struct QuartermasterListPageContext: Encodable {
 		trunk = .init(req, title: title, tab: .quartermaster)
 		self.itemList = itemList
 		self.tab = tab
-		let searchText = req.query[String.self, at: "search"] ?? ""
+		let searchText = try req.decodeQuery(SiteSearchQuery.self).search ?? ""
 		self.searchText = searchText
 		switch tab {
 			case .have: searchPlaceholder = "Search items people have"
@@ -288,7 +288,7 @@ struct QuartermasterCreateUpdatePageContext: Encodable {
 	// that tab) or a Quartermaster item ID (edited from that item's own detail page: return there).
 	// Falls back to Owned when the param is missing or unrecognized.
 	private static func successURL(from req: Request) -> String {
-		switch req.query[String.self, at: "from"] {
+		switch (try? req.decodeQuery(SiteQuartermasterFromQuery.self))?.from {
 			case "have": return "/quartermaster"
 			case "need": return "/quartermaster/need"
 			case .some(let itemID) where UUID(uuidString: itemID) != nil: return "/quartermaster/\(itemID)"
@@ -303,7 +303,7 @@ struct QuartermasterCreateUpdatePageContext: Encodable {
 		trunk = .init(req, title: "Add Quartermastarr Item(s)", tab: .quartermaster)
 		pageTitle = "Add Item(s)"
 		formAction = "/quartermaster/create"
-		if let requestedCategory = req.query[String.self, at: "category"],
+		if let requestedCategory = try req.decodeQuery(SiteQuartermasterCategoryQuery.self).category,
 			let parsedCategory = try? QuartermasterCategory.fromAPIString(requestedCategory)
 		{
 			category = parsedCategory.rawValue

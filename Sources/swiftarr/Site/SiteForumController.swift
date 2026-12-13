@@ -40,7 +40,7 @@ struct ForumPageContext: Encodable {
 		self.post = .init(
 			forType: .forumPost(forum.forumID.uuidString),
 			userRoles: userRoles,
-			foruser: req.query[String.self, at: "foruser"]
+			foruser: req.forUser
 		)
 		if cat.count > 0 {
 			category = cat[0]
@@ -350,7 +350,7 @@ struct SiteForumController: SiteControllerUtils {
 		guard let catID = req.parameters.get(categoryIDParam.paramString)?.percentEncodeFilePathEntry() else {
 			throw "Invalid forum category ID"
 		}
-		let pagination = Pagination(on: req, maxPageSize: 200)
+		let pagination = try req.decodeQuery(PaginationQuery.self).pagination(maxPageSize: 200)
 
 		let response = try await apiQuery(req, endpoint: "/forum/categories/\(catID)")
 		let forums = try response.content.decode(CategoryData.self)
@@ -429,7 +429,7 @@ struct SiteForumController: SiteControllerUtils {
 				self.post = .init(
 					forType: .forum(catID),
 					userRoles: userRoles,
-					foruser: req.query[String.self, at: "foruser"]
+					foruser: req.forUser
 				)
 				if cat.count > 0 {
 					category = cat[0]
@@ -499,7 +499,7 @@ struct SiteForumController: SiteControllerUtils {
 			throw "Invalid forum category ID"
 		}
 		let response: ClientResponse
-		if let postID = req.query[Int.self, at: "post"] {
+		if let postID = try req.decodeQuery(SiteForumThreadPageQuery.self).post {
 			let endpoint = try await pageContainingPostEndpoint(forumID: forumID, postID: postID, on: req)
 			response = try await apiQuery(req, endpoint: endpoint, passThroughQuery: false)
 		}
@@ -521,7 +521,7 @@ struct SiteForumController: SiteControllerUtils {
 	// request asks for. The API's `startPost` gives the post's index among the posts this user can see; asking for
 	// a single post keeps that lookup from marking more of the thread as read than the page that is then shown.
 	func pageContainingPostEndpoint(forumID: String, postID: Int, on req: Request) async throws -> String {
-		let limit = Pagination(on: req, maxPageSize: Settings.shared.maximumForumPosts).limit
+		let limit = try req.decodeQuery(PaginationQuery.self).pagination(maxPageSize: Settings.shared.maximumForumPosts).limit
 		let locateResponse = try await apiQuery(
 			req,
 			endpoint: "/forum/\(forumID)?startPost=\(postID)&limit=1",

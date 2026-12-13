@@ -152,7 +152,7 @@ struct SiteCommunitySupportController: SiteControllerUtils {
 			init(_ req: Request, reports: Paginated<CommunitySupportReportListData>) {
 				trunk = .init(req, title: "Community Support Reports", tab: .communitySupport)
 				self.reports = reports
-				let filter = req.query[String.self, at: "status"]
+				let filter = (try? req.decodeQuery(SiteCommunitySupportStatusQuery.self))?.status
 				statusFilter = filter
 				statuses = CommunitySupportReportStatus.allCases.map {
 					StatusChoice(value: $0.rawValue, label: $0.label, selected: $0.rawValue == filter)

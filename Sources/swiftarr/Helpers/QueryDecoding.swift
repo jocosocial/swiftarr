@@ -139,3 +139,10 @@ extension SortDirection {
 		}
 	}
 }
+
+extension Request {
+	/// The `foruser` URL query parameter naming a privileged mailbox, if any.
+	var forUser: String? {
+		return (try? decodeQuery(ForUserQuery.self))?.foruser
+	}
+}

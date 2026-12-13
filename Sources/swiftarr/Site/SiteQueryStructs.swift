@@ -1,0 +1,81 @@
+import Vapor
+
+// URL query parameters read by the web UI's own pages. These aren't part of the API contract, so they live apart
+// from QueryStructs.swift. Pages that pass their query through to the API reuse the API's query structs instead.
+// Decoding is lenient, as for the API: a value that can't be parsed is treated as absent.
+
+/// A single free-text `search` parameter.
+struct SiteSearchQuery: Content {
+	var search: String?
+}
+
+/// Day selection for the day planner page.
+struct SiteDayPlannerQuery: Content {
+	var cruiseday: Int?
+}
+
+/// Search, favorites, and history search for the karaoke page. `favorite` counts as set whenever it has a value.
+struct SiteKaraokePageQuery: Content {
+	var search: String?
+	var favorite: String?
+	var searchhistory: String?
+}
+
+/// Prefill values for the new seamail page.
+struct SiteSeamailCreateQuery: Content {
+	var withuser: UUID?
+	var withsubject: String?
+}
+
+/// Selects the page of a forum thread that contains the given post.
+struct SiteForumThreadPageQuery: Content {
+	var post: Int?
+}
+
+/// The `intent` of an edit form.
+struct SiteEditIntentQuery: Content {
+	var intent: String?
+}
+
+/// Deck number for the ship map page.
+struct SiteMapQuery: Content {
+	var deck: String?
+}
+
+/// Whether a text page is shown without its header bar.
+struct SiteBoxedQuery: Content {
+	var boxed: Bool?
+}
+
+/// Event type filter for the audit log page.
+struct SiteAuditLogPageQuery: Content {
+	var type: String?
+}
+
+/// Sources to prefill the performer form from.
+struct SitePerformerFormQuery: Content {
+	var performer: UUID?
+	var performerurl: String?
+	var schedurl: String?
+}
+
+/// Where the Quartermaster edit form returns to.
+struct SiteQuartermasterFromQuery: Content {
+	var from: String?
+}
+
+/// The category the Quartermaster create form preselects.
+struct SiteQuartermasterCategoryQuery: Content {
+	var category: String?
+}
+
+/// Status filter for the Community Support reports page.
+struct SiteCommunitySupportStatusQuery: Content {
+	var status: String?
+}
+
+/// Filters for the event feedback reports page.
+struct SiteEventFeedbackFilterQuery: Content {
+	var location: String?
+	var userid: String?
+}

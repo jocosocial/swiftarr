@@ -297,7 +297,7 @@ struct MessagePostContext: Encodable {
 		/// Reads the intent from a request's `intent` query parameter. An absent or unrecognized
 		/// value is `.normal`, so a hand-edited URL cannot do anything but the default.
 		init(_ req: Request) {
-			self = req.query[String.self, at: "intent"].flatMap(EditIntent.init(rawValue:)) ?? .normal
+			self = (try? req.decodeQuery(SiteEditIntentQuery.self))?.intent.flatMap(EditIntent.init(rawValue:)) ?? .normal
 		}
 	}
 
@@ -760,7 +760,7 @@ struct SiteController: SiteControllerUtils {
 	///
 	/// Ship map
 	func mapPageHandler(_ req: Request) async throws -> View {
-		let deckNumber = req.query[String.self, at: "deck"]
+		let deckNumber = try req.decodeQuery(SiteMapQuery.self).deck
 
 		struct MapContext: Encodable {
 			var trunk: TrunkContext
@@ -1034,7 +1034,7 @@ struct MarkdownPageContext: Encodable {
 		trunk = .init(req, title: title, tab: .home)
 		self.markdownContent = content
 		self.agreeButtonDestination = agreeButtonDestination
-		if req.query[Bool.self, at: "boxed"] == true {
+		if try req.decodeQuery(SiteBoxedQuery.self).boxed == true {
 			hideHeaderBar = true
 		}
 	}

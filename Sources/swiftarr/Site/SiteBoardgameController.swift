@@ -24,8 +24,9 @@ struct GameListContext: Encodable {
 		trunk = .init(req, title: "Board Games List", tab: .games)
 		self.games = games
 		self.showingExpansions = false
-		searchText = req.query[String.self, at: "search"] ?? ""
-		if req.query[String.self, at: "favorite"]?.lowercased() == "true" {
+		let listQuery = try req.decodeQuery(BoardgameListQuery.self)
+		searchText = listQuery.search ?? ""
+		if listQuery.favorite?.lowercased() == "true" {
 			showingFavorites = true
 			favoriteBtnURL = "/boardgames"
 			if !searchText.isEmpty {
