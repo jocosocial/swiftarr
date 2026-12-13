@@ -93,7 +93,7 @@ struct AdminController: APIRouteCollection {
 	///   `all` or no parameter returns every app.
 	/// - Returns: `[ClientAppData]`
 	func clientAppListHandler(_ req: Request) async throws -> [ClientAppData] {
-		let platform = try ClientAppPlatform.fromAPIString(req.query[String.self, at: "platform"])
+		let platform = try ClientAppPlatform.fromAPIString(try req.decodeQuery(ClientAppListQuery.self).platform)
 		let apps = try await ClientApp.query(on: req.db).sort(\.$sortName).sort(\.$name).all()
 		return try apps.filter { platform == nil || $0.platforms.contains(platform!) }.map { try ClientAppData($0) }
 	}
@@ -245,7 +245,7 @@ struct AdminController: APIRouteCollection {
 	/// - Throws: A 5xx response should be reported as a likely bug, please and thank you.
 	/// - Returns: `DailyThemeUpdateDifferenceData`
 	func dailyThemeScheduleVerifyHandler(_ req: Request) async throws -> DailyThemeUpdateDifferenceData {
-		let offset = req.query[Int.self, at: "cruiseDayOffset"] ?? 0
+		let offset = try req.decodeQuery(DailyThemeScheduleQuery.self).cruiseDayOffset ?? 0
 		return try await DailyThemeScheduleSync.compute(cruiseDayOffset: offset, on: req.db).differenceData()
 	}
 
@@ -262,10 +262,14 @@ struct AdminController: APIRouteCollection {
 	func dailyThemeScheduleApplyHandler(_ req: Request) async throws -> HTTPStatus {
 		let user = try req.auth.require(UserCacheData.self)
 		try user.guardCanCreateContent(customErrorString: "user cannot modify daily themes")
-		let skipNew = req.query[String.self, at: "skipNew"]?.lowercased() == "true"
-		let skipDiff = req.query[String.self, at: "skipDiff"]?.lowercased() == "true"
-		let skipDelete = req.query[String.self, at: "skipDelete"]?.lowercased() == "true"
-		let offset = req.query[Int.self, at: "cruiseDayOffset"] ?? 0
+		let applyQuery = try req.decodeQuery(
+			DailyThemeScheduleApplyQuery.self,
+			flags: ["skipNew": .trueIgnoringCase, "skipDiff": .trueIgnoringCase, "skipDelete": .trueIgnoringCase]
+		)
+		let skipNew = applyQuery.skipNew == true
+		let skipDiff = applyQuery.skipDiff == true
+		let skipDelete = applyQuery.skipDelete == true
+		let offset = applyQuery.cruiseDayOffset ?? 0
 		let sync = try await DailyThemeScheduleSync.compute(cruiseDayOffset: offset, on: req.db)
 		try await sync.apply(skipNew: skipNew, skipDiff: skipDiff, skipDelete: skipDelete, on: req.db)
 		return .ok
@@ -449,22 +453,23 @@ struct AdminController: APIRouteCollection {
 	/// TwitarrTeam and above. Moderator actions and Community Support actions have their own logs.
 	///
 	/// **URL Query Parameters:**
-	/// * `?since=DATE` - only entries at or after this time (ISO 8601).
+	/// * `?since=DATE` - only entries at or after this time, in seconds since 1970.
 	/// * `?until=DATE` - only entries before this time.
 	/// * `?type=STRING` - only entries of this `AuditEventType`. May be repeated.
 	/// * `?start=INT`, `?limit=INT` - pagination, limit 1-200, default 50.
 	///
 	/// - Returns: `Paginated<AuditLogEntryData>`
 	func auditLogHandler(_ req: Request) async throws -> Paginated<AuditLogEntryData> {
-		let pagination = Pagination(on: req, maxPageSize: 200)
+		let urlQuery = try req.decodeQuery(AuditLogQuery.self)
+		let pagination = urlQuery.pagination(maxPageSize: 200)
 		let query = AuditLogEntry.query(on: req.db)
-		if let since = req.query[Date.self, at: "since"] {
+		if let since = Date(querySeconds: urlQuery.since) {
 			query.filter(\.$createdAt >= since)
 		}
-		if let until = req.query[Date.self, at: "until"] {
+		if let until = Date(querySeconds: urlQuery.until) {
 			query.filter(\.$createdAt < until)
 		}
-		if let typeStrings = req.query[[String].self, at: "type"]?.filter({ !$0.isEmpty }), !typeStrings.isEmpty {
+		if let typeStrings = urlQuery.type?.filter({ !$0.isEmpty }), !typeStrings.isEmpty {
 			let types = try typeStrings.map { str -> AuditEventType in
 				guard let type = AuditEventType(rawValue: str) else {
 					throw Abort(.badRequest, reason: "Unknown audit event type '\(str)'.")
@@ -957,8 +962,12 @@ struct AdminController: APIRouteCollection {
 	/// - Returns: `HTTP 200 OK`
 	func scheduleChangeApplyHandler(_ req: Request) async throws -> HTTPStatus {
 		let user = try req.auth.require(UserCacheData.self)
-		let processDeletes = req.query[String.self, at: "processDeletes"]?.lowercased() == "true"
-		let makeForumPosts = req.query[String.self, at: "forumPosts"]?.lowercased() == "true"
+		let applyQuery = try req.decodeQuery(
+			ScheduleChangeApplyQuery.self,
+			flags: ["processDeletes": .trueIgnoringCase, "forumPosts": .trueIgnoringCase]
+		)
+		let processDeletes = applyQuery.processDeletes == true
+		let makeForumPosts = applyQuery.forumPosts == true
 		let staged = try await loadStagedSchedule(on: req)
 		let differences =  try await EventParser().validateEvents(staged.events, updatesAgeRating: staged.updatesAgeRating,
 				on: req.db)

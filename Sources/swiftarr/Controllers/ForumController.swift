@@ -745,7 +745,7 @@ struct ForumController: APIRouteCollection {
 		// These three have only ever matched the exact value `true`.
 		let urlQuery = try req.decodeQuery(
 			ForumPostSearchQuery.self,
-			literalTrueKeys: ["bookmarked", "ownreacts", "mentionself"]
+			flags: ["bookmarked": .exactTrue, "ownreacts": .exactTrue, "mentionself": .exactTrue]
 		)
 		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumForumPosts)
 		// Start building a query.

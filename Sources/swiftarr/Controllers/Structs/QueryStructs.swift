@@ -409,3 +409,156 @@ public struct PhotographerReportDownloadQuery: Content {
 	/// Only include events on this day of the cruise. Embarkation day is day 1.
 	var cruiseday: Int?
 }
+
+/// Filters and paging for the photostream.
+///
+/// Required by (as URL query): `GET /api/v3/photostream`
+///
+/// At most one of `eventID`, `locationName`, and `byUser` may be given. `start` and `limit` are only honored for
+/// moderators, who get 30 results by default; everyone else always gets the latest 30.
+public struct PhotostreamQuery: Content, PaginatedQuery, Sendable {
+	/// The index of the first photo to return.
+	var start: Int? = nil
+	/// The maximum number of photos to return.
+	var limit: Int? = nil
+	/// Only return photos tagged with this event.
+	var eventID: UUID? = nil
+	/// Only return photos tagged with this location name.
+	var locationName: String? = nil
+	/// Only return photos uploaded by this user.
+	var byUser: UUID? = nil
+}
+
+/// Search and paging for lists of performers.
+///
+/// Required by (as URL query):
+/// * `GET /api/v3/performer/official`
+/// * `GET /api/v3/performer/shadow`
+///
+/// `limit` defaults to 50 for official performers and 100 for shadow performers.
+public struct PerformerListQuery: Content, PaginatedQuery {
+	/// Full-text search across name, organization, title, and bio.
+	var search: String?
+	/// Offset from the start of the results.
+	var start: Int?
+	/// The maximum number of performers to return. Clamped to a max value set in Settings.
+	var limit: Int?
+}
+
+/// Options for comparing an uploaded performer list against the database.
+///
+/// Required by (as URL query): `GET /api/v3/admin/performer/bulk/verify`
+public struct BulkPerformerVerifyQuery: Content {
+	/// Show the changes an overwrite-mode apply would make instead of a merge-mode one. Only the text `true` (any letter case) counts.
+	var overwrite: Bool?
+}
+
+/// Options for applying an uploaded performer list.
+///
+/// Required by (as URL query): `POST /api/v3/admin/performer/bulk/apply`
+public struct BulkPerformerApplyQuery: Content {
+	/// Replace every profile field with the upload's, instead of merging. Only the text `true` (any letter case) counts.
+	var overwrite: Bool?
+	/// Delete performers not in the upload. Only the text `true` (any letter case) counts.
+	var processDeletes: Bool?
+	/// Update existing performers. On unless the text `false` (any letter case) is given.
+	var processUpdates: Bool?
+	/// Link performers to events. On unless the text `false` (any letter case) is given.
+	var linkEvents: Bool?
+}
+
+/// Platform filter for the client app list.
+///
+/// Required by (as URL query): `GET /api/v3/admin/clients`
+public struct ClientAppListQuery: Content {
+	/// `web`, `ios`, `android`, or `other` to only return apps available on that platform. `all` or no value returns every app.
+	var platform: String?
+}
+
+/// Cruise day shift for comparing daily themes against the schedule.
+///
+/// Required by (as URL query): `GET /api/v3/admin/dailytheme/schedule/verify`
+public struct DailyThemeScheduleQuery: Content {
+	/// Added to each theme's computed cruise day; useful for testing outside the cruise week. Defaults to 0.
+	var cruiseDayOffset: Int?
+}
+
+/// Options for applying schedule theme days to the daily themes.
+///
+/// Required by (as URL query): `POST /api/v3/admin/dailytheme/schedule/apply`
+public struct DailyThemeScheduleApplyQuery: Content {
+	/// Don't create themes. Only the text `true` (any letter case) counts.
+	var skipNew: Bool?
+	/// Don't modify existing themes. Only the text `true` (any letter case) counts.
+	var skipDiff: Bool?
+	/// Don't delete themes. Only the text `true` (any letter case) counts.
+	var skipDelete: Bool?
+	/// Added to each theme's computed cruise day. Defaults to 0.
+	var cruiseDayOffset: Int?
+}
+
+/// Filters and paging for the audit log.
+///
+/// Required by (as URL query): `GET /api/v3/admin/auditlog`
+///
+/// An unknown `type` value is rejected. A malformed `since` or `until` is ignored.
+public struct AuditLogQuery: Content, PaginatedQuery {
+	/// Only entries at or after this time, in seconds since 1970.
+	var since: String?
+	/// Only entries before this time, in seconds since 1970.
+	var until: String?
+	/// Only entries of these `AuditEventType`s. Repeat the key for several.
+	var type: [String]?
+	/// The index of the first entry to return.
+	var start: Int?
+	/// The maximum number of entries to return. Defaults to 50, up to 200.
+	var limit: Int?
+}
+
+/// Options for applying a staged schedule update.
+///
+/// Required by (as URL query): `POST /api/v3/admin/schedule/update/apply`
+public struct ScheduleChangeApplyQuery: Content {
+	/// Delete events that are no longer in the schedule. Only the text `true` (any letter case) counts.
+	var processDeletes: Bool?
+	/// Create forum posts announcing changes. Only the text `true` (any letter case) counts.
+	var forumPosts: Bool?
+}
+
+/// Status filter and paging for Community Support reports.
+///
+/// Required by (as URL query): `GET /api/v3/communitysupport/reports`
+///
+/// An empty `status` value means no filter. An unknown status is rejected.
+public struct CommunitySupportReportsQuery: Content, PaginatedQuery {
+	/// Only reports with these statuses: `new`, `inProgress`, `resolved`, or `infoOnly`. Repeat the key for several.
+	var status: [String]?
+	/// The index of the first report to return.
+	var start: Int?
+	/// The maximum number of reports to return. Defaults to 50, up to 200.
+	var limit: Int?
+}
+
+/// Whether to download a daily report's HTML as a file.
+///
+/// Required by (as URL query): `GET /api/v3/admin/dailyreport/ID/html`
+public struct DailyReportHTMLQuery: Content {
+	/// Send the page as a file attachment instead of displaying it.
+	var download: Bool?
+}
+
+/// Room filter for the event feedback event list.
+///
+/// Required by (as URL query): `GET /api/v3/feedback/eventlist`
+public struct EventListFeedbackQuery: Content {
+	/// If present, fills in the `matchingRoom` member of the response with events whose room name starts with this string.
+	var room: String?
+}
+
+/// The text to render as a QR code.
+///
+/// Required by (as URL query): `GET /api/v3/image/qrcode`
+public struct QRCodeQuery: Content {
+	/// The string to encode. Required; the request is rejected without it.
+	var string: String?
+}

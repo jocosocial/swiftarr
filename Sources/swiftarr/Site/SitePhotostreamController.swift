@@ -23,7 +23,7 @@ struct SitePhotostreamController: SiteControllerUtils {
 	// Mods get pagination when seeing this page; the `start` and `limit` query parameters work.
 	// Supports filtering by `eventID`, `locationName`, or `byUser` query parameters.
 	func showPhotostream(_ req: Request) async throws -> View {
-		let filters = PhotostreamQueryOptions(
+		let filters = PhotostreamQuery(
 			start: req.query[Int.self, at: "start"],
 			limit: req.query[Int.self, at: "limit"],
 			eventID: req.query[UUID.self, at: "eventID"],
@@ -118,7 +118,7 @@ struct SitePhotostreamController: SiteControllerUtils {
 			var currentLocationName: String?
 			var currentAuthor: UserHeader?
 
-			init(_ req: Request, photostream: PhotostreamListData, locations: [String], filters: PhotostreamQueryOptions) {
+			init(_ req: Request, photostream: PhotostreamListData, locations: [String], filters: PhotostreamQuery) {
 				trunk = .init(req, title: "Twitarr", tab: .home)
 				self.photos = photostream.photos.map { PhotostreamPhotoContext($0) }
 				self.locations = locations.map { LocationFilterItem($0) }

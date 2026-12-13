@@ -29,31 +29,48 @@ extension Request {
 	/// - Parameters:
 	///   - lenientKeys: The parameters whose malformed values are treated as absent instead of failing the request with a 400.
 	///     `nil` makes every parameter lenient. Leniency is how the individual `req.query[...]` lookups behaved before query structs.
-	///   - literalTrueKeys: Boolean parameters that only count as set when their (last) value is exactly `true`. Any other value,
-	///     including a bare `?flag`, is dropped. Every other boolean accepts the forms Vapor does: `true`, `1`, `on`, `false`, `0`, and a bare `?flag`.
-	func decodeQuery<T: Content>(_ type: T.Type, lenientKeys: Set<String>? = nil, literalTrueKeys: Set<String> = []) throws -> T {
-		return try QueryDecoding.decode(type, from: url, lenientKeys: lenientKeys, literalTrueKeys: literalTrueKeys)
+	///   - flags: Boolean parameters that only recognize one literal spelling, keyed by parameter name. See `QueryFlagRule`.
+	///     Every other boolean accepts the forms Vapor does: `true`, `1`, `on`, `false`, `0`, and a bare `?flag`.
+	func decodeQuery<T: Content>(_ type: T.Type, lenientKeys: Set<String>? = nil, flags: [String: QueryFlagRule] = [:]) throws -> T {
+		return try QueryDecoding.decode(type, from: url, lenientKeys: lenientKeys, flags: flags)
 	}
 }
 
+/// How a boolean URL query parameter is read when it only recognizes one literal value. Anything else, including a bare
+/// `?flag`, leaves the parameter unset.
+enum QueryFlagRule {
+	/// Set only by the exact text `true`.
+	case exactTrue
+	/// Set only by `true` in any letter case.
+	case trueIgnoringCase
+	/// Cleared only by `false` in any letter case; for flags that are on unless explicitly turned off.
+	case falseIgnoringCase
+}
+
 enum QueryDecoding {
-	/// See `Request.decodeQuery(_:lenientKeys:literalTrueKeys:)`.
+	/// See `Request.decodeQuery(_:lenientKeys:flags:)`.
 	static func decode<T: Content>(
 		_ type: T.Type,
 		from url: URI,
 		lenientKeys: Set<String>? = nil,
-		literalTrueKeys: Set<String> = []
+		flags: [String: QueryFlagRule] = [:]
 	) throws -> T {
 		let decoder = try ContentConfiguration.global.requireURLDecoder()
 		var items = (url.query ?? "").split(separator: "&").map(String.init)
-		for key in literalTrueKeys {
+		for (key, rule) in flags {
 			let matching = items.filter { name(of: $0) == key }
 			guard let last = matching.last else {
 				continue
 			}
 			items.removeAll { name(of: $0) == key }
-			if value(of: last) == "true" {
+			let text = value(of: last)
+			switch rule {
+			case .exactTrue where text == "true", .trueIgnoringCase where text?.lowercased() == "true":
 				items.append("\(key)=true")
+			case .falseIgnoringCase where text?.lowercased() == "false":
+				items.append("\(key)=false")
+			default:
+				break
 			}
 		}
 		var uri = url

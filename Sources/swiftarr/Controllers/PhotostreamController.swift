@@ -2,14 +2,6 @@ import Fluent
 import FluentSQL
 import Vapor
 
-struct PhotostreamQueryOptions: Content, Sendable {
-	var start: Int? = nil
-	var limit: Int? = nil
-	var eventID: UUID? = nil
-	var locationName: String? = nil
-	var byUser: UUID? = nil
-}
-
 struct PhotostreamController: APIRouteCollection {
 
 	/// Required. Registers routes to the incoming router.
@@ -48,13 +40,7 @@ struct PhotostreamController: APIRouteCollection {
 		guard user.accessLevel != .banned else {
 			throw Abort(.unauthorized, reason: "User is banned, and cannot access this resource.")
 		}
-		let filters = PhotostreamQueryOptions(
-			start: req.query[Int.self, at: "start"],
-			limit: req.query[Int.self, at: "limit"],
-			eventID: req.query[UUID.self, at: "eventID"],
-			locationName: req.query[String.self, at: "locationName"],
-			byUser: req.query[UUID.self, at: "byUser"]
-		)
+		let filters = try req.decodeQuery(PhotostreamQuery.self)
 		let pagination: Pagination
 		var photoCount = 0
 		if user.accessLevel.hasAccess(.moderator) {

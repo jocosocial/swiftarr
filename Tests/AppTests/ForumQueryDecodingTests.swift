@@ -8,10 +8,10 @@ struct ForumQueryDecodingTests {
 	private let catA = UUID()
 	private let catB = UUID()
 	private let catC = UUID()
-	private let literalTrue: Set<String> = ["bookmarked", "ownreacts", "mentionself"]
+	private let literalTrue: [String: QueryFlagRule] = ["bookmarked": .exactTrue, "ownreacts": .exactTrue, "mentionself": .exactTrue]
 
-	private func decode<T: Content>(_ type: T.Type, _ query: String, lenientKeys: Set<String>? = nil, literalTrueKeys: Set<String> = []) throws -> T {
-		return try QueryDecoding.decode(type, from: URI(path: "/api/v3/forum/x?\(query)"), lenientKeys: lenientKeys, literalTrueKeys: literalTrueKeys)
+	private func decode<T: Content>(_ type: T.Type, _ query: String, lenientKeys: Set<String>? = nil, flags: [String: QueryFlagRule] = [:]) throws -> T {
+		return try QueryDecoding.decode(type, from: URI(path: "/api/v3/forum/x?\(query)"), lenientKeys: lenientKeys, flags: flags)
 	}
 
 	private func searchQuery(_ query: String) throws -> ForumSearchQuery {
@@ -46,29 +46,29 @@ struct ForumQueryDecodingTests {
 
 	@Test func postSearchLiteralTrueFlags() throws {
 		for query in ["bookmarked", "bookmarked=1", "bookmarked=on", "bookmarked=false", "bookmarked=TRUE", "bookmarked=true&bookmarked=1"] {
-			let result = try decode(ForumPostSearchQuery.self, query, literalTrueKeys: literalTrue)
+			let result = try decode(ForumPostSearchQuery.self, query, flags: literalTrue)
 			#expect(result.bookmarked != true, "\(query)")
 		}
 		for query in ["bookmarked=true", "bookmarked=1&bookmarked=true"] {
-			let result = try decode(ForumPostSearchQuery.self, query, literalTrueKeys: literalTrue)
+			let result = try decode(ForumPostSearchQuery.self, query, flags: literalTrue)
 			#expect(result.bookmarked == true, "\(query)")
 		}
-		let result = try decode(ForumPostSearchQuery.self, "ownreacts=true&mentionself=true", literalTrueKeys: literalTrue)
+		let result = try decode(ForumPostSearchQuery.self, "ownreacts=true&mentionself=true", flags: literalTrue)
 		#expect(result.ownreacts == true)
 		#expect(result.mentionself == true)
 	}
 
 	@Test func postSearchByselfAcceptsVaporBooleanForms() throws {
 		for query in ["byself", "byself=true", "byself=1", "byself=on"] {
-			#expect(try decode(ForumPostSearchQuery.self, query, literalTrueKeys: literalTrue).byself == true, "\(query)")
+			#expect(try decode(ForumPostSearchQuery.self, query, flags: literalTrue).byself == true, "\(query)")
 		}
 		for query in ["byself=false", "byself=garbage", "byself="] {
-			#expect(try decode(ForumPostSearchQuery.self, query, literalTrueKeys: literalTrue).byself != true, "\(query)")
+			#expect(try decode(ForumPostSearchQuery.self, query, flags: literalTrue).byself != true, "\(query)")
 		}
 	}
 
 	@Test func postSearchIgnoresMalformedIdentifiers() throws {
-		let result = try decode(ForumPostSearchQuery.self, "mentionid=nope&mentionname=bob&forum=x&creatorid=y&search=hi", literalTrueKeys: literalTrue)
+		let result = try decode(ForumPostSearchQuery.self, "mentionid=nope&mentionname=bob&forum=x&creatorid=y&search=hi", flags: literalTrue)
 		#expect(result.mentionid == nil)
 		#expect(result.mentionname == "bob")
 		#expect(result.forum == nil)
@@ -131,5 +131,35 @@ struct ForumQueryDecodingTests {
 		#expect(Date(querySeconds: query.beforedate) == Date(timeIntervalSince1970: 1_700_000_000.5))
 		#expect(Date(querySeconds: query.afterdate) == nil)
 		#expect(Date(querySeconds: nil) == nil)
+	}
+
+	@Test func caseInsensitiveFlagRules() throws {
+		let flags: [String: QueryFlagRule] = ["overwrite": .trueIgnoringCase, "processUpdates": .falseIgnoringCase, "linkEvents": .falseIgnoringCase]
+		for query in ["overwrite=true", "overwrite=TRUE", "overwrite=True"] {
+			#expect(try decode(BulkPerformerApplyQuery.self, query, flags: flags).overwrite == true, "\(query)")
+		}
+		for query in ["overwrite", "overwrite=1", "overwrite=on", "overwrite=false"] {
+			#expect(try decode(BulkPerformerApplyQuery.self, query, flags: flags).overwrite != true, "\(query)")
+		}
+		for query in ["processUpdates=false", "processUpdates=FALSE"] {
+			#expect(try decode(BulkPerformerApplyQuery.self, query, flags: flags).processUpdates == false, "\(query)")
+		}
+		for query in ["", "processUpdates", "processUpdates=0", "processUpdates=true", "processUpdates=nope"] {
+			#expect(try decode(BulkPerformerApplyQuery.self, query, flags: flags).processUpdates != false, "\(query)")
+		}
+	}
+
+	@Test func strictQueriesRejectMalformedValues() throws {
+		#expect(throws: DecodingError.self) { try decode(PhotographerReportQuery.self, "cruiseday=x", lenientKeys: []) }
+		#expect(throws: DecodingError.self) { try decode(UserMatchQuery.self, "sort=bogus", lenientKeys: []) }
+		#expect(try decode(UserMatchQuery.self, "sort=favorites&favorers", lenientKeys: []).favorers == true)
+	}
+
+	@Test func fezListQueryIgnoresMalformedCruiseDay() throws {
+		let query = try decode(FezListQuery.self, "type=a&type=b&cruiseday=soon&lfgtypes", lenientKeys: ["cruiseday"])
+		#expect(query.type == ["a", "b"])
+		#expect(query.cruiseday == nil)
+		#expect(query.lfgtypes == true)
+		#expect(throws: DecodingError.self) { try decode(FezListQuery.self, "limit=x", lenientKeys: ["cruiseday"]) }
 	}
 }

@@ -168,7 +168,7 @@ struct ImageController: APIRouteCollection {
 	/// 
 	/// - Returns: A PNG file of a QR Code, rendered by `QRCodeRenderer`. Size depends on the encoded string; scale it with CSS.
 	func generateQRCode(_ req: Request) async throws -> Response {
-		guard let urlString = (req.query[String.self, at: "string"]) else {
+		guard let urlString = try req.decodeQuery(QRCodeQuery.self).string else {
 			throw Abort(.badRequest, reason: "QR Generation requires a string to generate in the 'string' query parameter.")
 		}
 		let pngData = try QRCodeRenderer(rounded: true, icon: true).render(urlString).png

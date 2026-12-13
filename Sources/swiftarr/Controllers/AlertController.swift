@@ -329,7 +329,7 @@ struct AlertController: APIRouteCollection {
 		let query = Announcement.query(on: req.db).sort(\.$id, .descending)
 
 		// Prevent users with access levels below TwitarrTeam from loading inactive annoucnements
-		let inactivesRequested = try req.decodeQuery(AnnouncementsQuery.self, literalTrueKeys: ["inactives"]).inactives == true
+		let inactivesRequested = try req.decodeQuery(AnnouncementsQuery.self, flags: ["inactives": .exactTrue]).inactives == true
 		let includeInactives: Bool = (user?.accessLevel.hasAccess(.twitarrteam) ?? false) && inactivesRequested
 		if includeInactives {
 			query.withDeleted()
