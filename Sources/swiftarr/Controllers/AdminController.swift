@@ -450,7 +450,7 @@ struct AdminController: APIRouteCollection {
 	/// TwitarrTeam and above. Moderator actions and Community Support actions have their own logs.
 	///
 	/// **URL Query Parameters:**
-	/// * `?since=DATE` - only entries at or after this time, in seconds since 1970.
+	/// * `?since=DATE` - only entries at or after this time, as an ISO 8601 date.
 	/// * `?until=DATE` - only entries before this time.
 	/// * `?type=STRING` - only entries of this `AuditEventType`. May be repeated.
 	/// * `?start=INT`, `?limit=INT` - pagination, limit 1-200, default 50.

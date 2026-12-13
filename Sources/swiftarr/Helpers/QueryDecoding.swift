@@ -68,11 +68,40 @@ extension Request {
 }
 
 enum QueryDecoding {
+	/// The URL query decoder for every route. `configure()` also installs it as the global URL query decoder.
+	static let urlDecoder = URLEncodedFormDecoder(configuration: .init(dateDecodingStrategy: .custom(decodeDate)))
+
 	/// See `Request.decodeQuery(_:)`.
 	static func decode<T: Content>(_ type: T.Type, from url: URI) throws -> T {
-		var result = try ContentConfiguration.global.requireURLDecoder().decode(type, from: url)
+		var result = try urlDecoder.decode(type, from: url)
 		try result.afterDecode()
 		return result
+	}
+
+	/// Decodes a date URL query value. The documented format is ISO 8601, with or without fractional seconds, the same
+	/// as dates in JSON bodies. Seconds since 1970 and `yyyy-MM-dd HH:mm:ss Z` (what Swift produces when interpolating a
+	/// `Date` into a string) are also accepted, because existing clients send them. Anything else is a decoding error.
+	@Sendable static func decodeDate(from decoder: Decoder) throws -> Date {
+		let container = try decoder.singleValueContainer()
+		let string = try container.decode(String.self)
+		if let seconds = Double(string) {
+			return Date(timeIntervalSince1970: seconds)
+		}
+		// The query parser turns an unencoded `+` into a space, so restore it in a trailing UTC offset.
+		let restored = string.replacingOccurrences(of: #" (\d{2}:?\d{2})$"#, with: "+$1", options: .regularExpression)
+		if let date = restored.iso8601ms {
+			return date
+		}
+		let formatter = DateFormatter()
+		formatter.locale = Locale(identifier: "en_US_POSIX")
+		formatter.dateFormat = "yyyy-MM-dd HH:mm:ss Z"
+		if let date = formatter.date(from: restored) {
+			return date
+		}
+		throw DecodingError.dataCorruptedError(
+			in: container,
+			debugDescription: "Expected an ISO 8601 date, but got '\(string)'."
+		)
 	}
 }
 

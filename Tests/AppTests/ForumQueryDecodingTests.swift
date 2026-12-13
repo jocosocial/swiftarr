@@ -109,10 +109,24 @@ struct ForumQueryDecodingTests {
 		#expect(query.limit == 10)
 	}
 
-	@Test func dateParametersUseSecondsSince1970() throws {
-		let query = try decode(ForumCategoryForumsQuery.self, "beforedate=1700000000.5")
-		#expect(query.beforedate == Date(timeIntervalSince1970: 1_700_000_000.5))
-		#expect(query.afterdate == nil)
+	@Test func dateParametersAcceptISO8601AndLegacyForms() throws {
+		let expected = Date(timeIntervalSince1970: 1_700_000_000.5)
+		let accepted = [
+			"2023-11-14T22:13:20.500Z",  // ISO 8601 with milliseconds, as in JSON bodies
+			"2023-11-14T22:13:20.500%2B00:00",  // ISO 8601 with an encoded offset
+			"1700000000.5",  // seconds since 1970
+		]
+		for value in accepted {
+			#expect(try decode(ForumCategoryForumsQuery.self, "beforedate=\(value)").beforedate == expected, "\(value)")
+		}
+		#expect(try decode(ForumCategoryForumsQuery.self, "beforedate=2023-11-14T22:13:20Z").beforedate
+			== Date(timeIntervalSince1970: 1_700_000_000))
+		// Swift's `Date` description, which The Kraken sends; its `+` arrives unencoded and the parser reads it as a space.
+		for value in ["2023-11-14%2022:13:20%20+0000", "2023-11-14%2022:13:20%20%2B0000"] {
+			#expect(try decode(ForumCategoryForumsQuery.self, "beforedate=\(value)").beforedate
+				== Date(timeIntervalSince1970: 1_700_000_000), "\(value)")
+		}
+		#expect(try decode(ForumCategoryForumsQuery.self, "beforedate=1700000000").afterdate == nil)
 		#expect(throws: DecodingError.self) { try decode(ForumCategoryForumsQuery.self, "afterdate=nope") }
 		#expect(throws: DecodingError.self) { try decode(EventsQuery.self, "date=tomorrow") }
 		#expect(try decode(AuditLogQuery.self, "since=1700000000").since == Date(timeIntervalSince1970: 1_700_000_000))

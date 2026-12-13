@@ -39,9 +39,9 @@ public struct ForumCategoryForumsQuery: Content, PaginatedQuery {
 	var start: Int?
 	/// The max number of entries to return. Defaults to 50. Clamped to a max value set in Settings.
 	var limit: Int?
-	/// Only return threads before this time, given as seconds since 1970 (fractions allowed).
+	/// Only return threads before this time, as an ISO 8601 date.
 	var beforedate: Date?
-	/// Only return threads after this time, given as seconds since 1970 (fractions allowed).
+	/// Only return threads after this time, as an ISO 8601 date.
 	var afterdate: Date?
 }
 
@@ -397,9 +397,9 @@ public struct EventsQuery: Content {
 	var cruiseday: Int?
 	/// A day of the week name such as `sun` or `1sa`; only the first three characters are significant.
 	var day: String?
-	/// A date, as seconds since 1970. Returns events on that day in the ship's time zone.
+	/// An ISO 8601 date. Returns events on that day in the ship's time zone.
 	var date: Date?
-	/// A time, as seconds since 1970. Returns events in progress at that time.
+	/// An ISO 8601 date and time. Returns events in progress at that time.
 	var time: Date?
 	/// Pass `shadow` to only return shadow events; any other value excludes them.
 	var type: String?
@@ -542,9 +542,9 @@ public struct DailyThemeScheduleApplyQuery: Content {
 ///
 /// An unknown `type` value is rejected.
 public struct AuditLogQuery: Content, PaginatedQuery {
-	/// Only entries at or after this time, in seconds since 1970.
+	/// Only entries at or after this time, as an ISO 8601 date.
 	var since: Date?
-	/// Only entries before this time, in seconds since 1970.
+	/// Only entries before this time, as an ISO 8601 date.
 	var until: Date?
 	/// Only entries of these `AuditEventType`s. Repeat the key for several.
 	var type: [AuditEventType]?

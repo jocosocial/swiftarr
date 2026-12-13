@@ -59,6 +59,7 @@ struct SwiftarrConfigurator {
 		jsonDecoder.dateDecodingStrategy = .iso8601ms
 		ContentConfiguration.global.use(encoder: jsonEncoder, for: .json)
 		ContentConfiguration.global.use(decoder: jsonDecoder, for: .json)
+		ContentConfiguration.global.use(urlDecoder: QueryDecoding.urlDecoder)
 
 		// Initialize libvips for image processing
 		SwiftarrImage.initializeVips()

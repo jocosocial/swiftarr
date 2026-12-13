@@ -437,8 +437,9 @@ additive; the existing count fields are unchanged and are now derived from these
 
 ## Dec 13, 2026
 
-- URL query parameters are now decoded through typed `Content` structs (`Sources/swiftarr/Controllers/Structs/QueryStructs.swift`). A malformed value (a non-numeric `start`, `limit`, or `cruiseday`, a date that isn't seconds since 1970, an unknown enum or `UUID`, an unparseable boolean) now returns 400 instead of being ignored.
+- URL query parameters are now decoded through typed `Content` structs (`Sources/swiftarr/Controllers/Structs/QueryStructs.swift`). A malformed value (a non-numeric `start`, `limit`, or `cruiseday`, a date that isn't ISO 8601, an unknown enum or `UUID`, an unparseable boolean) now returns 400 instead of being ignored.
 - Fez `type`/`excludetype`, Quartermaster `category`, and admin clients `platform` now require exact raw values; aliases such as `private` and case-insensitive matching are gone. `platform` also rejects an empty value: use `all` or omit it.
 - Boolean query parameters use standard values (`true`/`1`/`on`, `false`/`0`, any case); other values return 400. Previously several only recognized the text `true`.
 - The fez list routes have their own query parameters: `foruser` is accepted only on `fez/joined`, `fez/owner`, and `fez/former`. `GET /api/v3/personalevents` accepts `start` and `limit` but no longer reads the fez type filters.
 - `sort=event` is rejected on the forum list routes other than `forum/categories/:id`.
+- Date query parameters (forum `beforedate`/`afterdate`, events `date`/`time`, admin audit log `since`/`until`) take ISO 8601, the same as JSON bodies. Seconds since 1970 is still accepted.
