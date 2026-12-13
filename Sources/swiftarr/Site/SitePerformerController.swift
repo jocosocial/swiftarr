@@ -582,7 +582,7 @@ struct SitePerformerController: SiteControllerUtils {
 	// Calls the API verify endpoint and renders the diff page showing new, updated, unchanged, and not-in-source performers.
 	// `?overwrite=true` shows the diff for an overwrite-mode apply instead of the default merge mode.
 	func bulkAddVerifyPage(_ req: Request) async throws -> View {
-		let overwrite = try req.decodeQuery(BulkPerformerVerifyQuery.self, flags: ["overwrite": .trueIgnoringCase]).overwrite == true
+		let overwrite = try req.decodeQuery(BulkPerformerVerifyQuery.self).overwrite == true
 		let response = try await apiQuery(req, endpoint: "/admin/performer/bulk/verify\(overwrite ? "?overwrite=true" : "")")
 		let differenceData = try response.content.decode(PerformerUpdateDifferenceData.self)
 

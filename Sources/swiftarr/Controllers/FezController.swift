@@ -82,7 +82,7 @@ struct FezController: APIRouteCollection {
 	/// - Throws: A 5xx response should be reported as a likely bug, please and thank you.
 	/// - Returns: An array of `FezData` containing current fezzes with open slots.
 	func openHandler(_ req: Request) async throws -> FezListData {
-		let urlQuery = try req.decodeQuery(FezListQuery.self)
+		let urlQuery = try req.decodeQuery(FezOpenQuery.self)
 		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let cacheUser = try req.auth.require(UserCacheData.self)
 
@@ -158,7 +158,7 @@ struct FezController: APIRouteCollection {
 	/// - Throws: A 5xx response should be reported as a likely bug, please and thank you.
 	/// - Returns: An array of `FezData` containing all the fezzes joined by the user.
 	func joinedHandler(_ req: Request) async throws -> FezListData {
-		let urlQuery = try req.decodeQuery(FezListQuery.self)
+		let urlQuery = try req.decodeQuery(FezJoinedQuery.self)
 		return try await getJoinedChats(req, urlQuery: urlQuery)
 	}
 	
@@ -191,15 +191,15 @@ struct FezController: APIRouteCollection {
 	/// - Throws: A 5xx response should be reported as a likely bug, please and thank you.
 	/// - Returns: An array of `FezData` containing all the fezzes created by the user.
 	func ownerHandler(_ req: Request) async throws -> FezListData {
-		let urlQuery = try req.decodeQuery(FezListQuery.self)
+		let urlQuery = try req.decodeQuery(FezJoinedQuery.self)
 		return try await getOwnedChats(req, urlQuery: urlQuery)
 	}
 
 	// The bulk of ownerHandler, pulled out so callers can adjust the urlQuery arguments first.
-	func getOwnedChats(_ req: Request, urlQuery: FezListQuery) async throws -> FezListData {
+	func getOwnedChats(_ req: Request, urlQuery: FezJoinedQuery) async throws -> FezListData {
 		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let cacheUser = try req.auth.require(UserCacheData.self)
-		let user = try getEffectiveUser(user: cacheUser, req: req)
+		let user = try getEffectiveUser(user: cacheUser, foruser: urlQuery.foruser, req: req)
 		let query = FriendlyFez.query(on: req.db).filter(\.$owner.$id == user.userID)
 			.join(FezParticipant.self, on: \FezParticipant.$fez.$id == \FriendlyFez.$id)
 			.filter(FezParticipant.self, \.$user.$id == user.userID)
@@ -392,10 +392,10 @@ struct FezController: APIRouteCollection {
 	/// Retrieve information about (open) Seamails, Private Events, and LFGs  the user was previously a member of, but no longer.  Won't return info on 
 	/// closed Seamails or Personal Events as their member lists cannot change.
 	func formerlyJoinedFezHandler(_ req: Request) async throws -> FezListData {
-		let urlQuery = try req.decodeQuery(FezListQuery.self)
+		let urlQuery = try req.decodeQuery(FezFormerQuery.self)
 		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let cacheUser = try req.auth.require(UserCacheData.self)
-		let effectiveUser = try getEffectiveUser(user: cacheUser, req: req)
+		let effectiveUser = try getEffectiveUser(user: cacheUser, foruser: urlQuery.foruser, req: req)
 		// .withDeleted keeps Fluent from filtering out soft-deleted FriendlyFezzes and FezParticipants. The deletedAt filter then matches
 		// FezParticipants that have been soft-deleted only. We want fezzes that have been soft-deleted to be in the found set.
 		let query = FezParticipant.query(on: req.db).join(FriendlyFez.self, on: \FezParticipant.$fez.$id == \FriendlyFez.$id)
@@ -1362,10 +1362,10 @@ extension FezController {
 
 	// This is the bulk of the joinedHandler, pulled out into a separate fn. This allows us to modify the urlQuery arguments
 	// before calling.
-	func getJoinedChats(_ req: Request, urlQuery: FezListQuery) async throws -> FezListData {
+	func getJoinedChats(_ req: Request, urlQuery: FezJoinedQuery) async throws -> FezListData {
 		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let cacheUser = try req.auth.require(UserCacheData.self)
-		let effectiveUser = try getEffectiveUser(user: cacheUser, req: req)
+		let effectiveUser = try getEffectiveUser(user: cacheUser, foruser: urlQuery.foruser, req: req)
 
 		// If accessing a privileged mailbox, we need to include fezzes where the privileged mailbox user is a participant
 		// and ensure FezParticipants exist for the actual user
@@ -1992,8 +1992,8 @@ extension FezController {
 	// For both Moderator and TwittarTeam access levels, there's a special user account with the same name.
 	// Seamail to @moderator and @TwitarrTeam may be read by any user with the respective access levels.
 	// Instead of designing a new entity for these group inboxes, they're just users that can't log in.
-	func getEffectiveUser(user: UserCacheData, req: Request) throws -> UserCacheData {
-		guard let effectiveUserParam = try req.decodeQuery(ForUserQuery.self).foruser,
+	func getEffectiveUser(user: UserCacheData, foruser effectiveUserParam: String?, req: Request) throws -> UserCacheData {
+		guard let effectiveUserParam = effectiveUserParam,
 			let mailbox = PrivilegedMailbox.matching(queryParam: effectiveUserParam),
 			let phantom = mailbox.phantomUser(on: req)
 		else {
@@ -2033,25 +2033,5 @@ extension FezController {
 	func redisNotifyAddedToFez(_ fez: FriendlyFez, users: [UUID], by adder: UserCacheData, on req: Request) async throws {
 		let infoStr = "@\(adder.username) added you to their \(fez.fezType.lfgLabel) titled \"\(fez.title)\""
 		try await addNotifications(users: users, type: .addedToChat(fez.requireID(), fez.fezType), info: infoStr, on: req)
-	}
-}
-
-extension FezListQuery {
-	func getTypes() -> [FezType]? {
-		var includeTypes = type
-		if lfgtypes == true {
-			includeTypes.append(contentsOf: FezType.lfgTypes)
-		}
-		includeTypes = Array(Set(includeTypes))
-		return includeTypes.count > 0 ? includeTypes : nil
-	}
-
-	func getExcludeTypes() -> [FezType]? {
-		var excludeTypes = excludetype
-		if lfgtypes == false {
-			excludeTypes.append(contentsOf: FezType.lfgTypes)
-		}
-		excludeTypes = Array(Set(excludeTypes))
-		return excludeTypes.count > 0 ? excludeTypes : nil
 	}
 }

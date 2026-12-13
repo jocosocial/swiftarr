@@ -23,69 +23,56 @@ extension PaginatedQuery {
 	}
 }
 
+/// A URL query struct that filters chats by `FezType`.
+protocol FezTypeFilterQuery {
+	var type: [FezType] { get }
+	var lfgtypes: Bool? { get }
+}
+
+/// A `FezTypeFilterQuery` that can also exclude types.
+protocol FezTypeExclusionQuery: FezTypeFilterQuery {
+	var excludetype: [FezType] { get }
+}
+
+extension FezTypeFilterQuery {
+	/// The types to include: `type`, plus all the LFG types if `lfgtypes` is true. Nil if there is no inclusion filter.
+	func getTypes() -> [FezType]? {
+		var includeTypes = type
+		if lfgtypes == true {
+			includeTypes.append(contentsOf: FezType.lfgTypes)
+		}
+		includeTypes = Array(Set(includeTypes))
+		return includeTypes.count > 0 ? includeTypes : nil
+	}
+}
+
+extension FezTypeExclusionQuery {
+	/// The types to exclude: `excludetype`, plus all the LFG types if `lfgtypes` is false. Nil if there is no exclusion filter.
+	func getExcludeTypes() -> [FezType]? {
+		var excludeTypes = excludetype
+		if lfgtypes == false {
+			excludeTypes.append(contentsOf: FezType.lfgTypes)
+		}
+		excludeTypes = Array(Set(excludeTypes))
+		return excludeTypes.count > 0 ? excludeTypes : nil
+	}
+}
+
 extension Request {
 	/// Decodes the request's URL query into a query struct. A malformed value for any parameter fails the request with a 400.
 	///
-	/// - Parameter flags: Boolean parameters that only recognize one literal spelling, keyed by parameter name. See `QueryFlagRule`.
-	///   Every other boolean accepts the forms Vapor does: `true`, `1`, `on`, `false`, `0`, and a bare `?flag`.
-	func decodeQuery<T: Content>(_ type: T.Type, flags: [String: QueryFlagRule] = [:]) throws -> T {
-		return try QueryDecoding.decode(type, from: url, flags: flags)
+	/// Booleans accept the forms Vapor does: `true`, `1`, `on`, `false`, `0` in any letter case, and a bare `?flag`.
+	func decodeQuery<T: Content>(_ type: T.Type) throws -> T {
+		return try QueryDecoding.decode(type, from: url)
 	}
-}
-
-/// How a boolean URL query parameter is read when it only recognizes one literal value. Anything else, including a bare
-/// `?flag`, leaves the parameter unset.
-enum QueryFlagRule {
-	/// Set only by the exact text `true`.
-	case exactTrue
-	/// Set only by `true` in any letter case.
-	case trueIgnoringCase
-	/// Cleared only by `false` in any letter case; for flags that are on unless explicitly turned off.
-	case falseIgnoringCase
 }
 
 enum QueryDecoding {
-	/// See `Request.decodeQuery(_:flags:)`.
-	static func decode<T: Content>(_ type: T.Type, from url: URI, flags: [String: QueryFlagRule] = [:]) throws -> T {
-		let decoder = try ContentConfiguration.global.requireURLDecoder()
-		var items = (url.query ?? "").split(separator: "&").map(String.init)
-		for (key, rule) in flags {
-			let matching = items.filter { name(of: $0) == key }
-			guard let last = matching.last else {
-				continue
-			}
-			items.removeAll { name(of: $0) == key }
-			let text = value(of: last)
-			switch rule {
-			case .exactTrue where text == "true", .trueIgnoringCase where text?.lowercased() == "true":
-				items.append("\(key)=true")
-			case .falseIgnoringCase where text?.lowercased() == "false":
-				items.append("\(key)=false")
-			default:
-				break
-			}
-		}
-		var uri = url
-		uri.query = items.isEmpty ? nil : items.joined(separator: "&")
-		var result = try decoder.decode(type, from: uri)
+	/// See `Request.decodeQuery(_:)`.
+	static func decode<T: Content>(_ type: T.Type, from url: URI) throws -> T {
+		var result = try ContentConfiguration.global.requireURLDecoder().decode(type, from: url)
 		try result.afterDecode()
 		return result
-	}
-
-	private static func decoded(_ text: Substring) -> String {
-		let spaced = text.replacingOccurrences(of: "+", with: " ")
-		return spaced.removingPercentEncoding ?? spaced
-	}
-
-	/// The parameter name of one `name=value` (or bare `name`) query item.
-	private static func name(of item: String) -> String {
-		return decoded(item.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)[0])
-	}
-
-	/// The value of one `name=value` query item, or nil for a bare `name`.
-	private static func value(of item: String) -> String? {
-		let parts = item.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-		return parts.count == 2 ? decoded(parts[1]) : nil
 	}
 }
 
@@ -95,15 +82,6 @@ extension SortDirection {
 		switch self {
 		case .ascending: return .ascending
 		case .descending: return .descending
-		}
-	}
-}
-
-extension Request {
-	/// The `foruser` URL query parameter naming a privileged mailbox, if any. Throws a 400 if the query can't be decoded.
-	var forUser: String? {
-		get throws {
-			return try decodeQuery(ForUserQuery.self).foruser
 		}
 	}
 }

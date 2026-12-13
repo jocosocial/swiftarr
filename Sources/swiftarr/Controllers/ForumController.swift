@@ -741,11 +741,7 @@ struct ForumController: APIRouteCollection {
 	func postSearchHandler(_ req: Request) async throws -> PostSearchData {
 		let cacheUser = try req.auth.require(UserCacheData.self)
 		var postFilterMentions: String? = nil
-		// These three have only ever matched the exact value `true`.
-		let urlQuery = try req.decodeQuery(
-			ForumPostSearchQuery.self,
-			flags: ["bookmarked": .exactTrue, "ownreacts": .exactTrue, "mentionself": .exactTrue]
-		)
+		let urlQuery = try req.decodeQuery(ForumPostSearchQuery.self)
 		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumForumPosts)
 		// Start building a query.
 		// Note: categoryAccessFilter() joins the post's forum and category, but other filters (below) may require the join as well.

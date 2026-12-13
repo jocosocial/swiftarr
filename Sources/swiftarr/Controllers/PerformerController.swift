@@ -535,7 +535,7 @@ struct PerformerController: APIRouteCollection {
 	///
 	/// - Returns: `PerformerUpdateDifferenceData` with new, updated, unchanged, and not-in-source performers.
 	func bulkPerformerVerifyHandler(_ req: Request) async throws -> PerformerUpdateDifferenceData {
-		let overwrite = try req.decodeQuery(BulkPerformerVerifyQuery.self, flags: ["overwrite": .trueIgnoringCase]).overwrite == true
+		let overwrite = try req.decodeQuery(BulkPerformerVerifyQuery.self).overwrite == true
 		let scrapedPerformers = try await readSavedBulkPerformers(on: req)
 		let dbPerformers = try await Performer.query(on: req.db).filter(\.$officialPerformer == true).all()
 		let dbPerformersByName = Dictionary(dbPerformers.map { ($0.name.lowercased(), $0) }) { first, _ in first }
@@ -624,17 +624,11 @@ struct PerformerController: APIRouteCollection {
 	///
 	/// - Returns: HTTP status.
 	func bulkPerformerApplyHandler(_ req: Request) async throws -> HTTPStatus {
-		let applyQuery = try req.decodeQuery(
-			BulkPerformerApplyQuery.self,
-			flags: [
-				"overwrite": .trueIgnoringCase, "processDeletes": .trueIgnoringCase,
-				"processUpdates": .falseIgnoringCase, "linkEvents": .falseIgnoringCase,
-			]
-		)
+		let applyQuery = try req.decodeQuery(BulkPerformerApplyQuery.self)
 		let overwrite = applyQuery.overwrite == true
 		let processDeletes = applyQuery.processDeletes == true
-		let processUpdates = applyQuery.processUpdates != false
-		let linkEvents = applyQuery.linkEvents != false
+		let processUpdates = applyQuery.processUpdates ?? true
+		let linkEvents = applyQuery.linkEvents ?? true
 		let scrapedPerformers = try await readSavedBulkPerformers(on: req)
 		let dbPerformers = try await Performer.query(on: req.db).filter(\.$officialPerformer == true).all()
 		let dbPerformersByName = Dictionary(dbPerformers.map { ($0.name.lowercased(), $0) }) { first, _ in first }

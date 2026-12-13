@@ -79,10 +79,17 @@ public struct ForumSearchQuery: Content, PaginatedQuery {
 	var start: Int?
 	/// The max number of entries to return. Defaults to 50. Clamped to a max value set in Settings.
 	var limit: Int?
-	/// How to sort the forums. `event` is treated as `update`.
-	var sort: ForumSort?
+	/// How to sort the forums.
+	var sort: ForumListSort?
 	/// Overrides the default direction for the chosen sort.
 	var order: SortDirection?
+}
+
+/// Sort keys for lists of forums that span categories. The `event` sort only applies within an event category.
+public enum ForumListSort: String, Codable, Sendable {
+	case create
+	case title
+	case update
 }
 
 /// Category filter, sorting, and paging for lists of the current user's forums.
@@ -93,13 +100,13 @@ public struct ForumSearchQuery: Content, PaginatedQuery {
 /// * `GET /api/v3/forum/mutes`
 /// * `GET /api/v3/forum/unread`
 ///
-/// `sort` accepts `create`, `update`, and `title`; `event` and no `sort` use the route's default sort, which is
+/// `sort` accepts `create`, `update`, and `title`; with no `sort` the route's default sort is used, which is
 /// `title` for `owner` and `update` for the others.
 public struct ForumListQuery: Content, PaginatedQuery {
 	/// Limit results to forums in this category.
 	var cat: UUID?
 	/// How to sort the forums.
-	var sort: ForumSort?
+	var sort: ForumListSort?
 	/// Overrides the default direction for the chosen sort.
 	var order: SortDirection?
 	/// The index into the sorted list of forums to start returning results. 0 for the first item, which is the default.
@@ -130,8 +137,6 @@ public struct ForumRecentQuery: Content, PaginatedQuery {
 /// precedence over `mentionname`, which takes precedence over `mentionself`. A `mentionid` that doesn't match a user is
 /// skipped in favor of the next one. `mentionname` does not check that the name matches a user.
 ///
-/// `bookmarked`, `ownreacts`, and `mentionself` are only set by the exact value `true`. `byself` also accepts `1`, `on`,
-/// and a bare `?byself`.
 public struct ForumPostSearchQuery: Content, PaginatedQuery {
 	/// Matches posts whose text contains this string.
 	var search: String?
@@ -180,21 +185,37 @@ public struct ForumThreadQuery: Content, PaginatedQuery {
 	var limit: Int?
 }
 
-/// Filters and paging for lists of LFGs, Seamails, and Private Events.
+/// Filters and paging for the list of open LFGs.
+///
+/// Required by (as URL query): `GET /api/v3/fez/open`
+///
+/// `type` takes `FezType` strings (see `GET /api/v3/fez/types`); repeat the key for several. `lfgtypes=true` adds all the LFG types to `type`.
+public struct FezOpenQuery: Content, PaginatedQuery, FezTypeFilterQuery {
+	/// Only return chats of these types.
+	var type: [FezType] = []
+	/// Shorthand to include all the LFG types.
+	var lfgtypes: Bool?
+	/// The offset to the first result to return in the filtered and sorted array of results.
+	var start: Int?
+	/// The maximum number of chats to return. Defaults to 50. Clamped to a max value set in Settings.
+	var limit: Int?
+	/// Only return chats occurring on this day of the cruise. Embarkation day is day 0.
+	var cruiseday: Int?
+	/// Only return chats whose title or info contains this string.
+	var search: String?
+	/// Hide chats that started more than one hour in the past. Defaults to true.
+	var hidePast: Bool?
+}
+
+/// Filters and paging for the lists of chats the user joined or created.
 ///
 /// Required by (as URL query):
-/// * `GET /api/v3/fez/open`
 /// * `GET /api/v3/fez/joined`
 /// * `GET /api/v3/fez/owner`
-/// * `GET /api/v3/fez/former`
-/// * `GET /api/v3/personalevents`
 ///
-/// Routes only use the parameters that make sense for them; the rest are ignored. `type` and `excludetype` take `FezType` strings (see `GET /api/v3/fez/types`);
-/// `type` takes precedence if both are given. `lfgtypes` is shorthand for adding all the LFG types to `type` (when true)
-/// or `excludetype` (when false). `hidePast` defaults to true for `open` and false elsewhere.
-///
-/// Array parameters repeat the key (`?type=a&type=b`).
-public struct FezListQuery: Content, PaginatedQuery {
+/// `type` and `excludetype` take `FezType` strings (see `GET /api/v3/fez/types`); repeat the key for several. `type` takes precedence
+/// if both are given. `lfgtypes` is shorthand for adding all the LFG types to `type` (when true) or `excludetype` (when false).
+public struct FezJoinedQuery: Content, PaginatedQuery, FezTypeExclusionQuery {
 	/// Only return chats of these types.
 	var type: [FezType] = []
 	/// Don't return chats of these types.
@@ -213,10 +234,24 @@ public struct FezListQuery: Content, PaginatedQuery {
 	var cruiseday: Int?
 	/// Only return chats whose title, info, or any post contains this string.
 	var search: String?
-	/// Hide chats that started more than one hour in the past.
+	/// Hide chats that started more than one hour in the past. Defaults to false.
 	var hidePast: Bool?
 	/// Only return the chat with this ID.
 	var matchID: UUID?
+	/// Moderators and above can name a pseudo-account (such as the moderator or twitarrteam mailbox) to access its Seamail.
+	var foruser: String?
+}
+
+/// Paging for the list of chats the user was previously a member of.
+///
+/// Required by (as URL query): `GET /api/v3/fez/former`
+public struct FezFormerQuery: Content, PaginatedQuery {
+	/// The offset to the first result to return.
+	var start: Int?
+	/// The maximum number of chats to return. Defaults to 50. Clamped to a max value set in Settings.
+	var limit: Int?
+	/// Moderators and above can name a pseudo-account (such as the moderator or twitarrteam mailbox) to access its Seamail.
+	var foruser: String?
 }
 
 /// Paging within a single chat's posts.
@@ -231,21 +266,13 @@ public struct FezPostsQuery: Content, PaginatedQuery {
 	var limit: Int?
 }
 
-/// Selects a privileged mailbox to act as.
-///
-/// Required by (as URL query): any `/api/v3/fez/*` route that reads or writes Seamail, such as `GET /api/v3/fez/joined`
-public struct ForUserQuery: Content {
-	/// Moderators and above can name a pseudo-account (such as the moderator or twitarrteam mailbox) to access its Seamail.
-	var foruser: String?
-}
-
-/// Filters for the user's Private Events.
+/// Filters and paging for the user's Private Events.
 ///
 /// Required by (as URL query): `GET /api/v3/personalevents`
 ///
-/// `owned` and `joined` are mutually exclusive. Also accepts the parameters of `FezListQuery`.
-public struct PersonalEventListQuery: Content {
-	/// Only return events on this day of the cruise.
+/// `owned` and `joined` are mutually exclusive.
+public struct PersonalEventListQuery: Content, PaginatedQuery {
+	/// Only return events on this day of the cruise. Embarkation day is day 0.
 	var cruiseday: Int?
 	/// Only return events whose title or description contains this string.
 	var search: String?
@@ -253,6 +280,10 @@ public struct PersonalEventListQuery: Content {
 	var owned: Bool?
 	/// Only return events the user joined.
 	var joined: Bool?
+	/// The offset to the first result to return.
+	var start: Int?
+	/// The maximum number of events to return. Defaults to 50. Clamped to a max value set in Settings.
+	var limit: Int?
 }
 
 /// Sort order for user name matches.
@@ -340,7 +371,7 @@ public struct QuartermasterListQuery: Content, PaginatedQuery {
 ///
 /// Required by (as URL query): `GET /api/v3/notification/announcements`
 public struct AnnouncementsQuery: Content {
-	/// Only the exact value `true` counts. Honored for TwitarrTeam and above; ignored for others.
+	/// Also return expired and deleted announcements. Honored for TwitarrTeam and above; ignored for others.
 	var inactives: Bool?
 }
 
@@ -447,7 +478,7 @@ public struct PerformerListQuery: Content, PaginatedQuery {
 ///
 /// Required by (as URL query): `GET /api/v3/admin/performer/bulk/verify`
 public struct BulkPerformerVerifyQuery: Content {
-	/// Show the changes an overwrite-mode apply would make instead of a merge-mode one. Only the text `true` (any letter case) counts.
+	/// Show the changes an overwrite-mode apply would make instead of a merge-mode one.
 	var overwrite: Bool?
 }
 
@@ -455,13 +486,13 @@ public struct BulkPerformerVerifyQuery: Content {
 ///
 /// Required by (as URL query): `POST /api/v3/admin/performer/bulk/apply`
 public struct BulkPerformerApplyQuery: Content {
-	/// Replace every profile field with the upload's, instead of merging. Only the text `true` (any letter case) counts.
+	/// Replace every profile field with the upload's, instead of merging.
 	var overwrite: Bool?
-	/// Delete performers not in the upload. Only the text `true` (any letter case) counts.
+	/// Delete performers not in the upload.
 	var processDeletes: Bool?
-	/// Update existing performers. On unless the text `false` (any letter case) is given.
+	/// Update existing performers. Defaults to true.
 	var processUpdates: Bool?
-	/// Link performers to events. On unless the text `false` (any letter case) is given.
+	/// Link performers to events. Defaults to true.
 	var linkEvents: Bool?
 }
 
@@ -495,11 +526,11 @@ public struct DailyThemeScheduleQuery: Content {
 ///
 /// Required by (as URL query): `POST /api/v3/admin/dailytheme/schedule/apply`
 public struct DailyThemeScheduleApplyQuery: Content {
-	/// Don't create themes. Only the text `true` (any letter case) counts.
+	/// Don't create themes.
 	var skipNew: Bool?
-	/// Don't modify existing themes. Only the text `true` (any letter case) counts.
+	/// Don't modify existing themes.
 	var skipDiff: Bool?
-	/// Don't delete themes. Only the text `true` (any letter case) counts.
+	/// Don't delete themes.
 	var skipDelete: Bool?
 	/// Added to each theme's computed cruise day. Defaults to 0.
 	var cruiseDayOffset: Int?
@@ -527,9 +558,9 @@ public struct AuditLogQuery: Content, PaginatedQuery {
 ///
 /// Required by (as URL query): `POST /api/v3/admin/schedule/update/apply`
 public struct ScheduleChangeApplyQuery: Content {
-	/// Delete events that are no longer in the schedule. Only the text `true` (any letter case) counts.
+	/// Delete events that are no longer in the schedule.
 	var processDeletes: Bool?
-	/// Create forum posts announcing changes. Only the text `true` (any letter case) counts.
+	/// Create forum posts announcing changes.
 	var forumPosts: Bool?
 }
 

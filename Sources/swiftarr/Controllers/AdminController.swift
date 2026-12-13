@@ -262,10 +262,7 @@ struct AdminController: APIRouteCollection {
 	func dailyThemeScheduleApplyHandler(_ req: Request) async throws -> HTTPStatus {
 		let user = try req.auth.require(UserCacheData.self)
 		try user.guardCanCreateContent(customErrorString: "user cannot modify daily themes")
-		let applyQuery = try req.decodeQuery(
-			DailyThemeScheduleApplyQuery.self,
-			flags: ["skipNew": .trueIgnoringCase, "skipDiff": .trueIgnoringCase, "skipDelete": .trueIgnoringCase]
-		)
+		let applyQuery = try req.decodeQuery(DailyThemeScheduleApplyQuery.self)
 		let skipNew = applyQuery.skipNew == true
 		let skipDiff = applyQuery.skipDiff == true
 		let skipDelete = applyQuery.skipDelete == true
@@ -956,10 +953,7 @@ struct AdminController: APIRouteCollection {
 	/// - Returns: `HTTP 200 OK`
 	func scheduleChangeApplyHandler(_ req: Request) async throws -> HTTPStatus {
 		let user = try req.auth.require(UserCacheData.self)
-		let applyQuery = try req.decodeQuery(
-			ScheduleChangeApplyQuery.self,
-			flags: ["processDeletes": .trueIgnoringCase, "forumPosts": .trueIgnoringCase]
-		)
+		let applyQuery = try req.decodeQuery(ScheduleChangeApplyQuery.self)
 		let processDeletes = applyQuery.processDeletes == true
 		let makeForumPosts = applyQuery.forumPosts == true
 		let staged = try await loadStagedSchedule(on: req)
