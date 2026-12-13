@@ -437,4 +437,4 @@ additive; the existing count fields are unchanged and are now derived from these
 
 ## Dec 13, 2026
 
-- URL query parameters are now decoded through typed `Content` structs (`Sources/swiftarr/Controllers/Structs/QueryStructs.swift`). A malformed value (a non-numeric `start`, `limit`, or `cruiseday`, a date that isn't seconds since 1970, an unknown enum or `UUID`, an unparseable boolean) now returns 400 instead of being ignored. Affects the query parameters of the forum, fez, personal event, karaoke, boardgame, quartermaster, event, performer, photostream, admin, community support, feedback, and user match endpoints.
+- URL query parameters are now decoded through typed `Content` structs (`Sources/swiftarr/Controllers/Structs/QueryStructs.swift`). A malformed value (a non-numeric `start`, `limit`, or `cruiseday`, a date that isn't seconds since 1970, an unknown enum or `UUID`, an unparseable boolean) now returns 400 instead of being ignored.
