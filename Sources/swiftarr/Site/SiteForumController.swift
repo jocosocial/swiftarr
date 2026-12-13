@@ -145,22 +145,7 @@ struct ForumsSearchPageContext: Encodable {
 	}
 }
 
-// Matches the URL Query options for `/api/v3/forum/post/search`
-struct ForumPostSearchQueryOptions: Content {
-	var search: String?
-	var hashtag: String?
-	var mentionname: String?
-	var mentionid: UUID?
-	var mentionself: Bool?
-	var ownreacts: Bool?
-	var byself: Bool?
-	var bookmarked: Bool?
-	var forum: UUID?
-	var category: UUID?
-	var start: Int?
-	var limit: Int?
-	var creatorid: UUID?
-
+extension ForumPostSearchQuery {
 	func buildQuery(baseURL: String, startOffset: Int?) -> String? {
 		guard var components = URLComponents(string: baseURL) else {
 			return nil
@@ -176,7 +161,7 @@ struct ForumPostSearchQueryOptions: Content {
 		if let _ = byself { elements.append(URLQueryItem(name: "byself", value: "true")) }
 		if let _ = bookmarked { elements.append(URLQueryItem(name: "bookmarked", value: "true")) }
 		if let forum = forum { elements.append(URLQueryItem(name: "forum", value: forum.uuidString)) }
-		if let category = category { elements.append(URLQueryItem(name: "category", value: category.uuidString)) }
+		if let category = category { elements.append(URLQueryItem(name: "category", value: category)) }
 		let newOffset = max(startOffset ?? start ?? 0, 0)
 		if newOffset != 0 { elements.append(URLQueryItem(name: "start", value: String(newOffset))) }
 		if let limit = limit { elements.append(URLQueryItem(name: "limit", value: String(limit))) }
@@ -234,7 +219,7 @@ struct PostSearchPageContext: Encodable {
 				"/forum/search?search=\(formData?.search ?? "")&searchType=posts&start=\(pageIndex * posts.paginator.limit)&limit=\(posts.paginator.limit)"
 			}
 		case .direct:
-			let searchParams = try req.query.decode(ForumPostSearchQueryOptions.self)
+			let searchParams = try req.query.decode(ForumPostSearchQuery.self)
 			filterDescription =
 				searchParams.bookmarked != nil
 				? "Bookmarked posts"
