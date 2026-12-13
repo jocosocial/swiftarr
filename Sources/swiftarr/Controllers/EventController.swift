@@ -53,7 +53,8 @@ struct EventController: APIRouteCollection {
 	/// - ?time=DATE				Returns events whose startTime is earlier (or equal) to DATE and endTime is later than DATE. Note that this will often include 'all day' events.
 	/// - ?type=[official, shadow]	Only returns events matching the selected type.
 	/// - ?search=STRING			Returns events whose title or description contain the given string.
-	/// - ?location=STRING			Returns events whose room name contains the given string.
+	/// - ?location=STRING			Returns events whose room name contains the given string. To get the events at one place, pass the `displayName`
+	/// 								of a `LocationData` from `GET /api/v3/locations`: "Explorer's Lounge, Deck 2, Aft" doesn't match "Explorer's Lounge Stage, Deck 2, Aft".
 	/// - ?ageRating=ENUM			Returns events with the given age rating: allAges, teensAndOlder, adultsOnly, kidsOnly, or unrated (events with no rating).
 	/// - ?following=TRUE			Returns events the user is following, aka favorited.
 	/// - ?dayplanner=TRUE			Returns events that should appear in the user's day planner. Currently this includes events

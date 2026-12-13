@@ -43,6 +43,7 @@ struct SiteAdminController: SiteControllerUtils {
 	var dailyThemeParam = PathComponent(":theme_id")
 	var userRoleParam = PathComponent(":user_role")
 	var clientAppParam = PathComponent(":client_app_id")
+	var locationParam = PathComponent(":location_id")
 
 	func registerRoutes(_ app: Application) throws {
 		// Routes for non-shareable content. If you're not logged in we failscreen.
@@ -72,6 +73,18 @@ struct SiteAdminController: SiteControllerUtils {
 		privateTTRoutes.post("clients", clientAppParam, "edit", use: clientAppPostHandler)
 		privateTTRoutes.post("clients", clientAppParam, "delete", use: clientAppDeletePostHandler)
 		privateTTRoutes.delete("clients", clientAppParam, use: clientAppDeletePostHandler)
+
+		privateTTRoutes.get("locations", use: locationsViewHandler)
+		privateTTRoutes.get("locations", "sched", use: locationSchedVerifyViewHandler)
+		privateTTRoutes.post("locations", "sched", use: locationSchedApplyPostHandler)
+		privateTTRoutes.get("location", "create", use: locationCreateViewHandler)
+		privateTTRoutes.post("location", "create", use: locationPostHandler)
+		privateTTRoutes.get("location", locationParam, "edit", use: locationEditViewHandler)
+		privateTTRoutes.post("location", locationParam, "edit", use: locationPostHandler)
+		privateTTRoutes.post("location", locationParam, "hide", use: locationSetHiddenHandler)
+		privateTTRoutes.delete("location", locationParam, "hide", use: locationSetHiddenHandler)
+		privateTTRoutes.post("location", locationParam, "delete", use: locationDeletePostHandler)
+		privateTTRoutes.delete("location", locationParam, use: locationDeletePostHandler)
 
 		privateTTRoutes.get("serversettings", use: settingsViewHandler)
 		privateTTRoutes.post("serversettings", use: settingsPostHandler)
@@ -634,6 +647,159 @@ struct SiteAdminController: SiteControllerUtils {
 		}
 		try await apiQuery(req, endpoint: "/admin/clients/\(appID)", method: .DELETE)
 		return .noContent
+	}
+
+// MARK: - Locations
+	// GET /admin/locations
+	// Shows all locations, including hidden ones.
+	func locationsViewHandler(_ req: Request) async throws -> View {
+		let response = try await apiQuery(req, endpoint: "/admin/locations")
+		let locations = try response.content.decode([LocationData].self)
+
+		struct LocationsAdminContext: Encodable {
+			var trunk: TrunkContext
+			var locations: [LocationData]
+			/// False when the server has no Sched API key, in which case locations can't be loaded from Sched.
+			var schedAPIAvailable: Bool
+
+			init(_ req: Request, locations: [LocationData]) {
+				trunk = .init(req, title: "Locations", tab: .admin)
+				self.locations = locations
+				schedAPIAvailable = !Settings.shared.schedApiKey.isEmpty
+			}
+		}
+		return try await req.view.render("admin/locations", LocationsAdminContext(req, locations: locations))
+	}
+
+	// Leaf context for the Create/Edit Location form.
+	struct LocationEditContext: Encodable {
+		var trunk: TrunkContext
+		var formAction: String
+		var breadcrumb: String
+		var name: String
+		var address: String
+		var isHidden: Bool
+		/// Sched locations can't have their name or address changed.
+		var isSched: Bool
+
+		init(_ req: Request, location: LocationData?) {
+			trunk = .init(req, title: location == nil ? "Create Location" : "Edit Location", tab: .admin)
+			formAction = location.map { "/admin/location/\($0.locationID)/edit" } ?? "/admin/location/create"
+			breadcrumb = location == nil ? "Create Location" : "Edit Location"
+			name = location?.name ?? ""
+			address = location?.address ?? ""
+			isHidden = location?.isHidden ?? false
+			isSched = location?.schedID != nil
+		}
+	}
+
+	// GET /admin/location/create
+	func locationCreateViewHandler(_ req: Request) async throws -> View {
+		return try await req.view.render("admin/locationEdit", LocationEditContext(req, location: nil))
+	}
+
+	// GET /admin/location/ID/edit
+	func locationEditViewHandler(_ req: Request) async throws -> View {
+		let location = try await fetchLocation(req)
+		return try await req.view.render("admin/locationEdit", LocationEditContext(req, location: location))
+	}
+
+	// Form data from the Create/Edit Location form. A checkbox is only present in the form data when it's checked.
+	fileprivate struct LocationFormContent: Codable {
+		var name: String
+		var address: String?
+		var hidden: String?
+	}
+
+	// POST /admin/location/create
+	// POST /admin/location/ID/edit
+	func locationPostHandler(_ req: Request) async throws -> HTTPStatus {
+		let form = try req.content.decode(LocationFormContent.self)
+		let postContent = LocationUploadData(name: form.name, address: form.address ?? "", isHidden: form.hidden == "on")
+		if let locationID = req.parameters.get(locationParam.paramString)?.percentEncodeFilePathEntry() {
+			try await apiQuery(req, endpoint: "/admin/locations/\(locationID)/update", method: .POST, encodeContent: postContent)
+		}
+		else {
+			try await apiQuery(req, endpoint: "/admin/locations/create", method: .POST, encodeContent: postContent)
+		}
+		return .created
+	}
+
+	// POST /admin/location/ID/hide
+	// DELETE /admin/location/ID/hide
+	// Hides (POST) or unhides (DELETE) a location. Called by the toggle button on the Locations page.
+	func locationSetHiddenHandler(_ req: Request) async throws -> HTTPStatus {
+		let location = try await fetchLocation(req)
+		let postContent = LocationUploadData(name: location.name, address: location.address, isHidden: req.method == .POST)
+		try await apiQuery(req, endpoint: "/admin/locations/\(location.locationID)/update", method: .POST, encodeContent: postContent)
+		return .ok
+	}
+
+	// POST /admin/location/ID/delete
+	// DELETE /admin/location/ID
+	func locationDeletePostHandler(_ req: Request) async throws -> HTTPStatus {
+		guard let locationID = req.parameters.get(locationParam.paramString)?.percentEncodeFilePathEntry() else {
+			throw "Invalid location ID"
+		}
+		try await apiQuery(req, endpoint: "/admin/locations/\(locationID)", method: .DELETE)
+		return .noContent
+	}
+
+	// Gets the location named by the `:location_id` path parameter, via the all-locations admin list.
+	private func fetchLocation(_ req: Request) async throws -> LocationData {
+		guard let locationID = req.parameters.get(locationParam.paramString), let id = UUID(locationID) else {
+			throw Abort(.badRequest, reason: "Invalid location ID")
+		}
+		let response = try await apiQuery(req, endpoint: "/admin/locations")
+		guard let location = try response.content.decode([LocationData].self).first(where: { $0.locationID == id }) else {
+			throw Abort(.notFound, reason: "No location with this ID.")
+		}
+		return location
+	}
+
+	// GET /admin/locations/sched
+	// Fetches the venue list from Sched and shows the changes that applying it would make, for review.
+	func locationSchedVerifyViewHandler(_ req: Request) async throws -> View {
+		let response = try await apiQuery(req, endpoint: "/admin/locations/sched/verify")
+		let differenceData = try response.content.decode(LocationUpdateDifferenceData.self)
+
+		struct LocationSchedVerifyViewContext: Encodable {
+			var trunk: TrunkContext
+			var diff: LocationUpdateDifferenceData
+
+			init(_ req: Request, differenceData: LocationUpdateDifferenceData) {
+				trunk = .init(req, title: "Load Locations from Sched", tab: .admin)
+				diff = differenceData
+			}
+		}
+		return try await req.view.render("admin/locationsSchedVerify", LocationSchedVerifyViewContext(req, differenceData: differenceData))
+	}
+
+	// POST /admin/locations/sched
+	// Applies the Sched venue list. Each checked box skips that group of changes.
+	func locationSchedApplyPostHandler(_ req: Request) async throws -> HTTPStatus {
+		struct LocationSchedApplyData: Content {
+			var skipNew: String?
+			var skipDiff: String?
+			var skipDelete: String?
+			init() {}
+		}
+		// With no boxes checked the form body has no fields, which fails to decode; that just means nothing is skipped.
+		let formData = (try? req.content.decode(LocationSchedApplyData.self)) ?? LocationSchedApplyData()
+		var query = [URLQueryItem]()
+		if formData.skipNew == "on" {
+			query.append(URLQueryItem(name: "skipNew", value: "true"))
+		}
+		if formData.skipDiff == "on" {
+			query.append(URLQueryItem(name: "skipDiff", value: "true"))
+		}
+		if formData.skipDelete == "on" {
+			query.append(URLQueryItem(name: "skipDelete", value: "true"))
+		}
+		var components = URLComponents()
+		components.queryItems = query
+		try await apiQuery(req, endpoint: "/admin/locations/sched/apply?\(components.percentEncodedQuery ?? "")", method: .POST)
+		return .ok
 	}
 
 // MARK: - Settings

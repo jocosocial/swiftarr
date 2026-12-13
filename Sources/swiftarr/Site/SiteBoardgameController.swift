@@ -118,11 +118,13 @@ struct SiteBoardgameController: SiteControllerUtils {
 			let expansionsResponse = try await apiQuery(req, endpoint: "/boardgames/expansions/\(gameID)")
 			let expansions = try expansionsResponse.content.decode(BoardgameResponseData.self)
 			let basegame = expansions.gameArray.first(where: { !$0.isExpansion })
-			let ctx = FezCreateUpdatePageContext(req, forGame: game, baseGame: basegame)
+			var ctx = FezCreateUpdatePageContext(req, forGame: game, baseGame: basegame)
+			ctx.locations = await locationSuggestions(req)
 			return try await req.view.render("Fez/fezCreate", ctx)
 		}
 		else {
-			let ctx = FezCreateUpdatePageContext(req, forGame: game)
+			var ctx = FezCreateUpdatePageContext(req, forGame: game)
+			ctx.locations = await locationSuggestions(req)
 			return try await req.view.render("Fez/fezCreate", ctx)
 		}
 	}

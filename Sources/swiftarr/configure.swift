@@ -716,6 +716,7 @@ struct SwiftarrConfigurator {
 		app.migrations.add(CreateFezPostReactionSchema(), to: .psql)
 		app.migrations.add(MigratePostLikesToReactions(), to: .psql)
 		app.migrations.add(AddReactionRevisions(), to: .psql)
+		app.migrations.add(CreateLocationSchema(), to: .psql)
 
 		// At this point the db *schema* should be set, and the rest of these migrations operate on the db's *data*.
 
@@ -739,6 +740,8 @@ struct SwiftarrConfigurator {
 		app.migrations.add(ImportEvents(), to: .psql)
 		app.migrations.add(ImportBoardgames(), to: .psql)
 		app.migrations.add(ImportKaraokeSongs(), to: .psql)
+		// Reads seeds/venues.json.
+		app.migrations.add(ImportLocations(), to: .psql)
 
 		// Sixth, migrations that touch up initial state
 		app.migrations.add(SetInitialEventForums(), to: .psql)

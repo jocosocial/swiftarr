@@ -405,7 +405,7 @@ public struct EventsQuery: Content {
 	var type: String?
 	/// Only return events whose title or info contains this string.
 	var search: String?
-	/// Only return events at locations containing this string.
+	/// Only return events at locations containing this string. Pass a `LocationData.displayName` to get the events at that place.
 	var location: String?
 	/// Only return events with this age rating, or `unrated` for events with none.
 	var ageRating: String?
@@ -600,4 +600,16 @@ public struct EventListFeedbackQuery: Content {
 public struct QRCodeQuery: Content {
 	/// The string to encode. Required; the request is rejected without it.
 	var string: String?
+}
+
+/// Which groups of changes to leave out when applying a venue list update from Sched.
+///
+/// Required by (as URL query): `POST /api/v3/admin/locations/sched/apply`
+public struct LocationSchedApplyQuery: Content {
+	/// Don't create locations for new Sched venues.
+	var skipNew: Bool?
+	/// Don't update locations whose name or address changed in Sched.
+	var skipDiff: Bool?
+	/// Don't delete locations Sched no longer lists.
+	var skipDelete: Bool?
 }

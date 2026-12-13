@@ -7,16 +7,26 @@ services:
       POSTGRES_USER: swiftarr
       POSTGRES_PASSWORD: password
     command: postgres -c log_statement=all
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U swiftarr"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
     ports:
-      - 5432:5432
+      - ${POSTGRES_PORT:-5432}:5432
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
   redis:
     image: docker.io/library/redis:7
     user: redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
     ports:
-      - 6379:6379
+      - ${REDIS_PORT:-6379}:6379
     volumes:
       - redis_data:/data
 
@@ -27,8 +37,13 @@ services:
       POSTGRES_DB: swiftarr-test
       POSTGRES_USER: swiftarr
       POSTGRES_PASSWORD: password
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U swiftarr"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
     ports:
-      - 5433:5432
+      - ${POSTGRES_TEST_PORT:-5433}:5432
     volumes:
       - postgres_test_data:/var/lib/postgresql/data
 
@@ -36,8 +51,13 @@ services:
     image: docker.io/library/redis:7
     user: redis
     command: redis-server --requirepass password
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "password", "--no-auth-warning", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
     ports:
-      - 6380:6379
+      - ${REDIS_TEST_PORT:-6380}:6379
     volumes:
       - redis_test_data:/data
 
