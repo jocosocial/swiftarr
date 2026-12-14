@@ -968,13 +968,13 @@ extension SiteControllerUtils {
 	// include a general-purpose ISO 8601 string-to-date converter that accepts any valid ISO 8601 date string?
 	// (at least with the 2019 version of the spec; IIRC previous versions had ambiguities preventing general-case parsing).
 	func dateFromW3DatetimeString(_ dateStr: String) -> Date? {
+		// Strings with no zone are ship wall clocks. On Linux a DateFormatter can't read a wall clock the port timezone skips.
+		if let date = ShipTimeCoding.portTime(fromWallClock: dateStr) {
+			return date
+		}
 		let dateFormatter = DateFormatter()
 		dateFormatter.timeZone = Settings.shared.portTimeZone
 		dateFormatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSXXXXX"
-		if let date = dateFormatter.date(from: dateStr) {
-			return date
-		}
-		dateFormatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSS"
 		if let date = dateFormatter.date(from: dateStr) {
 			return date
 		}
@@ -982,15 +982,7 @@ extension SiteControllerUtils {
 		if let date = dateFormatter.date(from: dateStr) {
 			return date
 		}
-		dateFormatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-		if let date = dateFormatter.date(from: dateStr) {
-			return date
-		}
 		dateFormatter.dateFormat = "yyyy-MM-dd'T'HH:mmXXXXX"
-		if let date = dateFormatter.date(from: dateStr) {
-			return date
-		}
-		dateFormatter.dateFormat = "yyyy-MM-dd'T'HH:mm"
 		if let date = dateFormatter.date(from: dateStr) {
 			return date
 		}

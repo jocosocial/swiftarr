@@ -49,22 +49,9 @@ enum ShipTimeCoding {
 
 	/// Parses a local date-time with no zone designator as a wall clock in the port timezone. Returns nil for anything else.
 	/// A wall clock the port timezone skips (its own DST change) comes back moved forward; `wallClockComponents` keeps what was sent.
+	/// Uses `Calendar` rather than `DateFormatter`: on Linux a formatter returns nil for a skipped wall clock instead of moving it forward.
 	static func portTime(fromWallClock string: String, portTimeZone: TimeZone = Settings.shared.portTimeZone) -> Date? {
-		guard wallClockComponents(string) != nil else {
-			return nil
-		}
-		let trimmed = string.split(separator: ".", maxSplits: 1)[0]
-		let formatter = DateFormatter()
-		formatter.locale = Locale(identifier: "en_US_POSIX")
-		formatter.calendar = Calendar(identifier: .gregorian)
-		formatter.timeZone = portTimeZone
-		for format in ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm"] {
-			formatter.dateFormat = format
-			if let date = formatter.date(from: String(trimmed)) {
-				return date
-			}
-		}
-		return nil
+		wallClockComponents(string).flatMap { instant(of: $0, in: portTimeZone) }
 	}
 
 	/// Formats a port time as a ship wall clock string, e.g. `2027-02-24T14:00:00`.

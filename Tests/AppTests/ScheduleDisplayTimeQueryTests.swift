@@ -12,7 +12,10 @@ extension SharedAppTests {
 ///
 /// The rows are soft-deleted as they're created, so tests running in parallel on the shared database never see them; every query
 /// here uses `withDeleted()`.
-@Suite struct ScheduleDisplayTimeQueryTests: SwiftarrBaseTest {
+///
+/// Serialized because these tests make thousands of queries, and CI's pool has one connection per core: run in parallel, they starve
+/// the other suites sharing the app.
+@Suite(.serialized) struct ScheduleDisplayTimeQueryTests: SwiftarrBaseTest {
 	/// A few seed users exist in every test database.
 	private func ownerID(_ app: Application) async throws -> UUID {
 		try #require(try await User.query(on: app.db).filter(\.$username == "admin").first()).requireID()
@@ -46,9 +49,10 @@ extension SharedAppTests {
 			}
 		}
 		let newFezzes = fezzes
+		// Batch inserts (the save middleware still runs for each row).
 		try await app.db.transaction { db in
-			for event in events { try await event.create(on: db) }
-			for fez in newFezzes { try await fez.create(on: db) }
+			try await events.create(on: db)
+			try await newFezzes.create(on: db)
 		}
 		// The save middleware used the server's table. Recompute with this sailing's, as a table reload does.
 		try await ScheduleDisplayTimes.refresh(events: events, fezzes: fezzes, on: app.db, using: set)
