@@ -190,7 +190,7 @@ struct ModerationController: APIRouteCollection {
 	/// - Throws: 403 error if the user is not an admin.
 	/// - Returns: An array of `ModeratorActionLogData` records.
 	func moderatorActionLogHandler(_ req: Request) async throws -> ModeratorActionLogResponseData {
-		let pagination = Pagination(on: req, maxPageSize: 200)
+		let pagination = try req.decodeQuery(PaginationQuery.self).pagination(maxPageSize: 200)
 		let query = ModeratorAction.query(on: req.db)
 		let totalActionCount = try await query.count()
 		let result = try await query.copy().range(pagination.range).sort(\.$createdAt, .descending).all()

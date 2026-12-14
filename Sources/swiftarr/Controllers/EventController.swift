@@ -74,21 +74,9 @@ struct EventController: APIRouteCollection {
 	///
 	/// - Returns: An array of `EventData` containing filtered events.
 	func eventsHandler(_ req: Request) async throws -> [EventData] {
-		struct QueryOptions: Content {
-			var cruiseday: Int?
-			var day: String?
-			var date: Date?
-			var time: Date?
-			var type: String?
-			var search: String?
-			var location: String?
-			var ageRating: String?
-			var following: Bool?
-			var dayplanner: Bool?
-			var needsPhotographer: Bool?
-			var hasPhotographer: Bool?
-		}
-		let options = try req.query.decode(QueryOptions.self)
+		let options = try req.decodeQuery(EventsQuery.self)
+		let dateParam = options.date
+		let timeParam = options.time
 		let query = Event.query(on: req.db).sort(\.$startTime, .ascending)
 		if !Settings.shared.disabledFeatures.isFeatureDisabled(.performers) {
 			query.with(\.$performers)
@@ -159,7 +147,7 @@ struct EventController: APIRouteCollection {
 				searchEndTime = portCalendar.date(byAdding: addDayPlusThreeHours, to: searchStartTime)
 			}
 		}
-		else if let date = options.date {
+		else if let date = dateParam {
 			// Get a date that's the midnight just before the given date, in the ship's port timezone
 			searchStartTime = Settings.shared.timeZoneChanges.displayTimeToPortTime(searchStartTime)
 			searchStartTime = portCalendar.startOfDay(for: date)
@@ -167,7 +155,7 @@ struct EventController: APIRouteCollection {
 				searchEndTime = portCalendar.date(byAdding: addDayPlusThreeHours, to: searchStartTime)
 			}
 		}
-		else if let time = options.time {
+		else if let time = timeParam {
 			let portTime = Settings.shared.timeZoneChanges.displayTimeToPortTime(time)
 			query.filter(\.$startTime <= portTime).filter(\.$endTime > portTime)
 		}
@@ -363,17 +351,8 @@ struct EventController: APIRouteCollection {
 	func photographerReportHandler(_ req: Request) async throws -> Paginated<ShutternautScheduleReportData> {
 		try requirePhotographerReportAccess(req)
 
-		struct QueryOptions: Content {
-			var cruiseday: Int?
-			var start: Int?
-			var limit: Int?
-		}
-		let options = try req.query.decode(QueryOptions.self)
-		let pagination = Pagination(
-			start: options.start,
-			limit: options.limit,
-			maxPageSize: Settings.shared.maximumTwarrts
-		)
+		let options = try req.decodeQuery(PhotographerReportQuery.self)
+		let pagination = options.pagination(maxPageSize: Settings.shared.maximumTwarrts)
 
 		let query = try await photographerReportEventQuery(on: req, cruiseday: options.cruiseday)
 		let total = try await query.copy().count()
@@ -398,10 +377,7 @@ struct EventController: APIRouteCollection {
 	func photographerReportDownloadHandler(_ req: Request) async throws -> Response {
 		try requirePhotographerReportAccess(req)
 
-		struct QueryOptions: Content {
-			var cruiseday: Int?
-		}
-		let options = try req.query.decode(QueryOptions.self)
+		let options = try req.decodeQuery(PhotographerReportDownloadQuery.self)
 		let events = try await photographerReportEventQuery(on: req, cruiseday: options.cruiseday).all()
 		let rows = try await photographerReportRows(from: events, in: req)
 		let csvData = ShutternautScheduleReport.buildCSV(from: rows)

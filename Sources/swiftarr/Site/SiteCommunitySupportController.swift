@@ -141,7 +141,13 @@ struct SiteCommunitySupportController: SiteControllerUtils {
 	///
 	/// The report queue. Takes the API's `status`, `start`, and `limit` query parameters.
 	func reports(_ req: Request) async throws -> View {
-		let response = try await apiQuery(req, endpoint: "/communitysupport/reports")
+		// The form's "All statuses" option submits an empty `status`, which the API rejects, so forward only what's set.
+		let pageQuery = try req.decodeQuery(SiteCommunitySupportStatusQuery.self)
+		var apiItems: [URLQueryItem] = []
+		if let status = pageQuery.status, !status.isEmpty { apiItems.append(URLQueryItem(name: "status", value: status)) }
+		if let start = pageQuery.start { apiItems.append(URLQueryItem(name: "start", value: String(start))) }
+		if let limit = pageQuery.limit { apiItems.append(URLQueryItem(name: "limit", value: String(limit))) }
+		let response = try await apiQuery(req, endpoint: "/communitysupport/reports", query: apiItems, passThroughQuery: false)
 		let reports = try response.content.decode(Paginated<CommunitySupportReportListData>.self)
 		struct PageContext: Encodable {
 			var trunk: TrunkContext
@@ -149,10 +155,10 @@ struct SiteCommunitySupportController: SiteControllerUtils {
 			var statusFilter: String?
 			var statuses: [StatusChoice]
 			var paginator: PaginatorContext
-			init(_ req: Request, reports: Paginated<CommunitySupportReportListData>) {
+			init(_ req: Request, reports: Paginated<CommunitySupportReportListData>) throws {
 				trunk = .init(req, title: "Community Support Reports", tab: .communitySupport)
 				self.reports = reports
-				let filter = req.query[String.self, at: "status"]
+				let filter = try req.decodeQuery(SiteCommunitySupportStatusQuery.self).status.flatMap { $0.isEmpty ? nil : $0 }
 				statusFilter = filter
 				statuses = CommunitySupportReportStatus.allCases.map {
 					StatusChoice(value: $0.rawValue, label: $0.label, selected: $0.rawValue == filter)
@@ -162,7 +168,7 @@ struct SiteCommunitySupportController: SiteControllerUtils {
 				}
 			}
 		}
-		return try await req.view.render("CommunitySupport/reports", PageContext(req, reports: reports))
+		return try await req.view.render("CommunitySupport/reports", try PageContext(req, reports: reports))
 	}
 
 	/// `GET /communitysupport/report/:report_id`

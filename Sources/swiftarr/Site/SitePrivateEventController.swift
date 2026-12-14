@@ -240,7 +240,7 @@ struct SitePrivateEventController: SiteControllerUtils {
 		var cruiseDay: Int
 		var eventParams = [URLQueryItem]()
 		var lfgParams = [URLQueryItem]()
-		if let day = req.query[Int.self, at: "cruiseday"] {
+		if let day = try req.decodeQuery(SiteDayPlannerQuery.self).cruiseday {
 			cruiseDay = day
 		}
 		else {

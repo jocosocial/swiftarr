@@ -45,7 +45,7 @@ struct EventFeedbackController: APIRouteCollection {
 	func getEventList(_ req: Request) async throws -> EventFeedbackSelectionData {
 		let cacheUser = try req.auth.require(UserCacheData.self)
 		let performer = try await Performer.query(on: req.db).filter(\.$user.$id == cacheUser.userID).first()
-		let roomName = req.query[String.self, at: "room"]?.lowercased(with: .current)
+		let roomName = try req.decodeQuery(EventListFeedbackQuery.self).room?.lowercased(with: .current)
 		// Events are stored as 'floating' times in the portTimeZone. So, filtering against dates calculated in portTimeZone
 		// should do the right thing, even when the dates are then adjusted to the current TZ for delivery.
 		let currentPortTime = Settings.shared.timeZoneChanges.displayTimeToPortTime(Date())

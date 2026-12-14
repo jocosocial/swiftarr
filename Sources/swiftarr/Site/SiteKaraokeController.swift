@@ -35,8 +35,9 @@ struct SiteKaraokeController: SiteControllerUtils {
 	/// songs. With a search parameter, returns a list of matching songs from the catalog. The underlying idea is that
 	/// it's not helpful to let the user browse all 25000+ songs.
 	func karaokePageHandler(_ req: Request) async throws -> View {
-		let searchStr = req.query[String.self, at: "search"] ?? ""
-		let favorite = req.query[String.self, at: "favorite"] == nil ? false : true
+		let pageQuery = try req.decodeQuery(SiteKaraokePageQuery.self)
+		let searchStr = pageQuery.search ?? ""
+		let favorite = pageQuery.favorite == true
 		if !searchStr.isEmpty || favorite {
 			// Show filtered results, either favorites or a search string.
 			var isKaraokeMgr = false
@@ -84,7 +85,7 @@ struct SiteKaraokeController: SiteControllerUtils {
 		else {
 			// Show the search bar and a list of recently sung songs.
 			var historyQuery = [URLQueryItem]()
-			if let searchStr = req.query[String.self, at: "searchhistory"] {
+			if let searchStr = pageQuery.searchhistory {
 				historyQuery.append(URLQueryItem(name: "search", value: searchStr))
 			}
 			let response = try await apiQuery(req, endpoint: "/karaoke/latest", query: historyQuery)
@@ -108,7 +109,7 @@ struct SiteKaraokeController: SiteControllerUtils {
 					}
 				}
 			}
-			let ctx = try LatestSongsContext(req, latest: latestSongs, searchHistory: req.query[String.self, at: "searchhistory"])
+			let ctx = try LatestSongsContext(req, latest: latestSongs, searchHistory: pageQuery.searchhistory)
 			return try await req.view.render("GamesAndSongs/latestSongs", ctx)
 		}
 	}

@@ -377,7 +377,7 @@ struct SiteAdminController: SiteControllerUtils {
 	// GET /admin/dailythemes/schedule
 	// Shows the daily theme changes that would result from loading themes from the schedule, for review.
 	func dailyThemeScheduleVerifyViewHandler(_ req: Request) async throws -> View {
-		let offset = req.query[Int.self, at: "cruiseDayOffset"] ?? 0
+		let offset = try req.decodeQuery(DailyThemeScheduleQuery.self).cruiseDayOffset ?? 0
 		let response = try await apiQuery(req, endpoint: "/admin/dailytheme/schedule/verify?cruiseDayOffset=\(offset)")
 		let differenceData = try response.content.decode(DailyThemeUpdateDifferenceData.self)
 
@@ -815,7 +815,7 @@ struct SiteAdminController: SiteControllerUtils {
 			var selectedType: String
 			var paginator: PaginatorContext
 		}
-		let selectedType = req.query[String.self, at: "type"] ?? ""
+		let selectedType = try req.decodeQuery(SiteAuditLogPageQuery.self).type ?? ""
 		let typeQuery = selectedType.isEmpty ? "" : "&type=\((selectedType.percentEncodeQueryValue() ?? ""))"
 		let ctx = AuditLogContext(
 			trunk: .init(req, title: "Audit Log", tab: .admin),
@@ -1283,7 +1283,8 @@ struct SiteAdminController: SiteControllerUtils {
 		var regCodeSearchResults = ""
 		var searchedRegCode = ""
 		var searchResultHeaders = [UserHeader]()
-		if let rawSearch = req.query[String.self, at: "search"]?.removingPercentEncoding,
+		let regCodeSearch = try req.decodeQuery(SiteSearchQuery.self).search
+		if let rawSearch = regCodeSearch?.removingPercentEncoding,
 			RegistrationCode.isWellFormed(rawSearch)
 		{
 			let regCode = RegistrationCode.normalized(rawSearch)
@@ -1300,7 +1301,7 @@ struct SiteAdminController: SiteControllerUtils {
 				regCodeSearchResults = error.localizedDescription
 			}
 		}
-		else if req.query[String.self, at: "search"] != nil {
+		else if regCodeSearch != nil {
 			regCodeSearchResults = "Invalid registration code"
 		}
 		let response = try await apiQuery(req, endpoint: "/admin/regcodes/stats")
@@ -1437,7 +1438,7 @@ struct SiteAdminController: SiteControllerUtils {
 	func getModsHandler(_ req: Request) async throws -> View {
 		var searchResults: [UserHeader]?
 		var searchStr = ""
-		if let str = req.query[String.self, at: "search"]?.percentEncodeFilePathEntry() {
+		if let str = try req.decodeQuery(SiteSearchQuery.self).search?.percentEncodeFilePathEntry() {
 			searchStr = str
 			let searchResponse = try await apiQuery(req, endpoint: "/users/match/allnames/\(searchStr)")
 			searchResults = try searchResponse.content.decode([UserHeader].self)
@@ -1461,7 +1462,7 @@ struct SiteAdminController: SiteControllerUtils {
 	func getTwitarrTeamHandler(_ req: Request) async throws -> View {
 		var searchResults: [UserHeader]?
 		var searchStr = ""
-		if let str = req.query[String.self, at: "search"]?.percentEncodeFilePathEntry() {
+		if let str = try req.decodeQuery(SiteSearchQuery.self).search?.percentEncodeFilePathEntry() {
 			searchStr = str
 			let searchResponse = try await apiQuery(req, endpoint: "/users/match/allnames/\(searchStr)")
 			searchResults = try searchResponse.content.decode([UserHeader].self)
@@ -1485,7 +1486,7 @@ struct SiteAdminController: SiteControllerUtils {
 	func getTHOHandler(_ req: Request) async throws -> View {
 		var searchResults: [UserHeader]?
 		var searchStr = ""
-		if let str = req.query[String.self, at: "search"]?.percentEncodeFilePathEntry() {
+		if let str = try req.decodeQuery(SiteSearchQuery.self).search?.percentEncodeFilePathEntry() {
 			searchStr = str
 			let searchResponse = try await apiQuery(req, endpoint: "/users/match/allnames/\(searchStr)")
 			searchResults = try searchResponse.content.decode([UserHeader].self)
@@ -1537,7 +1538,7 @@ struct SiteAdminController: SiteControllerUtils {
 	func getUserRoleManagementHandler(_ req: Request) async throws -> View {
 		var searchResults: [UserHeader]?
 		var searchStr = ""
-		if let str = req.query[String.self, at: "search"]?.percentEncodeFilePathEntry() {
+		if let str = try req.decodeQuery(SiteSearchQuery.self).search?.percentEncodeFilePathEntry() {
 			searchStr = str
 			let searchResponse = try await apiQuery(req, endpoint: "/users/match/allnames/\(searchStr)")
 			searchResults = try searchResponse.content.decode([UserHeader].self)

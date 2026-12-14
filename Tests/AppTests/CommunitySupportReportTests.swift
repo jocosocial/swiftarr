@@ -248,19 +248,16 @@ class CommunitySupportReportTests: SwiftarrBaseTest {
 	}
 
 	@Test
-	func testAnEmptyStatusFilterMeansAllStatuses() async throws {
+	func testAnEmptyStatusFilterIsRejected() async throws {
 		try await withApp { app in
 			let f = try await makeFixture(app)
 			_ = try await fileReport(app, f)
-			// The web form's "All statuses" option submits `status=`.
+			// The web page drops the form's empty "All statuses" value before calling the API.
 			try await app.test(
 				.GET,
 				"/api/v3/communitysupport/reports?status=",
 				headers: bearer(f.memberToken),
-				afterResponse: { res async throws in
-					try #require(res.status == .ok)
-					#expect(!(try res.content.decode(Paginated<CommunitySupportReportListData>.self)).items.isEmpty)
-				}
+				afterResponse: { res async throws in #expect(res.status == .badRequest) }
 			)
 			try await app.test(
 				.GET,

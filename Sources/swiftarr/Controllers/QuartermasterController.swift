@@ -40,30 +40,6 @@ struct QuartermasterController: APIRouteCollection {
 		tokenAuth.post(quartermasterIDParam, "report", use: reportHandler)
 	}
 
-	// MARK: - URL Query Struct
-
-	/// URL query parameters accepted by `listHandler`.
-	struct QuartermasterURLQueryStruct: Content {
-		/// Filter to items in this category. Case-insensitive; `"have"` or `"need"`.
-		var category: String?
-		/// Full-text search string. Matches item name, description, and location via a tsvector index.
-		var search: String?
-		/// If `true`, return only items owned by the authenticated user.
-		var mine: Bool?
-		var start: Int?
-		var limit: Int?
-
-		/// Parses the optional `category` string into a `QuartermasterCategory`.
-		/// Returns `nil` when the parameter was not supplied; throws 400 on unknown values.
-		func getCategory() throws -> QuartermasterCategory? {
-			return try category.map { try QuartermasterCategory.fromAPIString($0) }
-		}
-
-		var pagination: Pagination {
-			Pagination(start: start, limit: limit, maxPageSize: Settings.shared.maximumTwarrts)
-		}
-	}
-
 	// MARK: - Handlers
 
 	/// `GET /api/v3/quartermaster`
@@ -80,8 +56,8 @@ struct QuartermasterController: APIRouteCollection {
 	/// - Throws: 400 if `category` is not a recognized value; 401 if unauthenticated.
 	/// - Returns: `QuartermasterListData`
 	func listHandler(_ req: Request) async throws -> QuartermasterListData {
-		let urlQuery = try req.query.decode(QuartermasterURLQueryStruct.self)
-		let pagination = urlQuery.pagination
+		let urlQuery = try req.decodeQuery(QuartermasterListQuery.self)
+		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let cacheUser = try req.auth.require(UserCacheData.self)
 
 		let query = QuartermasterItem.query(on: req.db)
@@ -91,7 +67,7 @@ struct QuartermasterController: APIRouteCollection {
 		if urlQuery.mine == true {
 			query.filter(\.$owner.$id == cacheUser.userID)
 		}
-		if let cat = try urlQuery.getCategory() {
+		if let cat = urlQuery.category {
 			query.filter(\.$category == cat)
 		}
 		if var searchStr = urlQuery.search {

@@ -108,7 +108,8 @@ struct ForumController: APIRouteCollection {
 			effectiveAccessLevel = user.accessLevel
 		}
 		let categoryQuery = Category.query(on: req.db).categoryAccessFilter(for: user)
-		if let catID = req.query[UUID.self, at: "cat"] {
+		let urlQuery = try req.decodeQuery(ForumCategoriesQuery.self)
+		if let catID = urlQuery.cat {
 			categoryQuery.filter(\.$id == catID)
 		}
 		let categories = try await categoryQuery.all()
@@ -169,7 +170,8 @@ struct ForumController: APIRouteCollection {
 	/// - Returns: `CategoryData` containing category forums.
 	func categoryForumsHandler(_ req: Request) async throws -> CategoryData {
 		let cacheUser: UserCacheData = try req.auth.require(UserCacheData.self)
-		let pagination = Pagination(on: req, maxPageSize: Settings.shared.maximumForums)
+		let urlQuery = try req.decodeQuery(ForumCategoryForumsQuery.self)
+		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumForums)
 		let category = try await Category.findFromParameter(categoryIDParam, on: req)
 		try guardUserCanAccessCategory(cacheUser, category: category)
 		// remove blocks from results, unless it's an admin category
@@ -205,9 +207,8 @@ struct ForumController: APIRouteCollection {
 			}
 		}
 		var dateFilterUsesUpdate = false
-		let orderDirection = req.orderDirection()
-		let requestedSort = req.query[String.self, at: "sort"].flatMap(ForumSort.init(rawValue:))
-		let sort = requestedSort ?? category.defaultSort ?? (category.isEventCategory ? .event : .update)
+		let orderDirection = urlQuery.order?.queryDirection
+		let sort = urlQuery.sort ?? category.defaultSort ?? (category.isEventCategory ? .event : .update)
 		switch sort {
 		case .create: _ = countQuery.sort(\.$createdAt, orderDirection ?? .descending)
 		case .title: _ = countQuery.sort(.custom("lower(\"forum\".\"title\")"), orderDirection ?? .ascending)
@@ -222,7 +223,7 @@ struct ForumController: APIRouteCollection {
 			_ = countQuery.sort(Event.self, \Event.$startTime, orderDirection ?? .ascending)
 				.sort(Event.self, \Event.$title, orderDirection ?? .ascending)
 		}
-		if let beforeDate = req.query[Date.self, at: "beforedate"] {
+		if let beforeDate = urlQuery.beforedate {
 			if dateFilterUsesUpdate {
 				countQuery.filter(\.$lastPostTime < beforeDate)
 			}
@@ -230,7 +231,7 @@ struct ForumController: APIRouteCollection {
 				countQuery.filter(\.$createdAt < beforeDate)
 			}
 		}
-		else if let afterDate = req.query[Date.self, at: "afterdate"] {
+		else if let afterDate = urlQuery.afterdate {
 			if dateFilterUsesUpdate {
 				countQuery.filter(\.$lastPostTime > afterDate)
 			}
@@ -279,47 +280,17 @@ struct ForumController: APIRouteCollection {
 	/// - Parameter searchString: In the URL path.
 	/// - Returns: A `ForumSearchData` containing all matching forums.
 	func forumSearchHandler(_ req: Request) async throws -> ForumSearchData {
-		struct QueryStruct: Content {
-			var search: String?
-			var category: [UUID]?
-			var creatorself: Bool?
-			var creator: [String]?
-			var creatorid: [UUID]?
-			var favorite: Bool?
-			var mute: Bool?
-			var searchposts: String?
-			var unread: Bool?
-			var posted: Bool?
-			var start: Int?
-			var limit: Int?
-			var sort: String?
-			var order: String?
-
-			var pagination: Pagination {
-				return Pagination(start: start, limit: limit, maxPageSize: Settings.shared.maximumForums)
-			}
-			
-			mutating func afterDecode() throws {
-				search = search?.escapedForSQLWildcards()
-				if let search = search, search.isEmpty {
-					throw Abort(.badRequest, reason: "Search string, while optional, must not be empty if it exists.")
-				}
-				searchposts = searchposts?.escapedForSQLWildcards()
-				if let searchposts = searchposts, searchposts.isEmpty {
-					throw Abort(.badRequest, reason: "Search string, while optional, must not be empty if it exists.")
-				}
-			}
-		}
 		let cacheUser = try req.auth.require(UserCacheData.self)
-		var urlQuery = try req.query.decode(QueryStruct.self)
-		let pagination = urlQuery.pagination
-		// Vapor/URLEncodedForm/URLEncodedFormDecoder.swift doesn't seem to want to decode 'flag' URL query params into structs.
-		// Because of that, we have to do this to set the values. See https://github.com/vapor/vapor/issues/3163
-		urlQuery.creatorself = req.query[Bool.self, at: "creatorself"]
-		urlQuery.favorite = req.query[Bool.self, at: "favorite"]
-		urlQuery.mute = req.query[Bool.self, at: "mute"]
-		urlQuery.unread = req.query[Bool.self, at: "unread"]
-		urlQuery.posted = req.query[Bool.self, at: "posted"]
+		var urlQuery = try req.decodeQuery(ForumSearchQuery.self)
+		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumForums)
+		urlQuery.search = urlQuery.search?.escapedForSQLWildcards()
+		if let search = urlQuery.search, search.isEmpty {
+			throw Abort(.badRequest, reason: "Search string, while optional, must not be empty if it exists.")
+		}
+		urlQuery.searchposts = urlQuery.searchposts?.escapedForSQLWildcards()
+		if let searchposts = urlQuery.searchposts, searchposts.isEmpty {
+			throw Abort(.badRequest, reason: "Search string, while optional, must not be empty if it exists.")
+		}
 		// Searches need to actually include a filter criteria; else this method just returns all the forums
 		guard urlQuery.search != nil || urlQuery.category != nil || urlQuery.creatorself == true || urlQuery.creator != nil || 
 				urlQuery.creatorid != nil || urlQuery.favorite == true || urlQuery.mute == true || urlQuery.searchposts != nil || 
@@ -380,9 +351,9 @@ struct ForumController: APIRouteCollection {
 		}
 		// get forums and total forum count, turn into [ForumListData] and then insert into ForumSearchData
 		let forumCount = try await countQuery.count()
-		let orderDirection = req.orderDirection();
+		let orderDirection = urlQuery.order?.queryDirection
 		let forumQuery = countQuery.copy().range(pagination.range).join(child: \.$scheduleEvent, method: .left)
-		switch req.query[String.self, at: "sort"].flatMap(ForumSort.init(rawValue:)) {
+		switch urlQuery.sort {
 			case .create: _ = forumQuery.sort(\.$createdAt, orderDirection ?? .descending)
 			case .title: _ = forumQuery.sort(.custom("lower(\"forum\".\"title\")"), orderDirection ?? .ascending)
 			default: _ = forumQuery.sort(\.$lastPostTime, orderDirection ?? .descending)
@@ -409,16 +380,17 @@ struct ForumController: APIRouteCollection {
 	/// - Returns: A `ForumSearchData` containing all forums created by the user.
 	func ownerHandler(_ req: Request) async throws -> ForumSearchData {
 		let cacheUser = try req.auth.require(UserCacheData.self)
-		let pagination = Pagination(on: req, maxPageSize: Settings.shared.maximumForums)
+		let urlQuery = try req.decodeQuery(ForumListQuery.self)
+		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumForums)
 		let countQuery = Forum.query(on: req.db).filter(\.$creator.$id == cacheUser.userID)
 			.categoryAccessFilter(for: cacheUser)
-		if let cat = req.query[UUID.self, at: "cat"] {
+		if let cat = urlQuery.cat {
 			countQuery.filter(\.$category.$id == cat)
 		}
 		let forumCount = try await countQuery.count()
-		let orderDirection = req.orderDirection();
+		let orderDirection = urlQuery.order?.queryDirection
 		let forumQuery = countQuery.copy().range(pagination.range).join(child: \.$scheduleEvent, method: .left)
-		switch req.query[String.self, at: "sort"].flatMap(ForumSort.init(rawValue:)) {
+		switch urlQuery.sort {
 		case .create: _ = forumQuery.sort(\.$createdAt, orderDirection ?? .descending)
 		case .update: _ = forumQuery.sort(\.$lastPostTime, orderDirection ?? .descending)
 		default: _ = forumQuery.sort(.custom("lower(forum.title)"), orderDirection ?? .ascending)
@@ -445,19 +417,20 @@ struct ForumController: APIRouteCollection {
 	/// - Returns: A `ForumSearchData` containing the user's favorited forums.
 	func favoritesHandler(_ req: Request) async throws -> ForumSearchData {
 		let cacheUser = try req.auth.require(UserCacheData.self)
-		let pagination = Pagination(on: req, maxPageSize: Settings.shared.maximumForums)
+		let urlQuery = try req.decodeQuery(ForumListQuery.self)
+		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumForums)
 		let countQuery = Forum.query(on: req.db).filter(\.$creator.$id !~ cacheUser.getBlocks())
 			.categoryAccessFilter(for: cacheUser)
 			.join(ForumReaders.self, on: \Forum.$id == \ForumReaders.$forum.$id)
 			.filter(ForumReaders.self, \.$user.$id == cacheUser.userID)
 			.filter(ForumReaders.self, \.$isFavorite == true)
-		if let cat = req.query[UUID.self, at: "cat"] {
+		if let cat = urlQuery.cat {
 			countQuery.filter(\.$category.$id == cat)
 		}
 		let forumCount = try await countQuery.count()
-		let orderDirection = req.orderDirection()
+		let orderDirection = urlQuery.order?.queryDirection
 		let forumQuery = countQuery.copy().range(pagination.range).join(child: \.$scheduleEvent, method: .left)
-		switch req.query[String.self, at: "sort"].flatMap(ForumSort.init(rawValue:)) {
+		switch urlQuery.sort {
 		case .create: _ = forumQuery.sort(\.$createdAt, orderDirection ?? .descending)
 		case .title: _ = forumQuery.sort(.custom("lower(\"forum\".\"title\")"), orderDirection ?? .ascending)
 		default: _ = forumQuery.sort(\.$lastPostTime, orderDirection ?? .descending)
@@ -484,19 +457,20 @@ struct ForumController: APIRouteCollection {
 	/// - Returns: A `ForumSearchData` containing the user's muted forums.
 	func mutesHandler(_ req: Request) async throws -> ForumSearchData {
 		let cacheUser = try req.auth.require(UserCacheData.self)
-		let pagination = Pagination(on: req, maxPageSize: Settings.shared.maximumForums)
+		let urlQuery = try req.decodeQuery(ForumListQuery.self)
+		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumForums)
 		let countQuery = Forum.query(on: req.db).filter(\.$creator.$id !~ cacheUser.getBlocks())
 			.categoryAccessFilter(for: cacheUser)
 			.join(ForumReaders.self, on: \Forum.$id == \ForumReaders.$forum.$id)
 			.filter(ForumReaders.self, \.$user.$id == cacheUser.userID)
 			.filter(ForumReaders.self, \.$isMuted == true)
-		if let cat = req.query[UUID.self, at: "cat"] {
+		if let cat = urlQuery.cat {
 			countQuery.filter(\.$category.$id == cat)
 		}
 		let forumCount = try await countQuery.count()
-		let orderDirection = req.orderDirection()
+		let orderDirection = urlQuery.order?.queryDirection
 		let forumQuery = countQuery.copy().range(pagination.range).join(child: \.$scheduleEvent, method: .left)
-		switch req.query[String.self, at: "sort"].flatMap(ForumSort.init(rawValue:)) {
+		switch urlQuery.sort {
 		case .create: _ = forumQuery.sort(\.$createdAt, orderDirection ?? .descending)
 		case .title: _ = forumQuery.sort(.custom("lower(\"forum\".\"title\")"), orderDirection ?? .ascending)
 		default: _ = forumQuery.sort(\.$lastPostTime, orderDirection ?? .descending)
@@ -523,7 +497,8 @@ struct ForumController: APIRouteCollection {
 	/// - Returns: A `ForumSearchData` containing the user's muted forums.
 	func unreadHandler(_ req: Request) async throws -> ForumSearchData {
 		let cacheUser = try req.auth.require(UserCacheData.self)
-		let pagination = Pagination(on: req, maxPageSize: Settings.shared.maximumForums)
+		let urlQuery = try req.decodeQuery(ForumListQuery.self)
+		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumForums)
 		// https://github.com/jocosocial/swiftarr/issues/217
 		// Lots of swearing, source code reading, and AI hallucinations went into the crafting of this
 		// join. Unfortunately we can't do:
@@ -547,13 +522,13 @@ struct ForumController: APIRouteCollection {
 				or.filter(ForumReaders.self, \.$lastPostReadID == nil)
 				or.filter(\Forum.$lastPostID != \ForumReaders.$lastPostReadID)
 			}
-		if let cat = req.query[UUID.self, at: "cat"] {
+		if let cat = urlQuery.cat {
 			countQuery.filter(\.$category.$id == cat)
 		}
 		let forumCount = try await countQuery.count()
-		let orderDirection = req.orderDirection()
+		let orderDirection = urlQuery.order?.queryDirection
 		let forumQuery = countQuery.copy().range(pagination.range).join(child: \.$scheduleEvent, method: .left)
-		switch req.query[String.self, at: "sort"].flatMap(ForumSort.init(rawValue:)) {
+		switch urlQuery.sort {
 		case .create: _ = forumQuery.sort(\.$createdAt, orderDirection ?? .descending)
 		case .title: _ = forumQuery.sort(.custom("lower(\"forum\".\"title\")"), orderDirection ?? .ascending)
 		default: _ = forumQuery.sort(\.$lastPostTime, orderDirection ?? .descending)
@@ -577,7 +552,7 @@ struct ForumController: APIRouteCollection {
 	/// - Returns: A `ForumSearchData` containing the user's favorited forums.
 	func recentsHandler(_ req: Request) async throws -> ForumSearchData {
 		let cacheUser = try req.auth.require(UserCacheData.self)
-		let pagination = Pagination(on: req, maxPageSize: Settings.shared.maximumForums)
+		let pagination = try req.decodeQuery(ForumRecentQuery.self).pagination(maxPageSize: Settings.shared.maximumForums)
 		let countQuery = Forum.query(on: req.db).filter(\.$creator.$id !~ cacheUser.getBlocks())
 				.categoryAccessFilter(for: cacheUser)
 				.join(ForumReaders.self, on: \Forum.$id == \ForumReaders.$forum.$id)
@@ -766,7 +741,8 @@ struct ForumController: APIRouteCollection {
 	func postSearchHandler(_ req: Request) async throws -> PostSearchData {
 		let cacheUser = try req.auth.require(UserCacheData.self)
 		var postFilterMentions: String? = nil
-		let pagination = Pagination(on: req, maxPageSize: Settings.shared.maximumForumPosts)
+		let urlQuery = try req.decodeQuery(ForumPostSearchQuery.self)
+		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumForumPosts)
 		// Start building a query.
 		// Note: categoryAccessFilter() joins the post's forum and category, but other filters (below) may require the join as well.
 		var query = ForumPost.query(on: req.db).filter(\.$author.$id !~ cacheUser.getBlocks())
@@ -774,8 +750,8 @@ struct ForumController: APIRouteCollection {
 			.sort(\.$id, .descending)
 			.categoryAccessFilter(for: cacheUser)
 
-		let matchBookmarked = req.query[String.self, at: "bookmarked"] == "true"
-		let ownReacts = req.query[String.self, at: "ownreacts"] == "true"
+		let matchBookmarked = urlQuery.bookmarked == true
+		let ownReacts = urlQuery.ownreacts == true
 		if matchBookmarked {
 			query.join(PostLikes.self, on: \ForumPost.$id == \PostLikes.$post.$id)
 				.filter(PostLikes.self, \.$user.$id == cacheUser.userID)
@@ -788,14 +764,11 @@ struct ForumController: APIRouteCollection {
 			}
 			query.filter(.sql(SQLColumn("id", table: ForumPost.schema), SQLBinaryOperator.in, reactedPostIDs))
 		}
-		if let categoryStr = req.query[String.self, at: "category"] {
-			guard let categoryID = UUID(categoryStr) else {
-				throw Abort(.badRequest, reason: "category parameter requires a valid UUID")
-			}
+		if let categoryID = urlQuery.category {
 			// Depends on `.join(Forum.self, on: \ForumPost.$forum.$id == \Forum.$id)`, above
 			query = query.filter(Forum.self, \.$category.$id == categoryID)
 		}
-		else if let forumID = req.query[UUID.self, at: "forum"] {
+		else if let forumID = urlQuery.forum {
 			query = query.filter(\.$forum.$id == forumID)
 		}
 		// https://github.com/jocosocial/swiftarr/issues/167
@@ -808,36 +781,34 @@ struct ForumController: APIRouteCollection {
 		// by user for a similar reason (and because that's what a lot of social media tools do).
 		// This limitation is very much open to consideration.
 		// There's a corresponding userIsMod in the Site HTML template.
-		if let creatorID = req.query[UUID.self, at: "creatorid"], let creatingUser = req.userCache.getUser(creatorID) {
+		if let creatorID = urlQuery.creatorid, let creatingUser = req.userCache.getUser(creatorID) {
 			guard cacheUser.accessLevel.hasAccess(.moderator) else {
 				throw Abort(.forbidden, reason: "Only moderators can use creatorid on this endpoint")
 			}
 			query = query.filter(\.$author.$id == creatingUser.userID)
 		}
 
-		if var searchStr = req.query[String.self, at: "search"] {
+		if var searchStr = urlQuery.search {
 			searchStr = searchStr.escapedForSQLWildcards()
 			query.fullTextFilter(\.$text, searchStr)
 			if !searchStr.contains(" ") && pagination.start == 0 {
 				try await markNotificationViewed(user: cacheUser, type: .alertwordPost(searchStr, 0), on: req)
 			}
 		}
-		if var hashtag = req.query[String.self, at: "hashtag"] {
+		if var hashtag = urlQuery.hashtag {
 			hashtag = hashtag.escapedForSQLWildcards()
 			if !hashtag.hasPrefix("#") {
 				hashtag = "#\(hashtag)"
 			}
 			query.filter(\.$text, .custom("ILIKE"), "%\(hashtag)%")
 		}
-		if let mentionID = req.query[String.self, at: "mentionid"], let mentionUUID = UUID(mentionID),
-			let mentionedUser = req.userCache.getUser(mentionUUID)
-		{
+		if let mentionID = urlQuery.mentionid, let mentionedUser = req.userCache.getUser(mentionID) {
 			postFilterMentions = mentionedUser.username
 		}
-		else if let mentionName = req.query[String.self, at: "mentionname"] {
+		else if let mentionName = urlQuery.mentionname {
 			postFilterMentions = mentionName
 		}
-		else if let mentionSelf = req.query[String.self, at: "mentionself"], mentionSelf == "true" {
+		else if urlQuery.mentionself == true {
 			postFilterMentions = cacheUser.username
 			// TODO: Set user's mentionsViewed to == mentions
 		}
@@ -853,7 +824,7 @@ struct ForumController: APIRouteCollection {
 				try await markNotificationViewed(user: cacheUser, type: mailbox.forumMentionType(0, nil), on: req)
 			}
 		}
-		if let byself = req.query[Bool.self, at: "byself"], byself == true {
+		if urlQuery.byself == true {
 			query.filter(\.$author.$id == cacheUser.userID)
 		}
 
@@ -1954,7 +1925,8 @@ extension ForumController {
 			.first()
 		// Capture the read marker before this request advances it, so the response reports the user's position from before.
 		let lastReadBefore = readerPivot?.lastPostReadID
-		let requestedPagination = Pagination(on: req, maxPageSize: Settings.shared.maximumForumPosts)
+		let urlQuery = try req.decodeQuery(ForumThreadQuery.self)
+		let requestedPagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumForumPosts)
 		let query = forum.$posts.query(on: req.db)
 			.filter(\.$author.$id !~ cacheUser.getBlocks())
 			.filter(\.$author.$id !~ cacheUser.getMutes())
@@ -1963,15 +1935,15 @@ extension ForumController {
 
 		// Determine the start offset into the posts array.
 		var start = requestedPagination.start
-		if req.query[Int.self, at: "start"] == nil, let startPostIDParam = req.query[Int.self, at: "startPost"] {
+		if urlQuery.start == nil, let startPostIDParam = urlQuery.startPost {
 			start = try await forum.$posts.query(on: req.db).filter(\.$id < startPostIDParam)
 				.filter(\.$author.$id !~ cacheUser.getBlocks()).filter(\.$author.$id !~ cacheUser.getMutes()).count()
 		}
-		else if req.query[Int.self, at: "start"] == nil, let directStartPostID = startPostID {
+		else if urlQuery.start == nil, let directStartPostID = startPostID {
 			start = try await forum.$posts.query(on: req.db).filter(\.$id < directStartPostID)
 				.filter(\.$author.$id !~ cacheUser.getBlocks()).filter(\.$author.$id !~ cacheUser.getMutes()).count()
 		}
-		else if req.query[Int.self, at: "start"] == nil, let lastReadPost = readerPivot?.lastPostReadID {
+		else if urlQuery.start == nil, let lastReadPost = readerPivot?.lastPostReadID {
 			start = try await forum.$posts.query(on: req.db).filter(\.$id < lastReadPost)
 				.filter(\.$author.$id !~ cacheUser.getBlocks()).filter(\.$author.$id !~ cacheUser.getMutes()).count()
 			start = max((start / requestedPagination.limit) * requestedPagination.limit, 0)

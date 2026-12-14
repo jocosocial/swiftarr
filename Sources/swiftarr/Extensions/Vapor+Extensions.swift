@@ -34,19 +34,3 @@ extension Route {
 		return self.userInfo["htmlErrors"] as? Bool ?? nil
     }
 }
-
-
-extension Request {
-	/// Returns a database sort direction for queries based on the Request's `order` parameter. If the `order` is not passed
-	/// or invalid, we return nil so the caller can fall back to a default.
-	public func orderDirection() -> DatabaseQuery.Sort.Direction? {
-		switch query[String.self, at: "order"] {
-		case "ascending":
-			return DatabaseQuery.Sort.Direction.ascending
-		case "descending":
-			return DatabaseQuery.Sort.Direction.descending
-		default:
-			return nil
-		}
-	}
-}

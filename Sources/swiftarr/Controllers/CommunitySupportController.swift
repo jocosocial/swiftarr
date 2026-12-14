@@ -91,17 +91,10 @@ struct CommunitySupportController: APIRouteCollection {
 	func reportsHandler(_ req: Request) async throws -> Paginated<CommunitySupportReportListData> {
 		let cacheUser = try req.auth.require(UserCacheData.self)
 		try guardCanAccess(cacheUser)
-		let pagination = Pagination(on: req, maxPageSize: 200)
+		let urlQuery = try req.decodeQuery(CommunitySupportReportsQuery.self)
+		let pagination = urlQuery.pagination(maxPageSize: 200)
 		let query = CommunitySupportReport.query(on: req.db)
-		// An empty value (the web form's "All statuses" option) means no filter.
-		let statusStrings: [String] = ((try? req.query.get([String].self, at: "status")) ?? []).filter { !$0.isEmpty }
-		if !statusStrings.isEmpty {
-			let statuses = try statusStrings.map { string -> CommunitySupportReportStatus in
-				guard let status = CommunitySupportReportStatus(rawValue: string) else {
-					throw Abort(.badRequest, reason: "Unknown status value '\(string)'.")
-				}
-				return status
-			}
+		if let statuses = urlQuery.status, !statuses.isEmpty {
 			query.filter(\.$status ~~ statuses)
 		}
 		let total = try await query.count()
@@ -265,7 +258,7 @@ struct CommunitySupportController: APIRouteCollection {
 	func actionLogHandler(_ req: Request) async throws -> Paginated<CommunitySupportActionData> {
 		let cacheUser = try req.auth.require(UserCacheData.self)
 		try guardCanAccess(cacheUser)
-		let pagination = Pagination(on: req, maxPageSize: 200)
+		let pagination = try req.decodeQuery(PaginationQuery.self).pagination(maxPageSize: 200)
 		let total = try await CommunitySupportAction.query(on: req.db).count()
 		let actions = try await CommunitySupportAction.query(on: req.db).sort(\.$createdAt, .descending)
 			.range(pagination.range).all()

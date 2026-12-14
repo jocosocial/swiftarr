@@ -97,24 +97,4 @@ enum FezType: String, CaseIterable, Codable {
 		default: return "/lfg/post"
 		}
 	}
-
-	/// This gives us a bit more control than `init(rawValue:)`. Since the strings for FezTypes are part of the API (specifically, they're URL query values),
-	/// they should be somewhat abstracted from internal representation.
-	/// URL Parameters that take a FezType string should use this function to make a `FezType` from the input.
-	static func fromAPIString(_ str: String) throws -> Self {
-		let lcString = str.lowercased()
-		if lcString == "private" {
-			return .closed
-		}
-		else if lcString == "privateevent" {
-			return .privateEvent
-		}
-		else if lcString == "personalevent" {
-			return .personalEvent
-		}
-		if let result = FezType(rawValue: lcString) {
-			return result
-		}
-		throw Abort(.badRequest, reason: "Unknown fezType parameter value.")
-	}
 }

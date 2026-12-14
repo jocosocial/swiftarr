@@ -40,7 +40,7 @@ struct ForumPageContext: Encodable {
 		self.post = .init(
 			forType: .forumPost(forum.forumID.uuidString),
 			userRoles: userRoles,
-			foruser: req.query[String.self, at: "foruser"]
+			foruser: try req.forUser
 		)
 		if cat.count > 0 {
 			category = cat[0]
@@ -145,22 +145,7 @@ struct ForumsSearchPageContext: Encodable {
 	}
 }
 
-// Matches the URL Query options for `/api/v3/forum/post/search`
-struct ForumPostSearchQueryOptions: Content {
-	var search: String?
-	var hashtag: String?
-	var mentionname: String?
-	var mentionid: UUID?
-	var mentionself: Bool?
-	var ownreacts: Bool?
-	var byself: Bool?
-	var bookmarked: Bool?
-	var forum: UUID?
-	var category: UUID?
-	var start: Int?
-	var limit: Int?
-	var creatorid: UUID?
-
+extension ForumPostSearchQuery {
 	func buildQuery(baseURL: String, startOffset: Int?) -> String? {
 		guard var components = URLComponents(string: baseURL) else {
 			return nil
@@ -234,7 +219,7 @@ struct PostSearchPageContext: Encodable {
 				"/forum/search?search=\(formData?.search ?? "")&searchType=posts&start=\(pageIndex * posts.paginator.limit)&limit=\(posts.paginator.limit)"
 			}
 		case .direct:
-			let searchParams = try req.query.decode(ForumPostSearchQueryOptions.self)
+			let searchParams = try req.query.decode(ForumPostSearchQuery.self)
 			filterDescription =
 				searchParams.bookmarked != nil
 				? "Bookmarked posts"
@@ -365,7 +350,7 @@ struct SiteForumController: SiteControllerUtils {
 		guard let catID = req.parameters.get(categoryIDParam.paramString)?.percentEncodeFilePathEntry() else {
 			throw "Invalid forum category ID"
 		}
-		let pagination = Pagination(on: req, maxPageSize: 200)
+		let pagination = try req.decodeQuery(PaginationQuery.self).pagination(maxPageSize: 200)
 
 		let response = try await apiQuery(req, endpoint: "/forum/categories/\(catID)")
 		let forums = try response.content.decode(CategoryData.self)
@@ -444,7 +429,7 @@ struct SiteForumController: SiteControllerUtils {
 				self.post = .init(
 					forType: .forum(catID),
 					userRoles: userRoles,
-					foruser: req.query[String.self, at: "foruser"]
+					foruser: try req.forUser
 				)
 				if cat.count > 0 {
 					category = cat[0]
@@ -514,7 +499,7 @@ struct SiteForumController: SiteControllerUtils {
 			throw "Invalid forum category ID"
 		}
 		let response: ClientResponse
-		if let postID = req.query[Int.self, at: "post"] {
+		if let postID = try req.decodeQuery(SiteForumThreadPageQuery.self).post {
 			let endpoint = try await pageContainingPostEndpoint(forumID: forumID, postID: postID, on: req)
 			response = try await apiQuery(req, endpoint: endpoint, passThroughQuery: false)
 		}
@@ -536,7 +521,7 @@ struct SiteForumController: SiteControllerUtils {
 	// request asks for. The API's `startPost` gives the post's index among the posts this user can see; asking for
 	// a single post keeps that lookup from marking more of the thread as read than the page that is then shown.
 	func pageContainingPostEndpoint(forumID: String, postID: Int, on req: Request) async throws -> String {
-		let limit = Pagination(on: req, maxPageSize: Settings.shared.maximumForumPosts).limit
+		let limit = try req.decodeQuery(PaginationQuery.self).pagination(maxPageSize: Settings.shared.maximumForumPosts).limit
 		let locateResponse = try await apiQuery(
 			req,
 			endpoint: "/forum/\(forumID)?startPost=\(postID)&limit=1",
@@ -806,7 +791,7 @@ struct SiteForumController: SiteControllerUtils {
 				self.post = .init(
 					forType: .forumPostEdit(post),
 					userRoles: req.auth.get(UserCacheData.self)?.userRoles,
-					editIntent: .init(req)
+					editIntent: try .init(req)
 				)
 			}
 		}

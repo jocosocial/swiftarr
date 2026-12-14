@@ -587,7 +587,7 @@ struct SiteUserController: SiteControllerUtils {
 		try cacheUser.guardCanManageShutternauts()
 		var searchResults: [UserHeader]?
 		var searchStr = ""
-		if let str = req.query[String.self, at: "search"]?.percentEncodeFilePathEntry() {
+		if let str = try req.decodeQuery(SiteSearchQuery.self).search?.percentEncodeFilePathEntry() {
 			searchStr = str
 			let searchResponse = try await apiQuery(req, endpoint: "/users/match/allnames/\(searchStr)")
 			searchResults = try searchResponse.content.decode([UserHeader].self)

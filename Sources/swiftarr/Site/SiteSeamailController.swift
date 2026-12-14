@@ -17,7 +17,7 @@ struct SiteSeamailController: SiteControllerUtils {
 		var favoriteFilterActive: Bool
 
 		init(_ req: Request, fezList: FezListData, fezzes: [FezData]) throws {
-			let (title, tab) = titleAndTab(for: req)
+			let (title, tab) = try titleAndTab(for: req)
 			trunk = .init(req, title: title, tab: tab)
 			self.fezList = fezList
 			self.fezzes = fezzes
@@ -198,7 +198,8 @@ struct SiteSeamailController: SiteControllerUtils {
 	// Shows the Create New Seamail page. This page lets you add users to the chat, and give the chat a subject and initial message.
 	func seamailCreatePageHandler(_ req: Request) async throws -> View {
 		var withUser: UserHeader?
-		if let initialUser = req.query[UUID.self, at: "withuser"] {
+		let createQuery = try req.decodeQuery(SiteSeamailCreateQuery.self)
+		if let initialUser = createQuery.withuser {
 			let response = try await apiQuery(req, endpoint: "/users/\(initialUser)")
 			withUser = try response.content.decode(UserHeader.self)
 		}
@@ -215,8 +216,8 @@ struct SiteSeamailController: SiteControllerUtils {
 			var withSubject: String
 
 			init(_ req: Request, withUser: UserHeader?) throws {
-				let mailbox = SeamailCreateMailbox(req)
-				let (_, tab) = titleAndTab(for: req)
+				let mailbox = try SeamailCreateMailbox(req)
+				let (_, tab) = try titleAndTab(for: req)
 				trunk = .init(req, title: "New Seamail", tab: tab)
 				self.withUser = withUser
 				var post = MessagePostContext(forType: .seamail, foruser: mailbox.effectiveUser)
@@ -239,7 +240,7 @@ struct SiteSeamailController: SiteControllerUtils {
 				else {
 					creatorUsername = trunk.username
 				}
-				withSubject = req.query[String.self, at: "withsubject"] ?? ""
+				withSubject = try req.decodeQuery(SiteSeamailCreateQuery.self).withsubject ?? ""
 				post = .init(forType: .seamail)
 			}
 		}
@@ -310,7 +311,7 @@ struct SiteSeamailController: SiteControllerUtils {
 			firstPost: postContentData
 		)
 		let createResponse = try await apiQuery(req, endpoint: "/fez/create", method: .POST, encodeContent: fezContent)
-		let mailbox = SeamailCreateMailbox(foruser: formContent.foruser ?? req.query[String.self, at: "foruser"])
+		let mailbox = SeamailCreateMailbox(foruser: try formContent.foruser ?? req.forUser)
 		// Prefer the mailbox the user came from over any Location the API forwards.
 		let encoded = try await createResponse.encodeResponse(for: req)
 		encoded.headers.replaceOrAdd(name: .location, value: mailbox.postSuccessURL)
@@ -356,7 +357,7 @@ struct SiteSeamailController: SiteControllerUtils {
 				oldPosts = []
 				newPosts = []
 				showDivider = false
-				post = .init(forType: .seamailPost(fez), foruser: req.query[String.self, at: "foruser"])
+				post = .init(forType: .seamailPost(fez), foruser: try req.forUser)
 				
 				// Determine if user can edit title
 				let isOwner = fez.owner.userID == trunk.userID
@@ -382,9 +383,9 @@ struct SiteSeamailController: SiteControllerUtils {
 					post.postErrorString = "Created the chat, but was not able to post the initial message."
 				}
 				socketURL = "/seamail/\(fez.fezID)/socket"
-				(breadcrumbTitle, _) = titleAndTab(for: req)
+				(breadcrumbTitle, _) = try titleAndTab(for: req)
 				breadcrumbURL = "/seamail"
-				if let foruser = req.query[String.self, at: "foruser"],
+				if let foruser = try req.forUser,
 					var comp = URLComponents(string: post.postSuccessURL)
 				{
 					comp.query = "foruser=\(foruser)"
@@ -603,8 +604,8 @@ struct SeamailCreateMailbox {
 	var formAction: String
 	var postSuccessURL: String
 
-	init(_ req: Request) {
-		self.init(foruser: req.query[String.self, at: "foruser"])
+	init(_ req: Request) throws {
+		self.init(foruser: try req.forUser)
 	}
 
 	init(foruser: String?) {
@@ -637,8 +638,8 @@ struct SeamailCreateMailbox {
 
 // Returns the correct page title and tab name for the effective user.
 // Fileprivate (instead of in an extension) because struct initializers can't access their containing object.
-private func titleAndTab(for req: Request) -> (String, TrunkContext.Tab) {
-	let effectiveUser = req.query[String.self, at: "foruser"]
+private func titleAndTab(for req: Request) throws -> (String, TrunkContext.Tab) {
+	let effectiveUser = try req.forUser
 	var title: String
 	var tab: TrunkContext.Tab
 	switch effectiveUser?.lowercased() {

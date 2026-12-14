@@ -18,16 +18,4 @@ enum ClientAppPlatform: String, CaseIterable, Codable, Sendable {
 		case .other: return "Other"
 		}
 	}
-
-	/// For use by the URL-parameter layer. Lowercases the input and maps it to a case. Returns nil for "all" (meaning no filter)
-	/// and for an absent/empty value; throws a 400 on unknown values.
-	static func fromAPIString(_ str: String?) throws -> Self? {
-		guard let lcString = str?.lowercased(), !lcString.isEmpty, lcString != "all" else {
-			return nil
-		}
-		if let result = ClientAppPlatform(rawValue: lcString) {
-			return result
-		}
-		throw Abort(.badRequest, reason: "Unknown platform parameter value.")
-	}
 }

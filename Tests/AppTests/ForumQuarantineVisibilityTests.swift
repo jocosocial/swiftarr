@@ -151,11 +151,11 @@ class ForumQuarantineVisibilityTests: XCTestCase, SwiftarrBaseTest {
 
 	// The intent is read from the URL, never inferred from who is asking. A moderator editing one of
 	// their own posts from the forum sends no `intent`, so they get `.normal` and return to the forum
-	// — the case that made an access-level check the wrong signal.
+	// — the case that made an access-level check the wrong signal. An unrecognized value is a 400.
 	func testEditIntentComesFromTheQueryParameter() async throws {
 		try await withApp { app in
-			func intent(for url: String) -> MessagePostContext.EditIntent {
-				MessagePostContext.EditIntent(
+			func intent(for url: String) throws -> MessagePostContext.EditIntent {
+				try MessagePostContext.EditIntent(
 					Request(
 						application: app,
 						method: .GET,
@@ -165,11 +165,11 @@ class ForumQuarantineVisibilityTests: XCTestCase, SwiftarrBaseTest {
 				)
 			}
 
-			XCTAssertEqual(intent(for: "/forumpost/edit/42?intent=modEdit"), .modEdit)
-			XCTAssertEqual(intent(for: "/forumpost/edit/42"), .normal, "no intent means an ordinary edit")
-			XCTAssertEqual(intent(for: "/forumpost/edit/42?intent="), .normal)
-			XCTAssertEqual(intent(for: "/forumpost/edit/42?intent=modedit"), .normal, "the value is exact")
-			XCTAssertEqual(intent(for: "/forumpost/edit/42?intent=javascript:alert(1)"), .normal)
+			XCTAssertEqual(try intent(for: "/forumpost/edit/42?intent=modEdit"), .modEdit)
+			XCTAssertEqual(try intent(for: "/forumpost/edit/42"), .normal, "no intent means an ordinary edit")
+			for bad in ["intent=", "intent=modedit", "intent=javascript:alert(1)"] {
+				XCTAssertThrowsError(try intent(for: "/forumpost/edit/42?\(bad)"), "\(bad) is rejected")
+			}
 		}
 	}
 }

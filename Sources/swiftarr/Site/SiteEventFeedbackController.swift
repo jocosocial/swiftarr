@@ -169,11 +169,12 @@ struct SiteEventFeedbackController: SiteControllerUtils {
 	func feedbackReporting(_ req: Request) async throws -> View {
 		let response = try await apiQuery(req, endpoint: "/admin/feedback/reports")
 		var reports = try response.content.decode([EventFeedbackReport].self)
-		let loc = req.query[String.self, at: "location"] 
+		let filters = try req.decodeQuery(SiteEventFeedbackFilterQuery.self)
+		let loc = filters.location
 		if let loc = loc {
 			reports = reports.filter { $0.eventLocation.lowercased().contains(loc.lowercased()) }
 		}
-		let userString = req.query[String.self, at: "userid"]
+		let userString = filters.userid
 		var userFilter: String?
 		if let userString = userString, let user = UUID(uuidString: userString) {
 			reports = reports.filter { $0.reportingUser.userID == user }

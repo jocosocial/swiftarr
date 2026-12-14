@@ -62,9 +62,10 @@ struct PerformerController: APIRouteCollection {
 	///	* `?start=INT` - Offset from start of results set
 	/// * `?limit=INT` - the maximum number of games to retrieve: 1-200, default is 50.
 	func getOfficialPerformers(_ req: Request) async throws -> PerformerResponseData {
-		let pagination = Pagination(on: req, maxPageSize: Settings.shared.maximumTwarrts)
+		let urlQuery = try req.decodeQuery(PerformerListQuery.self)
+		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let query = Performer.query(on: req.db).filter(\.$officialPerformer == true).sort(\.$sortOrder)
-		try applyPerformerSearchFilter(from: req, to: query)
+		try applyPerformerSearchFilter(search: urlQuery.search, to: query)
 		let performerCount = try await query.count()
 		let performers = try await query.copy().range(pagination.range).all()
 		let performerDataArray = try performers.map { try PerformerHeaderData($0) }
@@ -87,15 +88,12 @@ struct PerformerController: APIRouteCollection {
 	///	* `?start=INT` - Offset from start of results set
 	/// * `?limit=INT` - the maximum number of games to retrieve: 1-200, default is 50.
 	func getShadowPerformers(_ req: Request) async throws -> PerformerResponseData {
-		let pagination = Pagination(
-			on: req,
-			defaultLimit: 100,
-			maxPageSize: Settings.shared.maximumTwarrts
-		)
+		let urlQuery = try req.decodeQuery(PerformerListQuery.self)
+		let pagination = urlQuery.pagination(maxPageSize: Settings.shared.maximumTwarrts, defaultLimit: 100)
 		let query = Performer.query(on: req.db).filter(\.$officialPerformer == false).sort(\.$sortOrder)
 				.join(User.self, on: \Performer.$user.$id == \User.$id)
 				.filter(User.self, \.$accessLevel != .banned)
-		try applyPerformerSearchFilter(from: req, to: query)
+		try applyPerformerSearchFilter(search: urlQuery.search, to: query)
 		let performerCount = try await query.count()
 		let performers = try await query.copy().range(pagination.range).with(\.$events).all()
 		let performerDataArray = try performers.map { try PerformerHeaderData($0) }
@@ -537,7 +535,7 @@ struct PerformerController: APIRouteCollection {
 	///
 	/// - Returns: `PerformerUpdateDifferenceData` with new, updated, unchanged, and not-in-source performers.
 	func bulkPerformerVerifyHandler(_ req: Request) async throws -> PerformerUpdateDifferenceData {
-		let overwrite = req.query[String.self, at: "overwrite"]?.lowercased() == "true"
+		let overwrite = try req.decodeQuery(BulkPerformerVerifyQuery.self).overwrite == true
 		let scrapedPerformers = try await readSavedBulkPerformers(on: req)
 		let dbPerformers = try await Performer.query(on: req.db).filter(\.$officialPerformer == true).all()
 		let dbPerformersByName = Dictionary(dbPerformers.map { ($0.name.lowercased(), $0) }) { first, _ in first }
@@ -626,10 +624,11 @@ struct PerformerController: APIRouteCollection {
 	///
 	/// - Returns: HTTP status.
 	func bulkPerformerApplyHandler(_ req: Request) async throws -> HTTPStatus {
-		let overwrite = req.query[String.self, at: "overwrite"]?.lowercased() == "true"
-		let processDeletes = req.query[String.self, at: "processDeletes"]?.lowercased() == "true"
-		let processUpdates = req.query[String.self, at: "processUpdates"]?.lowercased() != "false"
-		let linkEvents = req.query[String.self, at: "linkEvents"]?.lowercased() != "false"
+		let applyQuery = try req.decodeQuery(BulkPerformerApplyQuery.self)
+		let overwrite = applyQuery.overwrite == true
+		let processDeletes = applyQuery.processDeletes == true
+		let processUpdates = applyQuery.processUpdates ?? true
+		let linkEvents = applyQuery.linkEvents ?? true
 		let scrapedPerformers = try await readSavedBulkPerformers(on: req)
 		let dbPerformers = try await Performer.query(on: req.db).filter(\.$officialPerformer == true).all()
 		let dbPerformersByName = Dictionary(dbPerformers.map { ($0.name.lowercased(), $0) }) { first, _ in first }
@@ -755,8 +754,8 @@ struct PerformerController: APIRouteCollection {
 
 	// Applies the `?search=` query param (if present and non-empty after sanitization) to a Performer query,
 	// matching against name, organization, title, and bio via full-text search.
-	func applyPerformerSearchFilter(from req: Request, to query: QueryBuilder<Performer>) throws {
-		guard var search = req.query[String.self, at: "search"] else {
+	func applyPerformerSearchFilter(search: String?, to query: QueryBuilder<Performer>) throws {
+		guard var search = search else {
 			return
 		}
 		search = search.escapedForSQLWildcards()

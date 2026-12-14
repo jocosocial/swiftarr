@@ -45,29 +45,6 @@ class ClientAppValidationTests {
 	}
 }
 
-class ClientAppPlatformTests {
-	@Test
-	func testAllAndAbsentMeanNoFilter() throws {
-		#expect(try ClientAppPlatform.fromAPIString(nil) == nil)
-		#expect(try ClientAppPlatform.fromAPIString("") == nil)
-		#expect(try ClientAppPlatform.fromAPIString("all") == nil)
-		#expect(try ClientAppPlatform.fromAPIString("ALL") == nil)
-	}
-
-	@Test
-	func testKnownPlatforms() throws {
-		#expect(try ClientAppPlatform.fromAPIString("iOS") == .ios)
-		#expect(try ClientAppPlatform.fromAPIString("other") == .other)
-	}
-
-	@Test
-	func testUnknownPlatformThrows() {
-		#expect(throws: (any Error).self) {
-			try ClientAppPlatform.fromAPIString("windows")
-		}
-	}
-}
-
 // MARK: - Controller tests (live Postgres/Redis, like the other controller tests)
 extension SharedAppTests {
 struct ClientAppControllerTests: SwiftarrBaseTest {

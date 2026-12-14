@@ -35,7 +35,7 @@ struct DailyReportController: APIRouteCollection {
 	///
 	/// - Returns: `Paginated<DailyReportListData>`
 	func listHandler(_ req: Request) async throws -> Paginated<DailyReportListData> {
-		let pagination = Pagination(on: req, maxPageSize: 200)
+		let pagination = try req.decodeQuery(PaginationQuery.self).pagination(maxPageSize: 200)
 		let total = try await DailyReport.query(on: req.db).count()
 		let reports = try await DailyReport.query(on: req.db).sort(\.$windowStart, .descending).range(pagination.range).all()
 		return Paginated(
@@ -170,7 +170,7 @@ struct DailyReportController: APIRouteCollection {
 		let view = try await req.view.render("dailyReport/export", context)
 		var headers = HTTPHeaders()
 		headers.contentType = HTTPMediaType(type: "text", subType: "html", parameters: ["charset": "UTF-8"])
-		if req.query[Bool.self, at: "download"] == true {
+		if try req.decodeQuery(DailyReportHTMLQuery.self).download == true {
 			headers.contentDisposition = .init(.attachment, filename: context.filename)
 		}
 		return Response(status: .ok, headers: headers, body: Response.Body(buffer: view.data))

@@ -1808,22 +1808,6 @@ struct Pagination {
 		self.start = (start ?? defaultStart).clamped(to: 0...Pagination.maxStart)
 		self.limit = (limit ?? defaultLimit).clamped(to: 1...max(maxPageSize, 1))
 	}
-
-	/// Decodes and normalizes pagination values from a request's URL query.
-	init(
-		on req: Request,
-		defaultStart: Int = 0,
-		defaultLimit: Int = 50,
-		maxPageSize: Int
-	) {
-		self.init(
-			start: req.query[Int.self, at: "start"],
-			limit: req.query[Int.self, at: "limit"],
-			defaultStart: defaultStart,
-			defaultLimit: defaultLimit,
-			maxPageSize: maxPageSize
-		)
-	}
 }
 
 /// Composes into other structs to add pagination.

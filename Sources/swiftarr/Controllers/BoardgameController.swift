@@ -38,24 +38,14 @@ struct BoardgameController: APIRouteCollection {
 	///
 	/// - Returns: `BoardgameResponseData`
 	func getBoardgames(_ req: Request) async throws -> BoardgameResponseData {
-		struct GameQueryOptions: Decodable {
-			var search: String?
-			var favorite: String?
-			var start: Int?
-			var limit: Int?
-		}
 		let user = req.auth.get(UserCacheData.self)
-		let filters = try req.query.decode(GameQueryOptions.self)
-		let pagination = Pagination(
-			start: filters.start,
-			limit: filters.limit,
-			maxPageSize: Settings.shared.maximumTwarrts
-		)
+		let filters = try req.decodeQuery(BoardgameListQuery.self)
+		let pagination = filters.pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let query = Boardgame.query(on: req.db).with(\.$expansions)
 		if let search = filters.search {
 			query.fullTextFilter(\.$gameName, search)
 		}
-		if let fav = filters.favorite, fav.lowercased() == "true", let user = user {
+		if filters.favorite == true, let user = user {
 			query.join(BoardgameFavorite.self, on: \Boardgame.$id == \BoardgameFavorite.$boardgame.$id)
 				.filter(BoardgameFavorite.self, \.$user.$id == user.userID)
 		}
@@ -169,7 +159,7 @@ struct BoardgameController: APIRouteCollection {
 	func recommendGames(_ req: Request) async throws -> BoardgameResponseData {
 		let user = req.auth.get(UserCacheData.self)
 		let data = try ValidatingJSONDecoder().decode(BoardgameRecommendationData.self, fromBodyOf: req)
-		let pagination = Pagination(on: req, maxPageSize: Settings.shared.maximumTwarrts)
+		let pagination = try req.decodeQuery(PaginationQuery.self).pagination(maxPageSize: Settings.shared.maximumTwarrts)
 		let query = Boardgame.query(on: req.db).with(\.$expansions).filter(\.$minPlayers <= data.numPlayers)
 			.filter(\.$maxPlayers >= data.numPlayers)
 			.filter(\.$avgPlayingTime <= data.timeToPlay)
