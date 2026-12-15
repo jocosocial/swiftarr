@@ -1943,7 +1943,9 @@ extension PerformerData {
 		xURL = performer.xURL
 		instagramURL = performer.instagramURL
 		youtubeURL = performer.youtubeURL
-		self.events = try performer.events.map { try EventData($0, isFavorite: favoriteEventIDs.contains($0.requireID())) }
+		self.events = try performer.events.sorted {
+			$0.startTime == $1.startTime ? $0.title < $1.title : $0.startTime < $1.startTime
+		}.map { try EventData($0, isFavorite: favoriteEventIDs.contains($0.requireID())) }
 		self.yearsAttended = performer.yearsAttended
 		self.alternativeNames = performer.alternativeNames
 		self.scrapedEventRefs = []
