@@ -450,7 +450,7 @@ additive; the existing count fields are unchanged and are now derived from these
 
 - `POST /api/v3/fez/create`: `FezContentData` gains an optional UUID `idempotencyKey`. Retrying with the same key returns "200 OK" with the original `FezData` instead of creating a duplicate; reusing a key for a different fez, or retrying after the fez was deleted, returns "409 Conflict".
 
-## Dec 10, 2026
+## Dec 15, 2026
 
 - `FezContentData` and `PersonalEventContentData` `startTime`/`endTime` also accept an ISO 8601 local date-time with no offset (`2027-02-24T14:00`), meaning ship wall clock time on that day. Both must use the same form. Instants work as before.
 - `FezContentData` and `PersonalEventContentData` with an `endTime` before `startTime`, or an invalid wall clock date like `2027-02-30T10:00`, now return 400.
@@ -461,3 +461,4 @@ additive; the existing count fields are unchanged and are now derived from these
 - `UserNotificationData.nextFollowedEventTime`, `nextJoinedLFGTime` and `EventFeedbackReport.eventTime` are now real instants, like other schedule times.
 - `AnnouncementCreateData.displayUntil` is now read as a real instant, or accepts a ship wall clock like `FezContentData.startTime`.
 - `ClientSettingsData.portTimeZoneAbbrev` and `portTimeZoneOffset` are now for embarkation day.
+- `ClientSettingsData` gains `dayBoundaryHour`, the hour (0-23, ship time) at which the `day`, `cruiseday` and `date` filters start and end a cruise day.

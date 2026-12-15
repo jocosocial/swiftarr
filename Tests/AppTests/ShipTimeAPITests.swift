@@ -81,6 +81,34 @@ extension SharedAppTests {
 		}
 	}
 
+	/// The feedback form posts back the report's `eventTime`, a real time. It's stored as a port time, so reading it back gives the same time
+	/// on days when the ship's offset differs from the port's.
+	@Test
+	func feedbackKeepsTheEventTimeItWasGiven() async throws {
+		try await withApp { app in
+			let fixture = SailingFixture.year(2027)
+			let set = try fixture.changeSet()
+			let user = User(username: "feedbackhost\(UUID().uuidString.prefix(6).lowercased())", password: try Bcrypt.hash("password1"),
+					recoveryKey: try Bcrypt.hash("recovery key"), accessLevel: .verified)
+			try await user.save(on: app.db)
+			// Re-read with roles loaded: `UserCacheData.init` reads every field, which traps on a model that hasn't been fetched.
+			let stored = try #require(try await User.find(try user.requireID(), on: app.db))
+			try await stored.$roles.load(on: app.db)
+			let author = UserCacheData(userID: try stored.requireID(), user: stored, blocks: nil, mutewords: nil)
+			let event = Event()
+			event.id = UUID()
+			for day in 0..<fixture.lengthInDays {
+				let shown = set.portTimeToDisplayTime(fixture.portTime(day: day, hour: 14))
+				let feedback = EventFeedbackData(eventUID: "uid", eventTitle: "Game", eventLocation: "Lido", eventTime: shown, hostName: "Host",
+						attendance: "10", recapString: "Fun", issuesString: "")
+				let report = EventFeedback()
+				try report.update(event: event, author: author, feedback: feedback, using: set)
+				#expect(report.eventStartTime == fixture.portTime(day: day, hour: 14), "day \(day)")
+				#expect(set.portTimeToDisplayTime(report.eventStartTime) == shown, "day \(day)")
+			}
+		}
+	}
+
 	/// Personal events pass their zone IDs through to the same storage.
 	@Test
 	func personalEventsTakeZoneIDs() async throws {

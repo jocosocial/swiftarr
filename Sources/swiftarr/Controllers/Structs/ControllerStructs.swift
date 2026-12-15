@@ -709,7 +709,7 @@ extension FezContentData: RCFValidatable {
 			guard let endTime = endTime else {
 				throw Abort(.badRequest, reason: "if startTime is defined so must endTime")
 			}
-			try validateScheduleTimes(startTime: startTime, endTime: endTime, kinds: ($startTime, $endTime))
+			try validateScheduleTimes(startTime: startTime, endTime: endTime, kinds: ($startTime, $endTime), endZoned: endTimeZoneID != nil)
 		}
 		tester.validate(
 			!(createdByModerator == true && createdByTwitarrTeam == true),
@@ -771,6 +771,12 @@ extension FezContentData {
 			stored = timeZoneChanges.wallClockToPortTime(postedStart, in: startZone)
 			placed = postedStart
 		}
+		else if let existing,
+				abs(timeZoneChanges.portTimeToDisplayTime(existing.startTime, secondPass: existing.secondPass).timeIntervalSince(postedStart)) < 1 {
+			// A client that sends back the start the API returned, with no zone, hasn't changed it. Reading it in the ship's zone now
+			// would move it if the ship has changed zones since.
+			stored = existing.startTime
+		}
 		else {
 			stored = timeZoneChanges.wallClockToPortTime(postedStart, in: timeZoneChanges.tzAtTime(now))
 		}
@@ -823,9 +829,14 @@ extension FezContentData {
 }
 
 /// Checks the start and end of a schedule item posted by a client. For wall clock times, compares wall clocks.
-fileprivate func validateScheduleTimes(startTime: Date, endTime: Date, kinds: (ShipTimeKind, ShipTimeKind)) throws {
+/// A wall clock end with an `endTimeZoneID` can be earlier on the clock than its start (it's in the second pass of an hour the clocks
+/// repeat), so its order and length are checked in `FezContentData.scheduleTimes`, once the zone has placed it.
+fileprivate func validateScheduleTimes(startTime: Date, endTime: Date, kinds: (ShipTimeKind, ShipTimeKind), endZoned: Bool) throws {
 	guard kinds.0 == kinds.1 else {
 		throw Abort(.badRequest, reason: "startTime and endTime must both be wall clock times or both be instants")
+	}
+	if kinds.1 == .wallClock && endZoned {
+		return
 	}
 	let timeInterval = endTime.timeIntervalSince(startTime)
 	guard timeInterval >= 0 else {
@@ -3440,6 +3451,9 @@ public struct ClientSettingsData: Content {
 	var portTimeZoneAbbrev: String
 	/// Seconds from GMT for the port time zone at embarkation
 	var portTimeZoneOffset: Int
+	/// The hour of the day (0-23, ship time) at which a "cruise day" starts and ends. The day-based schedule and LFG filters
+	/// (`day`, `cruiseday`, `date`) return items from this hour until the same hour the next day; clients should flip their day here.
+	var dayBoundaryHour: Int
 	/// URL used for automated schedule updates (typically a sched.com iCalendar URL)
 	var scheduleUpdateURL: String
 	/// Base URL of the cruise's sched.com site, e.g. `https://jococruise2026.sched.com`
@@ -3469,6 +3483,7 @@ extension ClientSettingsData {
 		// At embarkation, not today: the port zone may be on a different side of a DST change now.
 		self.portTimeZoneAbbrev = Settings.shared.portTimeZone.abbreviation(for: self.cruiseStartDate) ?? "EST"
 		self.portTimeZoneOffset = Settings.shared.portTimeZone.secondsFromGMT(for: self.cruiseStartDate)
+		self.dayBoundaryHour = Settings.shared.dayBoundaryHour
 		self.scheduleUpdateURL = Settings.shared.scheduleUpdateURL
 		self.schedBaseUrl = Settings.shared.schedBaseUrl
 		self.shipWifiSSID = Settings.shared.shipWifiSSID
@@ -3596,6 +3611,6 @@ extension PersonalEventContentData: RCFValidatable {
 		let tester = try decoder.validator(keyedBy: CodingKeys.self)
 		tester.validate(title.count >= 2, forKey: .title, or: "title field has a 2 character minimum")
 		tester.validate(title.count <= 100, forKey: .title, or: "title field has a 100 character limit")
-		try validateScheduleTimes(startTime: startTime, endTime: endTime, kinds: ($startTime, $endTime))
+		try validateScheduleTimes(startTime: startTime, endTime: endTime, kinds: ($startTime, $endTime), endZoned: endTimeZoneID != nil)
 	}
 }

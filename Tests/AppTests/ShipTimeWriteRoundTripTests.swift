@@ -205,8 +205,43 @@ struct ShipTimeWriteRoundTripTests {
 		#expect(checked >= set.changePoints.filter { sailing.isDuringSailing($0.startTime) }.count - 1)
 	}
 
-	/// Tricordarr today posts back the instant it was given, with no zone. The item moves by the difference between the ship's offset
-	/// now and on the item's day. Kept as a record of why wall clocks and zone IDs were added.
+	/// Tricordarr today posts back the instant it was given, with no zone. Saving an edit that sends the start back unchanged keeps the
+	/// item where it was, on its pass, wherever the ship is now; the length is whatever was posted.
+	@Test(arguments: SailingFixture.all)
+	func instantEchoesOfTheReturnedTimeLeaveAnEditedItemWhereItWas(_ fixture: SailingFixture) throws {
+		let set = try fixture.changeSet()
+		var checked = 0
+		for now in requestTimes(set) {
+			for item in items(fixture, set) {
+				let display = shown(item, set)
+				guard set.displayTimeToPortTime(display.start) == item.start || item.secondPass else { continue }	// skipped hour
+				let result = try content(start: display.start, end: display.end, kind: .instant)
+						.scheduleTimes(using: set, now: now, existing: (item.start, item.secondPass))
+				#expect(result.startTime == item.start, "\(fixture.year): now \(now), item \(item)")
+				#expect(result.startSecondPass == item.secondPass, "\(fixture.year): now \(now), item \(item)")
+				#expect(result.endTime?.timeIntervalSince(try #require(result.startTime)) == item.length)
+				checked += 1
+			}
+		}
+		#expect(checked > 0)
+	}
+
+	/// A different start than the one the API returned is read the old way: in the ship's zone at the time of the request.
+	@Test
+	func anInstantThatIsntTheReturnedStartIsStillReadInTheShipsZoneNow() throws {
+		let fixture = SailingFixture.year(2027)
+		let set = try fixture.changeSet()
+		let item = Item(start: fixture.portTime(day: 4, hour: 14), secondPass: false, length: 3600)
+		let display = shown(item, set)
+		let moved = display.start.addingTimeInterval(1800)
+		let now = instant("2027-02-26T15:00:00Z")
+		let result = try content(start: moved, end: moved.addingTimeInterval(3600), kind: .instant)
+				.scheduleTimes(using: set, now: now, existing: (item.start, item.secondPass))
+		#expect(result.startTime == set.wallClockToPortTime(moved, in: set.tzAtTime(now)))
+	}
+
+	/// Tricordarr today posts back the instant it was given, with no zone, when it creates an item. The item moves by the difference
+	/// between the ship's offset now and on the item's day. Kept as a record of why wall clocks and zone IDs were added.
 	@Test(arguments: SailingFixture.all)
 	func instantSavesOfTheReturnedTimeMoveByTheOffsetDifference(_ fixture: SailingFixture) throws {
 		let set = try fixture.changeSet()
@@ -290,6 +325,28 @@ struct ShipTimeWriteRoundTripTests {
 		let shown = try fixture.changeSet().displayTimes(start: try #require(stored.startTime), end: stored.endTime, startSecondPass: true)
 		#expect(shown.start == instant("2027-02-25T06:30:00Z"))
 		#expect(shown.end == instant("2027-02-25T07:30:00Z"))
+	}
+
+	/// 1:30 AM on the first pass (AST), lasting 45 minutes, ends at 1:15 AM on the second (EST): earlier on the clock than the start.
+	@Test
+	func anEndInTheSecondPassMayBeEarlierOnTheClockThanTheStart() throws {
+		let fixture = SailingFixture.year(2027)
+		let set = try fixture.changeSet()
+		let json = #"{"title":"Late game","description":"Cards","startTime":"2027-02-25T01:30","endTime":"2027-02-25T01:15","timeZoneID":"America/Puerto_Rico","endTimeZoneID":"America/New_York","participants":[]}"#
+		let data = try ValidatingJSONDecoder().decode(PersonalEventContentData.self, from: Data(json.utf8))
+		let stored = try FezContentData(privateEvent: data).scheduleTimes(using: set, now: instant("2027-02-24T16:00:00Z"))
+		#expect(stored.startSecondPass == false)
+		let shown = set.displayTimes(start: try #require(stored.startTime), end: stored.endTime, startSecondPass: false)
+		#expect(shown.start == instant("2027-02-25T05:30:00Z"))
+		#expect(shown.end == instant("2027-02-25T06:15:00Z"))
+
+		// With no end zone the same clocks are an end before the start.
+		let unzoned = #"{"title":"Late game","description":"Cards","startTime":"2027-02-25T01:30","endTime":"2027-02-25T01:15","participants":[]}"#
+		#expect(throws: (any Error).self) { try ValidatingJSONDecoder().decode(PersonalEventContentData.self, from: Data(unzoned.utf8)) }
+		// And an end that's still before the start once the zone has placed it is rejected, by the same rule.
+		let backwards = #"{"title":"Late game","description":"Cards","startTime":"2027-02-25T01:30","endTime":"2027-02-25T01:15","timeZoneID":"America/New_York","endTimeZoneID":"America/Puerto_Rico","participants":[]}"#
+		let backwardsData = try ValidatingJSONDecoder().decode(PersonalEventContentData.self, from: Data(backwards.utf8))
+		#expect(throws: (any Error).self) { try FezContentData(privateEvent: backwardsData).scheduleTimes(using: set, now: instant("2027-02-24T16:00:00Z")) }
 	}
 
 	@Test

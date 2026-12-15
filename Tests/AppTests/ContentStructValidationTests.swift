@@ -241,6 +241,15 @@ class ContentStructValidationTests {
 	}
 
 	@Test
+	func testClientSettings_EncodesDayBoundaryHour() throws {
+		let settings = ClientSettingsData(installationID: "test-installation")
+		let data = try JSONEncoder().encode(settings)
+		let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+
+		#expect(json["dayBoundaryHour"] as? Int == Settings.shared.dayBoundaryHour)
+	}
+
+	@Test
 	func testClientSettings_EncodesPhotostreamUploadRateLimit() throws {
 		let settings = ClientSettingsData(installationID: "test-installation")
 		let data = try JSONEncoder().encode(settings)

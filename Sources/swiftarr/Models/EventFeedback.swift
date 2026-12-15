@@ -70,13 +70,15 @@ final class EventFeedback: Model, @unchecked Sendable {
 	
 	// Although the Event contains fields for event name, location, and start time, we use the values from the form, for reasons.
 	// Same idea with author and authorName (although author.realName is optional)	
-	func update(event: Event, author: UserCacheData, feedback: EventFeedbackData) throws {
+	func update(event: Event, author: UserCacheData, feedback: EventFeedbackData,
+			using timeZoneChanges: TimeZoneChangeSet = Settings.shared.timeZoneChanges) throws {
 		self.$event.id = try event.requireID()
 		self.$author.id = author.userID
 		self.responderName = feedback.hostName
 		self.eventName = feedback.eventTitle
 		self.eventLocation = feedback.eventLocation
-		self.eventStartTime = feedback.eventTime
+		// The report's `eventTime` is a real time; this column is a port time, like `Event.startTime`.
+		self.eventStartTime = timeZoneChanges.displayTimeToPortTime(feedback.eventTime)
 		self.attendance = feedback.attendance
 		self.recapField = feedback.recapString
 		self.issuesField = feedback.issuesString
