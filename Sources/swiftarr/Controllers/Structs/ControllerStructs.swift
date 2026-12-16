@@ -44,7 +44,7 @@ extension AnnouncementData {
 		author = authorHeader
 		text = from.text
 		updatedAt = from.updatedAt ?? Date()
-		displayUntil = Settings.shared.timeZoneChanges.portTimeToDisplayTime(from.displayUntil)
+		displayUntil = from.displayUntil
 		isDeleted = false
 		if let deleteTime = from.deletedAt, deleteTime < Date() {
 			isDeleted = true

@@ -60,7 +60,8 @@ class AdminStructValidationTests {
 		#expect(errs.contains("Announcement DisplayUntil date must be in the future."))
 	}
 
-	/// On a 2027 AST day: a wall clock is stored as entered, an instant as the wall clock the ship's clocks read then.
+	/// On a 2027 AST day: an instant is stored as sent, a wall clock as the real time the ship's clocks read it. An instant on the
+	/// second pass of the repeated hour stays there.
 	@Test
 	func testAnnouncement_DisplayUntilStorage() throws {
 		let fixture = SailingFixture.year(2027)
@@ -68,13 +69,16 @@ class AdminStructValidationTests {
 		let wallClock = try decoder.decode(AnnouncementCreateData.self,
 				from: Data(#"{"text":"hello","displayUntil":"2027-02-24T17:00"}"#.utf8))
 		#expect(wallClock.$displayUntil == .wallClock)
-		#expect(wallClock.portDisplayUntil(using: set) == fixture.portTime(day: 4, hour: 17))
-		#expect(set.portTimeToDisplayTime(wallClock.portDisplayUntil(using: set)) == instant("2027-02-24T21:00:00Z"))
+		#expect(wallClock.realDisplayUntil(using: set) == instant("2027-02-24T21:00:00Z"))
 
 		let real = try decoder.decode(AnnouncementCreateData.self,
 				from: Data(#"{"text":"hello","displayUntil":"2027-02-24T21:00:00.000Z"}"#.utf8))
 		#expect(real.$displayUntil == .instant)
-		#expect(real.portDisplayUntil(using: set) == fixture.portTime(day: 4, hour: 17))
+		#expect(real.realDisplayUntil(using: set) == instant("2027-02-24T21:00:00Z"))
+
+		let secondPass = try decoder.decode(AnnouncementCreateData.self,
+				from: Data(#"{"text":"hello","displayUntil":"2027-02-25T06:30:00.000Z"}"#.utf8))
+		#expect(secondPass.realDisplayUntil(using: set) == instant("2027-02-25T06:30:00Z"))
 	}
 
 	// MARK: - HuntCreateData

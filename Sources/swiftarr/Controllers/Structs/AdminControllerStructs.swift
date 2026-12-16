@@ -18,9 +18,10 @@ public struct AnnouncementCreateData: Content, Authorable {
 }
 
 extension AnnouncementCreateData {
-	/// `displayUntil` as a port time, the form announcements are stored in. A wall clock already is one; an instant is a real time.
-	func portDisplayUntil(using timeZoneChanges: TimeZoneChangeSet) -> Date {
-		$displayUntil == .wallClock ? displayUntil : timeZoneChanges.displayTimeToPortTime(displayUntil)
+	/// `displayUntil` as a real time, the form announcements are stored in. An instant already is one; a wall clock is placed using
+	/// the time zone table as it is now.
+	func realDisplayUntil(using timeZoneChanges: TimeZoneChangeSet) -> Date {
+		$displayUntil == .wallClock ? timeZoneChanges.portTimeToDisplayTime(displayUntil) : displayUntil
 	}
 }
 
@@ -30,7 +31,7 @@ extension AnnouncementCreateData: RCFValidatable {
 		tester.validate(!text.isEmpty, forKey: .text, or: "Text cannot be empty")
 		tester.validate(text.count < 2000, forKey: .text, or: "Announcement text has a 2000 char limit")
 		tester.validate(
-			Settings.shared.timeZoneChanges.portTimeToDisplayTime(portDisplayUntil(using: Settings.shared.timeZoneChanges)) > Date(),
+			realDisplayUntil(using: Settings.shared.timeZoneChanges) > Date(),
 			forKey: .displayUntil,
 			or: "Announcement DisplayUntil date must be in the future."
 		)

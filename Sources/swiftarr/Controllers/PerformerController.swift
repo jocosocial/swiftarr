@@ -335,12 +335,7 @@ struct PerformerController: APIRouteCollection {
 				matchedEventCount += 1
 			}
 			else {
-				let dateFormatter = DateFormatter()
-				dateFormatter.dateStyle = .short
-				dateFormatter.timeStyle = .short
-				dateFormatter.locale = Locale(identifier: "en_US")
-				dateFormatter.timeZone = Settings.shared.timeZoneChanges.tzAtTime(event.eventTime)
-				let startTimeString = "\(dateFormatter.string(from: event.eventTime)) \(dateFormatter.timeZone.gmtOffsetLabel(for: event.eventTime))"
+				let startTimeString = formatBulkPerformerEventPreviewTime(event.eventTime)
 				errors.append("Excel event '\(event.eventName)' starting at \(startTimeString) didn't match any event in DB.")
 				unmatchedEventCount += 1
 			}
@@ -1008,7 +1003,9 @@ struct PerformerController: APIRouteCollection {
 			?? scrapedEvent.startTime.flatMap { dbEventsByTitleAndStartTime[eventLookupKey(title: scrapedEvent.title, startTime: $0)] }
 	}
 
-	func formatBulkPerformerEventPreviewTime(_ date: Date) -> String {
+	/// Formats an event's start for an admin preview, as the ship's clocks will read it. `portTime` is a stored time, like `Event.startTime`.
+	func formatBulkPerformerEventPreviewTime(_ portTime: Date) -> String {
+		let date = Settings.shared.timeZoneChanges.portTimeToDisplayTime(portTime)
 		let dateFormatter = DateFormatter()
 		dateFormatter.dateStyle = .short
 		dateFormatter.timeStyle = .short

@@ -498,6 +498,8 @@ struct AdminController: APIRouteCollection {
 	func reloadTimeZoneChangeData(_ req: Request) async throws -> HTTPStatus {
 		let migrator = ImportTimeZoneChanges()
 		try await migrator.loadTZFile(on: req.db, isMigrationTime: false)
+		// Each user's cached next event and next LFG times were computed from the old table.
+		try await req.queue.dispatch(OnDemandUpdateRedisJob.self, .init())
 		return .ok
 	}
 	

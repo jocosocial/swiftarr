@@ -176,8 +176,7 @@ struct AlertController: APIRouteCollection {
 			return alertIDs
 		}
 		else {
-			let portTZDate = Settings.shared.timeZoneChanges.displayTimeToPortTime()
-			let activeAnnouncements = try await Announcement.query(on: req.db).filter(\.$displayUntil > portTZDate)
+			let activeAnnouncements = try await Announcement.query(on: req.db).filter(\.$displayUntil > Date())
 				.all()
 			let ids = try activeAnnouncements.map { try $0.requireID() }
 			try await req.redis.setActiveAnnouncementIDs(ids)
@@ -299,8 +298,7 @@ struct AlertController: APIRouteCollection {
 		let announcement = Announcement(
 			authorID: author.userID,
 			text: announcementData.text,
-			// Stored as port time, like schedule times; AnnouncementData converts it back.
-			displayUntil: announcementData.portDisplayUntil(using: Settings.shared.timeZoneChanges)
+			displayUntil: announcementData.realDisplayUntil(using: Settings.shared.timeZoneChanges)
 		)
 		try await announcement.save(on: req.db)
 		let allUsers = try await User.query(on: req.db).field(\.$id).all()
@@ -337,8 +335,7 @@ struct AlertController: APIRouteCollection {
 			query.withDeleted()
 		}
 		else {
-			let portTZDate = Settings.shared.timeZoneChanges.displayTimeToPortTime()
-			query.filter(\.$displayUntil > portTZDate)
+			query.filter(\.$displayUntil > Date())
 		}
 		let announcements = try await query.all()
 		var maxID = 0
@@ -415,7 +412,7 @@ struct AlertController: APIRouteCollection {
 			try await announcement.restore(on: req.db)
 		}
 		announcement.text = announcementData.text
-		announcement.displayUntil = announcementData.portDisplayUntil(using: Settings.shared.timeZoneChanges)
+		announcement.displayUntil = announcementData.realDisplayUntil(using: Settings.shared.timeZoneChanges)
 		try await announcement.save(on: req.db)
 		let authorHeader = try req.userCache.getHeader(announcement.$author.id)
 		return try AnnouncementData(from: announcement, authorHeader: authorHeader)

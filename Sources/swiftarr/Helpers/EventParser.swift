@@ -244,8 +244,8 @@ final class EventParser {
 		createduids.forEach { uid in
 			if let updated = updateEventDict[uid] {
 				// Convert port time to display time
-				let displayStartTime = timeZoneChanges.portTimeToDisplayTime(updated.startTime)
-				let displayEndTime = timeZoneChanges.portTimeToDisplayTime(updated.endTime)
+				let (displayStartTime, displayEndTime) = timeZoneChanges.portTimesToDisplayTimes(start: updated.startTime,
+						end: updated.endTime)
 				// This eventData uses a throwaway UUID as the Event isn't in the db yet
 				let eventData = EventData(
 					eventID: UUID(),
@@ -273,8 +273,8 @@ final class EventParser {
 		updatedEvents.forEach { uid in
 			if let existing = existingEventDict[uid], let updated = updateEventDict[uid] {
 				// Convert port time to display time
-				let displayStartTime = timeZoneChanges.portTimeToDisplayTime(updated.startTime)
-				let displayEndTime = timeZoneChanges.portTimeToDisplayTime(updated.endTime)
+				let (displayStartTime, displayEndTime) = timeZoneChanges.portTimesToDisplayTimes(start: updated.startTime,
+						end: updated.endTime)
 				let eventData = EventData(
 					eventID: UUID(),
 					uid: updated.uid,

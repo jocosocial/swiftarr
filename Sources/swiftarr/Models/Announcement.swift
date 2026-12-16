@@ -26,6 +26,7 @@ final class Announcement: Model, @unchecked Sendable {
 	@Field(key: "text") var text: String
 
 	/// The announcement is considered 'active' until this time. Most API endpoints only return info on active announcements.
+	/// A real time, unlike `Event.startTime`: compare it with `Date()`.
 	@Field(key: "display_until") var displayUntil: Date
 
 	/// Timestamp of the model's creation, set automatically.
