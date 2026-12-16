@@ -580,6 +580,7 @@ struct SwiftarrConfigurator {
 		app.leaf.tags["userByline"] = UserBylineTag()
 		app.leaf.tags["cruiseDayIndex"] = CruiseDayIndexTag()
 		app.leaf.tags["scheduleNowOffset"] = ScheduleNowOffsetTag()
+		app.leaf.tags["serverNow"] = ServerNowTag()
 		app.leaf.tags["gameRating"] = GameRatingTag()
 		app.leaf.tags["localTime"] = LocalTimeTag()
 		app.leaf.tags["markdownTextTag"] = MarkdownBodyTag()

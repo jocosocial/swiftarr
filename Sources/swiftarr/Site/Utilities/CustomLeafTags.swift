@@ -781,7 +781,17 @@ struct LocalTimeTag: LeafTag {
 	}
 }
 
-/// Seconds to add to the browser's current time to get the time the schedule banners compare events against. Zero during the sailing;
+/// The server's current time, in seconds since 1970. The page's script compares it with the browser's clock, which a user may have
+/// set by hand, and corrects its own idea of 'now' by the difference.
+///
+/// Usage: data-servernow="#serverNow()"
+struct ServerNowTag: LeafTag {
+	func render(_ ctx: LeafContext) throws -> LeafData {
+		LeafData.string(String(Int(Date().timeIntervalSince1970.rounded())))
+	}
+}
+
+/// Seconds to add to the current time to get the time the schedule banners compare events against. Zero during the sailing;
 /// outside it, moves 'now' onto the matching moment of the sailing week (see `SailingCalendar.scheduleReferenceDisplayTime`).
 ///
 /// Usage: data-nowoffset="#scheduleNowOffset()"

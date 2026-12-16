@@ -1,3 +1,31 @@
+// Milliseconds to add to the browser's clock to get the server's. People whose phone shows the wrong hour often change the time
+// instead of the time zone, which leaves the browser's clock an hour off. The server stamps its time on each page (data-servernow);
+// the difference from the browser's clock when the page arrived is the skew. Small differences are ignored: the stamp is in
+// whole seconds and the page takes time to arrive. A page shown from the browser's cache carries an old stamp, so it's ignored too.
+const serverClockSkewMillis = (function () {
+	let serverNow = Number(document.body?.getAttribute('data-servernow'));
+	if (!serverNow) {
+		return 0;
+	}
+	let browserNow = Date.now();
+	let navigation = window.performance?.getEntriesByType?.('navigation')[0];
+	if (navigation) {
+		if (navigation.type == 'back_forward' || navigation.transferSize === 0) {
+			return 0;
+		}
+		if (navigation.responseStart > 0) {
+			browserNow = performance.timeOrigin + navigation.responseStart;
+		}
+	}
+	let skew = serverNow * 1000 - browserNow;
+	return Math.abs(skew) < 2 * 60 * 1000 ? 0 : skew;
+})();
+
+// The real current time in milliseconds since 1970, by the server's clock. Use this, not Date.now(), for anything about ship 'now'.
+function serverNowMillis() {
+	return Date.now() + serverClockSkewMillis;
+}
+
 const bootstrapReady = import("/js/bootstrap.bundle.js");
 
 // Make buttons with data-action properties post their actions when tapped.
@@ -1144,7 +1172,7 @@ if (document.querySelector('[data-cruiseday]') != null) {
 function scheduleNowSeconds() {
 	let offsetElement = document.querySelector('[data-nowoffset]');
 	let offsetSeconds = offsetElement ? (Number(offsetElement.getAttribute('data-nowoffset')) || 0) : 0;
-	return Date.now() / 1000 + offsetSeconds;
+	return serverNowMillis() / 1000 + offsetSeconds;
 }
 
 function soonButtonTappedAction() {
@@ -1497,7 +1525,7 @@ if (dayStart != null && dayEnd != null) {
 
 function updateTimeHorizRule(isPageLoad) {
 	let timeRow = document.querySelector(".currentTimeLine");
-	let currentDate = new Date();
+	let currentDate = new Date(serverNowMillis());
 	if (currentDate > dayStart && currentDate < dayEnd) {
 		timeRow.classList.remove("d-none");
 		var rowIndex = Math.floor((currentDate - dayStart) / (1000 * 30 * 60));
