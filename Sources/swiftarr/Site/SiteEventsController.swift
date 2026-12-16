@@ -28,6 +28,8 @@ fileprivate struct EventPageContext: Encodable {
 	var cruiseEndDate: Date
 	var webcalURL: String
 	var query: EventsQueryStruct
+	/// The `displayName` of each visible location, for the venue filter. Empty when the list couldn't be loaded.
+	var venues: [String] = []
 
 	fileprivate init(_ req: Request, events: [EventData], dayOfCruise: Int, filterString: String, query: EventsQueryStruct) {
 		self.events = events
@@ -181,7 +183,8 @@ struct SiteEventsController: SiteControllerUtils {
 
 		let response = try await apiQuery(req, endpoint: "/events", query: components.queryItems, passThroughQuery: false)
 		let events: [EventData] = try response.content.decode([EventData].self)
-		let eventContext = EventPageContext(req, events: events, dayOfCruise: dayOfCruise, filterString: filterString, query: queryStruct)
+		var eventContext = EventPageContext(req, events: events, dayOfCruise: dayOfCruise, filterString: filterString, query: queryStruct)
+		eventContext.venues = await locationSuggestions(req)
 		return try await req.view.render("Events/events", eventContext)
 	}
 

@@ -90,6 +90,19 @@
 						</ul>
 					</div>
 				</div>
+				#if(count(venues) > 0):
+					<div class="col col-auto">
+						<form class="d-flex gap-1" action="/events" method="GET">
+							<select class="form-select form-select-sm" name="location" aria-label="Venue">
+								<option value="">All Venues</option>
+								#for(venue in venues):
+									<option value="#(venue)"#if(venue == query.location): selected#endif>#(venue)</option>
+								#endfor
+							</select>
+							<button type="submit" class="btn btn-outline-primary btn-sm">Go</button>
+						</form>
+					</div>
+				#endif
 				<div class="col btn-group btn-group-sm col-auto" role="group" aria-label="Event Filters">
 					<button class="btn btn-outline-primary #if(!trunk.userIsLoggedIn):d-none#endif" type="button" data-bs-toggle="button" data-action="eventFiltersChanged" id="eventFollowingFilter">Following</button>
 				</div>

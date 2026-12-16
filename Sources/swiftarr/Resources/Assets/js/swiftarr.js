@@ -24,6 +24,7 @@ for (let btn of document.querySelectorAll('[data-action]')) {
 		case "alertWordDelete":
 		case "muteWordDelete":
 		case "redirect":
+		case "locationHidden":
 		case "showSuccess":
 			btn.addEventListener("click", spinnerButtonAction);
 			break;
@@ -481,6 +482,12 @@ async function spinnerButtonAction() {
 				case "unmute": acknowledgeRemovalAction(tappedButton, "unmuted"); break;
 				case "alertWordDelete": acknowledgeRemovalAction(tappedButton, "removed"); break;
 				case "muteWordDelete": acknowledgeRemovalAction(tappedButton, "removed"); break;
+				case "locationHidden":
+					tappedButton.closest('[data-postid]')?.querySelector('.location-hidden-badge')
+							?.classList.toggle('d-none', !tappedButton.checked);
+					// The button names what clicking it will do next.
+					tappedButton.labels[0].textContent = tappedButton.checked ? "Unhide" : "Hide";
+					break;
 				case "showSuccess":
 					document.getElementById(tappedButton.dataset.successdiv)?.classList.remove("d-none");
 					if (tappedButton.dataset.statustarget) {

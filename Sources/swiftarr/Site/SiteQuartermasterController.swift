@@ -278,6 +278,8 @@ struct QuartermasterCreateUpdatePageContext: Encodable {
 	var items: [ItemRow]
 	var isEdit: Bool
 	var maxRows: Int = QuartermasterFormContent.maxRows
+	/// Suggested values for the location field.
+	var locations: [String] = []
 	// Where the ajax form sends the browser after a successful submit. Carries the tab the user
 	// followed the Add Item(s)/Edit link from (via `?from=`) so submitting returns them to that
 	// same tab instead of always landing on Owned.
@@ -435,7 +437,8 @@ struct SiteQuartermasterController: SiteControllerUtils {
 	// GET /quartermaster/create
 	// Shows the Add Item(s) page.
 	func createPageHandler(_ req: Request) async throws -> View {
-		let ctx = try QuartermasterCreateUpdatePageContext(req)
+		var ctx = try QuartermasterCreateUpdatePageContext(req)
+		ctx.locations = await locationSuggestions(req)
 		return try await req.view.render("Quartermaster/quartermasterCreate", ctx)
 	}
 
@@ -447,7 +450,8 @@ struct SiteQuartermasterController: SiteControllerUtils {
 		}
 		let response = try await apiQuery(req, endpoint: "/quartermaster/\(itemID)")
 		let item = try response.content.decode(QuartermasterData.self)
-		let ctx = try QuartermasterCreateUpdatePageContext(req, item: item)
+		var ctx = try QuartermasterCreateUpdatePageContext(req, item: item)
+		ctx.locations = await locationSuggestions(req)
 		return try await req.view.render("Quartermaster/quartermasterCreate", ctx)
 	}
 

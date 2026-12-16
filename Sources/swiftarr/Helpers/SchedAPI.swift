@@ -147,6 +147,22 @@ extension SchedSpeaker {
 	}
 }
 
+/// One venue from the sched.com `GET /api/venue/list?format=json` API.
+struct SchedVenue: Codable, Sendable {
+	/// The venue's unique ID. Matches the `venue_id` of its sessions.
+	var id: String
+	var name: String
+	/// The venue's address, e.g. "Deck 3, Forward". Empty for venues with no address.
+	var address: String
+}
+
+extension SchedVenue {
+	/// Decodes a sched.com `venue/list` JSON response.
+	static func decodeVenues(from buffer: ByteBuffer) throws -> [SchedVenue] {
+		return try SchedClient.decode([SchedVenue].self, from: buffer)
+	}
+}
+
 /// Talks to the sched.com API for this cruise's Sched site, using `Settings.schedBaseUrl` and `Settings.schedApiKey`.
 ///
 /// Error messages never include request URLs, since they contain the API key.
@@ -159,6 +175,11 @@ struct SchedClient {
 	/// Gets every session on the schedule from the Sched API.
 	func exportSessions() async throws -> [SchedSession] {
 		return try SchedSession.decodeSessions(from: try await get("session/export"))
+	}
+
+	/// Gets every venue from the Sched API.
+	func exportVenues() async throws -> [SchedVenue] {
+		return try SchedVenue.decodeVenues(from: try await get("venue/list"))
 	}
 
 	/// Gets every speaker from the Sched API.

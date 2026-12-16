@@ -1,0 +1,96 @@
+#extend("trunk"):
+    #export("body"):
+    	<div class="container-md ms-0 my-1">
+			<div class="row">
+    			<div class="col">
+					<nav aria-label="breadcrumb">
+						<ol class="breadcrumb">
+							<li class="breadcrumb-item"><a href="/admin">Admin</a></li>
+							<li class="breadcrumb-item"><a href="/admin/locations">Locations</a></li>
+							<li class="breadcrumb-item active" aria-current="page">Load From Sched</li>
+						</ol>
+					</nav>
+				</div>
+			</div>
+			<p class="text-muted">Changes between the locations here and Sched's venue list. Custom locations and hidden locations are left as they are.</p>
+
+			<div class="accordion mb-2" id="locationChanges">
+				<div class="accordion-item">
+					<h2 class="accordion-header" id="createdHeader">
+						<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="\#createdCollapse" aria-expanded="false" aria-controls="createdCollapse">
+							#count(diff.createdLocations) New Locations
+						</button>
+					</h2>
+					<div id="createdCollapse" class="accordion-collapse collapse" aria-labelledby="createdHeader">
+						<ul class="container-md mx-0 px-0 list-group">
+							#for(location in diff.createdLocations):
+								<li class="list-group-item bg-transparent"><b>#(location.name)</b> <span class="text-secondary">#(location.address)</span></li>
+							#endfor
+						</ul>
+					</div>
+				</div>
+
+				<div class="accordion-item">
+					<h2 class="accordion-header" id="modifiedHeader">
+						<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="\#modifiedCollapse" aria-expanded="false" aria-controls="modifiedCollapse">
+							#count(diff.modifiedLocations) Modified Locations (new values shown)
+						</button>
+					</h2>
+					<div id="modifiedCollapse" class="accordion-collapse collapse" aria-labelledby="modifiedHeader">
+						<ul class="container-md mx-0 px-0 list-group">
+							#for(change in diff.modifiedLocations):
+								<li class="list-group-item bg-transparent">
+									<b>#(change.proposed.name)</b> <span class="text-secondary">#(change.proposed.address)</span>
+									<div class="text-secondary"><i>Was: #(change.existing.name) #(change.existing.address)</i></div>
+								</li>
+							#endfor
+						</ul>
+					</div>
+				</div>
+
+				<div class="accordion-item">
+					<h2 class="accordion-header" id="deletedHeader">
+						<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="\#deletedCollapse" aria-expanded="false" aria-controls="deletedCollapse">
+							#count(diff.deletedLocations) Deleted Locations (no longer in Sched)
+						</button>
+					</h2>
+					<div id="deletedCollapse" class="accordion-collapse collapse" aria-labelledby="deletedHeader">
+						<ul class="container-md mx-0 px-0 list-group">
+							#for(location in diff.deletedLocations):
+								<li class="list-group-item bg-transparent"><b>#(location.name)</b> <span class="text-secondary">#(location.address)</span></li>
+							#endfor
+						</ul>
+					</div>
+				</div>
+			</div>
+
+			<form class="ajax" action="/admin/locations/sched" enctype="multipart/form-data" method="POST" data-successurl="/admin/locations" id="messagePostForm">
+				<div class="row mb-2">
+					<div class="col">
+						<input type="checkbox" id="skipNew" name="skipNew">
+						<label for="skipNew">Skip new locations</label>
+					</div>
+				</div>
+				<div class="row mb-2">
+					<div class="col">
+						<input type="checkbox" id="skipDiff" name="skipDiff">
+						<label for="skipDiff">Skip modified locations</label>
+					</div>
+				</div>
+				<div class="row mb-2">
+					<div class="col">
+						<input type="checkbox" id="skipDelete" name="skipDelete">
+						<label for="skipDelete">Skip deleted locations</label>
+					</div>
+				</div>
+				<div class="alert alert-danger mt-3 d-none" role="alert">
+				</div>
+				<div class="row mb-2">
+					<div class="col col-auto">
+						<button type="submit" class="btn btn-primary">Apply<span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span></button>
+					</div>
+				</div>
+			</form>
+    	</div>
+	#endexport
+#endextend

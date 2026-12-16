@@ -1,0 +1,177 @@
+[
+	{
+		"id": "2254034",
+		"name": "Atrium",
+		"address": "Deck 1, Midship"
+	},
+	{
+		"id": "2254067",
+		"name": "Billboard Onboard",
+		"address": "Deck 2, Forward"
+	},
+	{
+		"id": "2281880",
+		"name": "Cabo San Lucas, Mexico",
+		"address": ""
+	},
+	{
+		"id": "2254052",
+		"name": "Canaletto",
+		"address": "Deck 9, Aft"
+	},
+	{
+		"id": "2254073",
+		"name": "Crafting Room (Art Studio)",
+		"address": "Deck 11, Forward"
+	},
+	{
+		"id": "2254070",
+		"name": "Crow's Nest",
+		"address": "Deck 11, Forward"
+	},
+	{
+		"id": "2254109",
+		"name": "Explorer's Lounge",
+		"address": "Deck 2, Aft"
+	},
+	{
+		"id": "2254082",
+		"name": "Explorer's Lounge Stage",
+		"address": "Deck 2, Aft"
+	},
+	{
+		"id": "2254022",
+		"name": "Half Moon/Stuyvesant Room",
+		"address": "Deck 3, Forward"
+	},
+	{
+		"id": "2254037",
+		"name": "High Score",
+		"address": "Deck 10, Midship"
+	},
+	{
+		"id": "2254019",
+		"name": "Hudson Room",
+		"address": "Deck 3, Forward"
+	},
+	{
+		"id": "2300856",
+		"name": "Kids Club / Hang 10",
+		"address": "Deck 10, Midship"
+	},
+	{
+		"id": "2254112",
+		"name": "Lido Bar (Midship)",
+		"address": "Deck 9, Midship"
+	},
+	{
+		"id": "2254043",
+		"name": "Lido Deck",
+		"address": "Deck 9"
+	},
+	{
+		"id": "2254031",
+		"name": "Lido Market",
+		"address": "Deck 9, Aft"
+	},
+	{
+		"id": "2254028",
+		"name": "Lido Pool Area",
+		"address": "Deck 9, Midship"
+	},
+	{
+		"id": "2278543",
+		"name": "Loreto, Mexico",
+		"address": ""
+	},
+	{
+		"id": "2254079",
+		"name": "Lower Main Dining Room",
+		"address": "Deck 2, Aft"
+	},
+	{
+		"id": "2254064",
+		"name": "Main Dining Room (Both Floors)",
+		"address": "Decks 2 & 3, Aft"
+	},
+	{
+		"id": "2254055",
+		"name": "Morimoto by Sea",
+		"address": "Deck 11, Midship"
+	},
+	{
+		"id": "2254106",
+		"name": "Observation Deck",
+		"address": "Deck 12, Forward"
+	},
+	{
+		"id": "2254076",
+		"name": "Ocean Bar",
+		"address": "Deck 3, Midship"
+	},
+	{
+		"id": "2297306",
+		"name": "Pichilingue (La Paz), Mexico",
+		"address": ""
+	},
+	{
+		"id": "2254040",
+		"name": "Pinnacle Bar",
+		"address": "Deck 2, Midship"
+	},
+	{
+		"id": "2254058",
+		"name": "Pinnacle Grill",
+		"address": "Deck 2, Midship"
+	},
+	{
+		"id": "2254097",
+		"name": "Ready Room (Game Room)",
+		"address": "Deck 11, Forward"
+	},
+	{
+		"id": "2254046",
+		"name": "Rolling Stone Lounge",
+		"address": "Deck 2, Midship"
+	},
+	{
+		"id": "2254025",
+		"name": "Sea View Pool",
+		"address": "Deck 9, Aft"
+	},
+	{
+		"id": "2254100",
+		"name": "Shops",
+		"address": "Deck 3, Midship"
+	},
+	{
+		"id": "2278540",
+		"name": "Sport Court",
+		"address": "Deck 11, Midship"
+	},
+	{
+		"id": "2254061",
+		"name": "Tamarind Restaurant",
+		"address": "Deck 11, Midship"
+	},
+	{
+		"id": "2254091",
+		"name": "The Retreat",
+		"address": "Deck 11, Forward"
+	},
+	{
+		"id": "2254049",
+		"name": "Upper Main Dining Room",
+		"address": "Deck 3, Aft"
+	},
+	{
+		"id": "2254013",
+		"name": "Whole Ship",
+		"address": ""
+	},
+	{
+		"id": "2254016",
+		"name": "World Stage",
+		"address": "Deck 2, Forward"
+	}
+]

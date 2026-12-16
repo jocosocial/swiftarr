@@ -32,6 +32,8 @@ struct FezCreateUpdatePageContext: Encodable {
 	var formAction: String
 	var submitButtonTitle: String = "Create"
 	var leafPath: String
+	/// Suggested values for the location field.
+	var locations: [String] = []
 
 	init(_ req: Request, fezToUpdate: FezData? = nil, isPrivateEvent: Bool = false) throws {
 		self.isPrivateEvent = isPrivateEvent
@@ -286,7 +288,8 @@ struct SiteFriendlyFezController: SiteControllerUtils {
 	//
 	// Shows the Create New Friendly Fez page
 	func fezCreatePageHandler(_ req: Request) async throws -> View {
-		let ctx = try FezCreateUpdatePageContext(req)
+		var ctx = try FezCreateUpdatePageContext(req)
+		ctx.locations = await locationSuggestions(req)
 		return try await req.view.render(ctx.leafPath, ctx)
 	}
 
@@ -300,7 +303,8 @@ struct SiteFriendlyFezController: SiteControllerUtils {
 		}
 		let response = try await apiQuery(req, endpoint: "/fez/\(fezID)")
 		let fez = try response.content.decode(FezData.self)
-		let ctx = try FezCreateUpdatePageContext(req, fezToUpdate: fez)
+		var ctx = try FezCreateUpdatePageContext(req, fezToUpdate: fez)
+		ctx.locations = await locationSuggestions(req)
 		return try await req.view.render(ctx.leafPath, ctx)
 	}
 

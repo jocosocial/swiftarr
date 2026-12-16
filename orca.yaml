@@ -1,5 +1,7 @@
 scripts:
   setup: |
+    # Local-only Claude instructions. sharedDirectories only links directories, so copy the file from the primary.
+    [ -f "$ORCA_ROOT_PATH/CLAUDE.local.md" ] && ln -s "$ORCA_ROOT_PATH/CLAUDE.local.md" "$ORCA_WORKTREE_PATH/CLAUDE.local.md"
     # If you have a development.env, start with that.
     cp "${ORCA_ROOT_PATH}/Sources/swiftarr/seeds/Private Swiftarr Config/development.env" "${ORCA_WORKTREE_PATH}/Sources/swiftarr/seeds/Private Swiftarr Config/" || true
     # Hack to speed up initial builds by seeding from the package cache of the primary worktree.

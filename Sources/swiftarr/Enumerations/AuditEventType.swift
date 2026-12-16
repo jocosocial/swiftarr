@@ -16,6 +16,8 @@ enum AuditEventType: String, Codable, CaseIterable {
 	case accessLevelChanged
 	/// A TwitarrTeam member cleared all the auth rate limit lockouts. `details["cleared"]` is the number cleared.
 	case authRateLimitsCleared
+	/// A TwitarrTeam member applied a venue list update from Sched. `details` holds the number of locations created, modified and deleted.
+	case locationsSynced
 
 	/// A human-readable name for this event, e.g. for display in a report.
 	func visibleName() -> String {
@@ -26,6 +28,7 @@ enum AuditEventType: String, Codable, CaseIterable {
 		case .roleRevoked: return "Role Revoked"
 		case .accessLevelChanged: return "Access Level Changed"
 		case .authRateLimitsCleared: return "Auth Rate Limits Cleared"
+		case .locationsSynced: return "Locations Synced from Sched"
 		}
 	}
 }

@@ -34,25 +34,7 @@
 								<div class="row mb-3">
 									<div class="input-group">
 										<input type="text" class="form-control" list="locationOptions" placeholder="Location" name="location" aria-label="Location" value="#(fezLocation)">
-										<datalist id="locationOptions">
-											<option value="Atrium, Deck 1, Midship">
-											<option value="B.B. King's, Deck 2, Midship">
-											<option value="Billboard Onboard, Deck 2, Forward">
-											<option value="Pinnacle Bar, Deck 2, Midship">
-											<option value="Explorer's Lounge, Deck 2, Aft">
-											<option value="Lower Main Dining Room, Deck 2, Aft">
-											<option value="Ocean Bar, Deck 3, Midship">
-											<option value="Upper Main Dining Room, Deck 3, Aft">
-											<option value="Lido Bar (Midship), Deck 9, Midship">
-											<option value="Sea View Bar, Deck 9, Midship">
-											<option value="Lido Pool Area, Deck 9, Midship">
-											<option value="Lido Market, Deck 9, Aft">
-											<option value="Sea View Pool Area, Deck 9, Aft">
-											<option value="Crow's Nest (Ten Forward), Deck 10, Forward">
-											<option value="Shuffleboard Court, Deck 10, Midship">
-											<option value="EXC, Deck 10, Forward">
-											<option value="Sports Deck, Deck 11, Forward">							
-										</datalist>	
+										#extend("locationDatalist")
 									</div>
 								</div>
 								#if(!isPrivateEvent):

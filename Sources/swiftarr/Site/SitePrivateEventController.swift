@@ -419,7 +419,8 @@ struct SitePrivateEventController: SiteControllerUtils {
 	//
 	// Shows the Create New Private Event page
 	func peCreatePageHandler(_ req: Request) async throws -> View {
-		let ctx = try FezCreateUpdatePageContext(req, isPrivateEvent: true)
+		var ctx = try FezCreateUpdatePageContext(req, isPrivateEvent: true)
+		ctx.locations = await locationSuggestions(req)
 		return try await req.view.render(ctx.leafPath, ctx)
 	}
 	
@@ -433,7 +434,8 @@ struct SitePrivateEventController: SiteControllerUtils {
 		}
 		let response = try await apiQuery(req, endpoint: "/fez/\(fezID)")
 		let fez = try response.content.decode(FezData.self)
-		let ctx = try FezCreateUpdatePageContext(req, fezToUpdate: fez, isPrivateEvent: true)
+		var ctx = try FezCreateUpdatePageContext(req, fezToUpdate: fez, isPrivateEvent: true)
+		ctx.locations = await locationSuggestions(req)
 		return try await req.view.render(ctx.leafPath, ctx)
 	}
 

@@ -32,6 +32,7 @@ public func routes(_ app: Application) throws {
 		QuartermasterController(),
 		CommunitySupportController(),
 		DailyReportController(),
+		LocationController(),
 	]
 	try apiControllers.forEach { try $0.registerRoutes(app) }
 
