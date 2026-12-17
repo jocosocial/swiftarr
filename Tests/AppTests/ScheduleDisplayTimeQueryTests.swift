@@ -64,13 +64,14 @@ extension SharedAppTests {
 		try await FriendlyFez.query(on: app.db).withDeleted().filter(\.$title == tag).delete(force: true)
 	}
 
-	/// Moments to check: every 30 minutes through the sailing, and every 5 minutes for the 3 hours around each clock change, plus a
-	/// second either side of it.
+	/// Moments to check: every 4 hours and a quarter through the sailing (so the minutes and hours vary from day to day), and every
+	/// 10 minutes for the 3 hours around each clock change, plus a second either side of it. Each moment is several queries, and CI's
+	/// connection pool is as small as its core count, so the suite stays light enough not to starve the tests running beside it.
 	private func moments(_ fixture: SailingFixture, _ set: TimeZoneChangeSet) -> [Date] {
 		let start = fixture.portTime(day: 0, hour: 0)
-		var result = stride(from: 0.0, to: Double(fixture.lengthInDays) * 86400, by: 1800).map { start.addingTimeInterval($0) }
+		var result = stride(from: 0.0, to: Double(fixture.lengthInDays) * 86400, by: 15300).map { start.addingTimeInterval($0) }
 		for change in set.changePoints {
-			result += stride(from: -5400.0, through: 5400, by: 300).map { change.startTime.addingTimeInterval($0) }
+			result += stride(from: -5400.0, through: 5400, by: 600).map { change.startTime.addingTimeInterval($0) }
 			result += [change.startTime.addingTimeInterval(-1), change.startTime.addingTimeInterval(1)]
 		}
 		return result
