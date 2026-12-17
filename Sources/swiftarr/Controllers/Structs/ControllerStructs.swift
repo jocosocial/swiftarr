@@ -650,6 +650,8 @@ public struct FezContentData: Content {
 	var createdByCommunitySupport: Bool?
 	/// If set, creates the fez's opening post at creation time instead of requiring a separate call.
 	var firstPost: PostContentData?
+	/// Optional UUID for retrying a create safely. Ignored on update. A retry with the same key returns the original fez.
+	var idempotencyKey: UUID?
 }
 
 extension FezContentData {

@@ -445,3 +445,7 @@ additive; the existing count fields are unchanged and are now derived from these
 - Date query parameters (forum `beforedate`/`afterdate`, events `date`/`time`, admin audit log `since`/`until`) take ISO 8601, the same as JSON bodies. Seconds since 1970 is still accepted.
 - New `GET /api/v3/locations` returns the visible venues as `[LocationData]`, with or without auth. Clients can cache it to suggest locations for LFGs and filter the schedule; use `displayName` as the suggested value. `Event.location` and LFG `location` remain freeform strings.
 - New TwitarrTeam and above endpoints under `/api/v3/admin/locations`: list (includes hidden), `create`, `:location_id/update`, `:location_id/delete` (or `DELETE`), and `sched/verify` and `sched/apply` to load Sched's venue list (400 if the server has no Sched API key). New DTOs `LocationData`, `LocationUploadData`, `LocationUpdateDifferenceData`.
+
+## Dec 16, 2026
+
+- `POST /api/v3/fez/create`: `FezContentData` gains an optional UUID `idempotencyKey`. Retrying with the same key returns "200 OK" with the original `FezData` instead of creating a duplicate; reusing a key for a different fez, or retrying after the fez was deleted, returns "409 Conflict".

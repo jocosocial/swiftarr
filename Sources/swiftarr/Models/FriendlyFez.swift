@@ -72,6 +72,11 @@ final class FriendlyFez: Model, Searchable, @unchecked Sendable {
 	// MARK: Relationships
 	/// The creator of the fez.
 	@Parent(key: "owner") var owner: User
+	static let creatorKeyPath: CreatorKeyPath = \.$owner
+
+	/// Client-supplied key that lets a retried create request return the original fez instead of making a duplicate.
+	@OptionalField(key: "idempotency_key") var idempotencyKey: UUID?
+	static let idempotencyKeyKeyPath: IdempotencyKeyKeyPath = \.$idempotencyKey
 
 	/// The participants in the fez. The pivot `FezParticipant` also maintains the read count for each participant.
 	@Siblings(through: FezParticipant.self, from: \.$fez, to: \.$user) var participants: [User]
@@ -117,8 +122,10 @@ final class FriendlyFez: Model, Searchable, @unchecked Sendable {
 		startTime: Date?,
 		endTime: Date?,
 		minCapacity: Int = 0,
-		maxCapacity: Int = 0
+		maxCapacity: Int = 0,
+		idempotencyKey: UUID? = nil
 	) {
+		self.idempotencyKey = idempotencyKey
 		self.$owner.id = owner
 		self.fezType = fezType
 		self.visibility = visibility ?? FezVisibility.defaultVisibility(for: fezType)
@@ -147,6 +154,12 @@ final class FriendlyFez: Model, Searchable, @unchecked Sendable {
 		self.maxCapacity = 0
 		self.postCount = 0
 		self.cancelled = false
+	}
+}
+
+extension FriendlyFez: Debouncable {
+	func hasSamePostContent(as other: FriendlyFez) -> Bool {
+		return other.fezType == self.fezType && other.title == self.title && other.info == self.info
 	}
 }
 
@@ -199,13 +212,12 @@ struct AddVisibilityFieldToFriendlyFezSchema: AsyncMigration {
 			.update()
 		// Backfill: existing LFGs become .public (their correct default); everything else
 		// (seamail, personalEvent, privateEvent) is already correctly defaulted to .private.
-		let lfgFezzes = try await FriendlyFez.query(on: database)
+		// This is a column-limited update rather than loading models: loading would select every column on the current model,
+		// including ones that later migrations add, which don't exist yet when this runs on a fresh database.
+		try await FriendlyFez.query(on: database)
 			.filter(\.$fezType ~~ FezType.lfgTypes)
-			.all()
-		for fez in lfgFezzes {
-			fez.visibility = .public
-			try await fez.save(on: database)
-		}
+			.set(\.$visibility, to: .public)
+			.update()
 	}
 
 	func revert(on database: Database) async throws {

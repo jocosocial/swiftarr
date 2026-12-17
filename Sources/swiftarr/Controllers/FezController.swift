@@ -886,10 +886,28 @@ struct FezController: APIRouteCollection {
 	/// - Returns: 201 Created; `FezData` containing the newly created fez.
 	func createHandler(_ req: Request) async throws -> Response {
 		let data: FezContentData = try ValidatingJSONDecoder().decode(FezContentData.self, fromBodyOf: req)
-		let apptData =  try await createChat(req, data: data)
-		let response = Response(status: .created)
-		try response.content.encode(apptData)
-		return response
+		do {
+			let apptData = try await createChat(req, data: data)
+			let response = Response(status: .created)
+			try response.content.encode(apptData)
+			return response
+		}
+		catch let error as AlreadyExistsError<FriendlyFez> {
+			// A retry of an earlier create: return the original fez. Notifications and bookkeeping already happened the first time.
+			let user = try req.auth.require(UserCacheData.self)
+			let existing = error.existing
+			let ownerID = existing.$owner.id
+			let creatorPivot = try await existing.$participants.$pivots.query(on: req.db).filter(\.$user.$id == ownerID).first()
+			var posts: [FezPostData] = []
+			if data.firstPost != nil,
+					let firstPost = try await FezPost.query(on: req.db).filter(\.$fez.$id == existing.requireID()).sort(\.$id).first() {
+				posts = [try FezPostData(post: firstPost, author: req.userCache.getHeader(firstPost.$author.id))]
+			}
+			let fezData = try buildFezData(from: existing, with: creatorPivot, posts: posts, for: user, on: req)
+			let response = Response(status: .ok)
+			try response.content.encode(fezData)
+			return response
+		}
 	}
 	
 	/// `POST /api/v3/fez/ID/cancel`
@@ -1534,7 +1552,7 @@ extension FezController {
 		let visibility = try resolveVisibilityForCreate(fezType: data.fezType, requested: data.visibility)
 		let fez = FriendlyFez(owner: creator.userID, fezType: data.fezType, visibility: visibility, title: data.title, info: data.info,
 				location: data.location, startTime: data.startTime, endTime: data.endTime, minCapacity: data.minCapacity,
-				maxCapacity: data.maxCapacity)
+				maxCapacity: data.maxCapacity, idempotencyKey: data.idempotencyKey)
 		fez.participantArray = initialUsers
 		let participantIDs = initialUsers
 		if let firstPost = data.firstPost {
@@ -1549,7 +1567,18 @@ extension FezController {
 		// members or no first post (which a client retry would then duplicate).
 		let insertedFirstPost = try await withProcessedImages(data.firstPost?.images ?? [], usage: .fezPost, on: req) { filenames in
 			try await req.db.transaction { db -> InsertedFezPost? in
-				try await fez.save(on: db)
+				if fez.idempotencyKey != nil {
+					// createDebounced does a raw INSERT that bypasses Fluent's UUID generation, so assign the ID here.
+					// Throws AlreadyExistsError (rolling back this transaction) if this is a retry of an earlier create.
+					fez.id = UUID()
+					try await fez.createDebounced(on: db)
+					// The raw INSERT doesn't wire up the relation properties that a normal save() does.
+					fez.$participants.fromId = fez.id
+					fez.$participants.$pivots.fromId = fez.id
+				}
+				else {
+					try await fez.save(on: db)
+				}
 				let participants = try await User.query(on: db).filter(\.$id ~~ participantIDs).all()
 				try await fez.$participants.attach(participants, on: db,
 						{
