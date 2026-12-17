@@ -220,7 +220,7 @@ struct SitePrivateEventController: SiteControllerUtils {
 
 		// This route is intended for calendar apps, allowing for subscriptions to iCal calendar feeds.
 		let calendaringRoute = app.grouped([
-				CalendarSessionFixerMiddleware(),  // Adds a path component to the session cookie after sessions.middleware sets it
+				CalendarSessionFixerMiddleware(pathPrefix: "/dayplanner"),  // Adds a path component to the session cookie after sessions.middleware sets it
 				app.sessions.middleware,  // Gets session data from Redis; sets cookie on responses
 				UserCacheData.SessionAuth(),  // Auths a UserCacheData based on the session data from Redis
 				UserCacheData.BasicAuth(),
