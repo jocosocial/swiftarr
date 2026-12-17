@@ -1,3 +1,4 @@
+import Fluent
 import Testing
 import Vapor
 
@@ -362,6 +363,104 @@ class DebounceTests {
                         try #require(data.postID != fixture.post.id)
                     }
                 )
+            }
+        }
+    }
+    final class FezCreateDebounceTests: SwiftarrBaseTest {
+        private func content(title: String, key: UUID?, other: User, post: String? = nil) throws -> FezContentData {
+            FezContentData(
+                fezType: .closed,
+                title: title,
+                info: "",
+                minCapacity: 0,
+                maxCapacity: 0,
+                initialUsers: [try other.requireID()],
+                firstPost: post.map { PostContentData(text: $0, images: []) },
+                idempotencyKey: key
+            )
+        }
+
+        private func create(_ app: Application, token: String, _ content: FezContentData, expect: HTTPResponseStatus) async throws -> FezData? {
+            var result: FezData?
+            try await app.test(
+                .POST,
+                "/api/v3/fez/create",
+                headers: bearer(token),
+                beforeRequest: { req async throws in try req.content.encode(content) },
+                afterResponse: { res async throws in
+                    try #require(res.status == expect, "got \(res.status): \(res.body.string)")
+                    if expect == .created || expect == .ok {
+                        result = try res.content.decode(FezData.self)
+                    }
+                }
+            )
+            return result
+        }
+
+        @Test
+        func testRetrySameKey_returnsOriginal() async throws {
+            try await withApp { app in
+                let suffix = suffix()
+                let creator = try await makeUser(app, username: "debounce-fezc-a-\(suffix)", accessLevel: .verified)
+                let other = try await makeUser(app, username: "debounce-fezc-b-\(suffix)", accessLevel: .verified)
+                let token = try await tokenFor(app, user: creator)
+                try await app.updateUsers([creator.requireID(), other.requireID()])
+                let key = UUID()
+                let body = try content(title: "Retry me", key: key, other: other, post: "hello")
+                let first = try #require(try await create(app, token: token, body, expect: .created))
+                let second = try #require(try await create(app, token: token, body, expect: .ok))
+                try #require(first.fezID == second.fezID)
+                try #require(second.members?.posts?.count == 1)
+                let creatorID = try creator.requireID()
+                let fezCount = try await FriendlyFez.query(on: app.db).filter(\FriendlyFez.$owner.$id == creatorID).count()
+                try #require(fezCount == 1)
+                let postCount = try await FezPost.query(on: app.db).filter(\.$fez.$id == first.fezID).count()
+                try #require(postCount == 1)
+            }
+        }
+
+        @Test
+        func testSameKeyDifferentTitle_conflict() async throws {
+            try await withApp { app in
+                let suffix = suffix()
+                let creator = try await makeUser(app, username: "debounce-fezc-a-\(suffix)", accessLevel: .verified)
+                let other = try await makeUser(app, username: "debounce-fezc-b-\(suffix)", accessLevel: .verified)
+                let token = try await tokenFor(app, user: creator)
+                try await app.updateUsers([creator.requireID(), other.requireID()])
+                let key = UUID()
+                _ = try await create(app, token: token, content(title: "Debounce first \(suffix)", key: key, other: other), expect: .created)
+                _ = try await create(app, token: token, content(title: "Debounce second \(suffix)", key: key, other: other), expect: .conflict)
+            }
+        }
+
+        @Test
+        func testDifferentKeyAndNoKey_createNew() async throws {
+            try await withApp { app in
+                let suffix = suffix()
+                let creator = try await makeUser(app, username: "debounce-fezc-a-\(suffix)", accessLevel: .verified)
+                let other = try await makeUser(app, username: "debounce-fezc-b-\(suffix)", accessLevel: .verified)
+                let token = try await tokenFor(app, user: creator)
+                try await app.updateUsers([creator.requireID(), other.requireID()])
+                let a = try #require(try await create(app, token: token, content(title: "Same", key: UUID(), other: other), expect: .created))
+                let b = try #require(try await create(app, token: token, content(title: "Same", key: UUID(), other: other), expect: .created))
+                let c = try #require(try await create(app, token: token, content(title: "Same", key: nil, other: other), expect: .created))
+                let d = try #require(try await create(app, token: token, content(title: "Same", key: nil, other: other), expect: .created))
+                try #require(Set([a.fezID, b.fezID, c.fezID, d.fezID]).count == 4)
+            }
+        }
+
+        @Test
+        func testRetryAfterDelete_conflict() async throws {
+            try await withApp { app in
+                let suffix = suffix()
+                let creator = try await makeUser(app, username: "debounce-fezc-a-\(suffix)", accessLevel: .verified)
+                let other = try await makeUser(app, username: "debounce-fezc-b-\(suffix)", accessLevel: .verified)
+                let token = try await tokenFor(app, user: creator)
+                try await app.updateUsers([creator.requireID(), other.requireID()])
+                let body = try content(title: "Gone", key: UUID(), other: other)
+                let first = try #require(try await create(app, token: token, body, expect: .created))
+                try await FriendlyFez.find(first.fezID, on: app.db)?.delete(on: app.db)
+                _ = try await create(app, token: token, body, expect: .conflict)
             }
         }
     }

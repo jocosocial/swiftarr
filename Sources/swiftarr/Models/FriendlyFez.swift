@@ -72,6 +72,11 @@ final class FriendlyFez: Model, Searchable, @unchecked Sendable {
 	// MARK: Relationships
 	/// The creator of the fez.
 	@Parent(key: "owner") var owner: User
+	static let creatorKeyPath: CreatorKeyPath = \.$owner
+
+	/// Client-supplied key that lets a retried create request return the original fez instead of making a duplicate.
+	@OptionalField(key: "idempotency_key") var idempotencyKey: UUID?
+	static let idempotencyKeyKeyPath: IdempotencyKeyKeyPath = \.$idempotencyKey
 
 	/// The participants in the fez. The pivot `FezParticipant` also maintains the read count for each participant.
 	@Siblings(through: FezParticipant.self, from: \.$fez, to: \.$user) var participants: [User]
@@ -117,8 +122,10 @@ final class FriendlyFez: Model, Searchable, @unchecked Sendable {
 		startTime: Date?,
 		endTime: Date?,
 		minCapacity: Int = 0,
-		maxCapacity: Int = 0
+		maxCapacity: Int = 0,
+		idempotencyKey: UUID? = nil
 	) {
+		self.idempotencyKey = idempotencyKey
 		self.$owner.id = owner
 		self.fezType = fezType
 		self.visibility = visibility ?? FezVisibility.defaultVisibility(for: fezType)
@@ -147,6 +154,12 @@ final class FriendlyFez: Model, Searchable, @unchecked Sendable {
 		self.maxCapacity = 0
 		self.postCount = 0
 		self.cancelled = false
+	}
+}
+
+extension FriendlyFez: Debouncable {
+	func hasSamePostContent(as other: FriendlyFez) -> Bool {
+		return other.fezType == self.fezType && other.title == self.title && other.info == self.info
 	}
 }
 

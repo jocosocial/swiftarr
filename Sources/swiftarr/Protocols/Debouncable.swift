@@ -59,7 +59,10 @@ extension Debouncable {
             }
             throw AlreadyExistsError(existing: existingRecord)
         }
-        self.id = insert.id
+        // Models with client-assigned IDs (UUIDs) already have theirs; serial-ID models get it from the RETURNING row.
+        if let insertedID = insert.id {
+            self.id = insertedID
+        }
         self._$idExists = true
     }
 }
