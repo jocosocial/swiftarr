@@ -92,7 +92,7 @@ struct SiteEventsController: SiteControllerUtils {
 		// The route calendar subscriptions use to poll for their .ics file. Has special middleware needs.
 		let calendaringRoute = app.grouped([
 			DisabledSiteSectionMiddleware(feature: .schedule),
-			CalendarSessionFixerMiddleware(),  // Adds a path component to the session cookie after sessions.middleware sets it
+			CalendarSessionFixerMiddleware(pathPrefix: "/events/subscribe"),  // Adds a path component to the session cookie after sessions.middleware sets it
 			app.sessions.middleware,  // Gets session data from Redis; sets cookie on responses
 			UserCacheData.SessionAuth(),  // Auths a UserCacheData based on the session data from Redis
 			Token.authenticator(),
@@ -453,12 +453,16 @@ fileprivate struct PhotographerReportQueryStruct: Content {
 // A specialized middleware just for the ics route that Calendaring apps use. This middleware is inserted before the
 // SessionMiddleware that sets the session cookie, and its job is to modify the cookie's domain path.
 struct CalendarSessionFixerMiddleware: AsyncMiddleware {
+	/// The URL path preceding the username in the calendar feed route. The session cookie is scoped to `<pathPrefix>/<username>`,
+	/// so this must be a prefix of the route the calendar app polls or the client will never send the cookie back.
+	let pathPrefix: String
+
 	func respond(to request: Request, chainingTo next: AsyncResponder) async throws -> Response {
 		let response = try await next.respond(to: request)
 		if var sessionCookie = response.cookies["swiftarr_session"], let user = request.auth.get(UserCacheData.self),
 			let username = user.username.addingPercentEncoding(withAllowedCharacters: CharacterSet.urlPathAllowed)
 		{
-			sessionCookie.path = "/events/subscribe/\(username)"
+			sessionCookie.path = "\(pathPrefix)/\(username)"
 			response.cookies["swiftarr_session"] = sessionCookie
 		}
 		return response
