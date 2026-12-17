@@ -212,13 +212,12 @@ struct AddVisibilityFieldToFriendlyFezSchema: AsyncMigration {
 			.update()
 		// Backfill: existing LFGs become .public (their correct default); everything else
 		// (seamail, personalEvent, privateEvent) is already correctly defaulted to .private.
-		let lfgFezzes = try await FriendlyFez.query(on: database)
+		// This is a column-limited update rather than loading models: loading would select every column on the current model,
+		// including ones that later migrations add, which don't exist yet when this runs on a fresh database.
+		try await FriendlyFez.query(on: database)
 			.filter(\.$fezType ~~ FezType.lfgTypes)
-			.all()
-		for fez in lfgFezzes {
-			fez.visibility = .public
-			try await fez.save(on: database)
-		}
+			.set(\.$visibility, to: .public)
+			.update()
 	}
 
 	func revert(on database: Database) async throws {
