@@ -450,7 +450,7 @@ additive; the existing count fields are unchanged and are now derived from these
 
 - `POST /api/v3/fez/create`: `FezContentData` gains an optional UUID `idempotencyKey`. Retrying with the same key returns "200 OK" with the original `FezData` instead of creating a duplicate; reusing a key for a different fez, or retrying after the fez was deleted, returns "409 Conflict".
 
-## Dec 15, 2026
+## Dec 17, 2026
 
 - `FezContentData` and `PersonalEventContentData` `startTime`/`endTime` also accept an ISO 8601 local date-time with no offset (`2027-02-24T14:00`), meaning ship wall clock time on that day. Both must use the same form. Instants work as before.
 - `FezContentData` and `PersonalEventContentData` with an `endTime` before `startTime`, or an invalid wall clock date like `2027-02-30T10:00`, now return 400.
