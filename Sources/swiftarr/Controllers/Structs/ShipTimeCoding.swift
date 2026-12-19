@@ -64,6 +64,15 @@ enum ShipTimeCoding {
 		return formatter.string(from: date)
 	}
 
+	/// Formats wall clock fields as a ship wall clock string, e.g. `2027-02-24T14:00:00`.
+	static func wallClockString(from wallClock: DateComponents) -> String? {
+		// UTC has every wall clock, so the fields come back out as they went in.
+		guard let utc = TimeZone(secondsFromGMT: 0), let date = instant(of: wallClock, in: utc) else {
+			return nil
+		}
+		return wallClockString(fromPortTime: date, portTimeZone: utc)
+	}
+
 	static func decode(from decoder: Decoder) throws -> (Date, ShipTimeKind, DateComponents?)? {
 		let container = try decoder.singleValueContainer()
 		if container.decodeNil() {
@@ -76,11 +85,12 @@ enum ShipTimeCoding {
 		return (try container.decode(Date.self), .instant, nil)
 	}
 
-	static func encode(_ date: Date, kind: ShipTimeKind, to encoder: Encoder) throws {
+	/// Encodes a wall clock from `wallClock` if it's there, since a port time can't hold a wall clock the port timezone skips.
+	static func encode(_ date: Date, kind: ShipTimeKind, wallClock: DateComponents?, to encoder: Encoder) throws {
 		var container = encoder.singleValueContainer()
 		switch kind {
 		case .instant: try container.encode(date)
-		case .wallClock: try container.encode(wallClockString(fromPortTime: date))
+		case .wallClock: try container.encode(wallClock.flatMap { wallClockString(from: $0) } ?? wallClockString(fromPortTime: date))
 		}
 	}
 }
@@ -90,7 +100,7 @@ enum ShipTimeCoding {
 struct ShipTime: Codable, Sendable {
 	var wrappedValue: Date
 	var projectedValue: ShipTimeKind
-	/// For a decoded wall clock, the wall clock exactly as the client sent it.
+	/// The wall clock exactly as the client sent it, for a decoded wall clock; or the wall clock to send, if it's set.
 	var wallClock: DateComponents?
 
 	init(wrappedValue: Date) {
@@ -108,7 +118,7 @@ struct ShipTime: Codable, Sendable {
 	}
 
 	func encode(to encoder: Encoder) throws {
-		try ShipTimeCoding.encode(wrappedValue, kind: projectedValue, to: encoder)
+		try ShipTimeCoding.encode(wrappedValue, kind: projectedValue, wallClock: wallClock, to: encoder)
 	}
 }
 
@@ -117,7 +127,7 @@ struct ShipTime: Codable, Sendable {
 struct OptionalShipTime: Codable, Sendable {
 	var wrappedValue: Date?
 	var projectedValue: ShipTimeKind
-	/// For a decoded wall clock, the wall clock exactly as the client sent it.
+	/// The wall clock exactly as the client sent it, for a decoded wall clock; or the wall clock to send, if it's set.
 	var wallClock: DateComponents?
 
 	init(wrappedValue: Date?) {
@@ -138,7 +148,7 @@ struct OptionalShipTime: Codable, Sendable {
 			try container.encodeNil()
 			return
 		}
-		try ShipTimeCoding.encode(wrappedValue, kind: projectedValue, to: encoder)
+		try ShipTimeCoding.encode(wrappedValue, kind: projectedValue, wallClock: wallClock, to: encoder)
 	}
 }
 

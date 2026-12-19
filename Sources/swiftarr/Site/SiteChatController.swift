@@ -343,8 +343,7 @@ struct SiteFriendlyFezController: SiteControllerUtils {
 			initialUsers: []
 		)
 		// The form's datetime-local value is ship wall clock time; send it that way so the API keeps it as entered.
-		fezContentData.$startTime = .wallClock
-		fezContentData.$endTime = .wallClock
+		fezContentData.sendTimesAsWallClocks()
 		let isCreating = req.parameters.get(fezIDParam.paramString) == nil
 		var path = "/fez/create"
 		if let updatingFezID = req.parameters.get(fezIDParam.paramString)?.percentEncodeFilePathEntry() {

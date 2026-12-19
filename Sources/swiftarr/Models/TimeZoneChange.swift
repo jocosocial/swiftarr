@@ -83,8 +83,10 @@ struct CreateTimeZoneChangeSchema: AsyncMigration {
 //   LFGs and personal events can be on the second pass instead: `FriendlyFez.startSecondPass` records it (see
 //   `FezContentData.scheduleTimes(using:now:existing:)` for how a posted time gets it).
 //
-// A Sched event ends at its listed clock time; an LFG or personal event keeps the length it was created with. See
-// `portTimesToDisplayTimes(start:end:)` and `displayTimes(start:end:startSecondPass:)`.
+// Every schedule item keeps its length, `end - start` as stored, even if the clocks change during it. For a Sched event that's the
+// length Sched lists, which is the source of truth: an item listed 1:55 to 2:00 AM on the night the clocks go back lasts 5 minutes.
+// So its end, read on the clocks it started on, is the end time Sched lists. See `portTimesToDisplayTimes(start:end:)` and
+// `displayTimes(start:end:startSecondPass:)`.
 //
 // Display times are also stored, in `Event` and `FriendlyFez`'s `startDisplayTime` and `endDisplayTime`, so queries can compare
 // them with the real time. They're derived data: `ScheduleDisplayTimes` fills them on every save and recomputes them all at startup
@@ -194,18 +196,13 @@ struct TimeZoneChangeSet : Codable {
 		return tzAtTime(actualTime).gmtOffsetLabel(for: actualTime)
 	}
 
-	/// Describes a span of real time as ship wall clocks, each end read in the ship's timezone at that moment, labeled with the UTC offset:
-	/// "9:30 AM - 10:30 AM GMT-4". If the ship's offset changes during the span each end gets its own label,
-	/// "1:30 AM GMT-4 - 1:10 AM GMT-5", so the end is what the ship's clocks will read then. `format` turns a time into text in the
-	/// given zone; `isEnd` lets it shorten the end.
+	/// Describes a schedule item's span of real time as ship wall clocks, labeled with the UTC offset: "9:30 AM - 10:30 AM GMT-4".
+	/// Both times are read in the ship's timezone at the start, so if the clocks change during the item its end still reads as the
+	/// start plus its length, which is the end time that was listed or entered. `format` turns a time into text in the given zone;
+	/// `isEnd` lets it shorten the end.
 	func timeRangeText(start: Date, end: Date, format: (_ time: Date, _ zone: TimeZone, _ isEnd: Bool) -> String) -> String {
-		let startZone = tzAtTime(start)
-		let endZone = tzAtTime(end)
-		let startLabel = startZone.gmtOffsetLabel(for: start)
-		let endLabel = endZone.gmtOffsetLabel(for: end)
-		let startText = format(start, startZone, false)
-		let endText = format(end, endZone, true)
-		return startLabel == endLabel ? "\(startText) - \(endText) \(endLabel)" : "\(startText) \(startLabel) - \(endText) \(endLabel)"
+		let zone = tzAtTime(start)
+		return "\(format(start, zone, false)) - \(format(end, zone, true)) \(zone.gmtOffsetLabel(for: start))"
 	}
 
 	// Twitarr often has to deal with Date objects that actually attempt to specify a 'floating local time', e.g. `March 10, 2:00 PM`
@@ -288,13 +285,28 @@ struct TimeZoneChangeSet : Codable {
 		reinterpret(stored, from: portZone, to: zone)
 	}
 
-	/// Converts a Sched event's stored start and end to display times. Each is converted on its own, so the event ends at its listed
-	/// clock time even when the ship changes zone during it: Sched's long items are mostly venue hours ("Quiet Zone until 3 AM").
-	/// If both fall in an hour the ship skips, the start moves forward past the end; the end is then clamped to the start, so clients
-	/// never see (or save back) an item that ends before it starts.
+	/// Converts a Sched event's stored start and end to display times. The start is where the ship's clocks read its listed time (the
+	/// first pass, in an hour a change repeats). The end keeps the length Sched lists, `end - start` as stored, so an event that spans a
+	/// clock change lasts as long as the schedule says. Its end is then the listed end time on the clocks it started on: show both
+	/// times in the zone at the start.
 	func portTimesToDisplayTimes(start: Date, end: Date) -> (start: Date, end: Date) {
+		// Sched events are always on the first pass. The length rule lives in `displayTimes(start:end:startSecondPass:)`.
+		let times = displayTimes(start: start, end: end, startSecondPass: false)
+		return (times.start, times.end ?? times.start)
+	}
+
+	/// The wall clock at which an LFG or personal event that starts at port time `start` and lasts `length` ends, on the clocks it
+	/// starts on: the form `FezContentData.endTime` takes. It isn't always `start + length` read as a port time, since the port
+	/// timezone and the ship's can change at different times.
+	func endWallClock(ofPortTime start: Date, length: TimeInterval) -> DateComponents {
+		let fields: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute, .second]
+		var calendar = Calendar(identifier: .gregorian)
+		calendar.timeZone = portZone
+		let startWallClock = calendar.dateComponents(fields, from: start)
 		let displayStart = portTimeToDisplayTime(start)
-		return (displayStart, max(displayStart, portTimeToDisplayTime(end)))
+		calendar.timeZone = tzAtTime(displayStart)
+		let zonedStart = calendar.date(from: startWallClock) ?? displayStart
+		return calendar.dateComponents(fields, from: zonedStart.addingTimeInterval(length))
 	}
 
 	/// Converts an LFG's or personal event's stored times to display times. The start is on the pass `startSecondPass` says, in an

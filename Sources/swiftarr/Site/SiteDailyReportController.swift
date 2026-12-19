@@ -49,23 +49,23 @@ struct SiteDailyReportController: SiteControllerUtils {
 
 	/// `datetime-local` inputs have no time zone, so they're read and written in ship time: the ship's clocks at the time shown, not
 	/// at the time of the request, so a time on the far side of a clock change isn't an hour off.
-	private static func format(_ date: Date) -> String {
+	static func format(_ date: Date, using timeZoneChanges: TimeZoneChangeSet = Settings.shared.timeZoneChanges) -> String {
 		let formatter = DateFormatter()
 		formatter.locale = Locale(identifier: "en_US_POSIX")
 		formatter.dateFormat = "yyyy-MM-dd'T'HH:mm"
-		formatter.timeZone = Settings.shared.timeZoneChanges.tzAtTime(date)
-		return Self.format(date)
+		formatter.timeZone = timeZoneChanges.tzAtTime(date)
+		return formatter.string(from: date)
 	}
 
 	/// Reads a `datetime-local` value as a ship wall clock and returns the real time the ship's clocks read it.
-	private static func parse(_ string: String?) throws -> Date? {
+	static func parse(_ string: String?, using timeZoneChanges: TimeZoneChangeSet = Settings.shared.timeZoneChanges) throws -> Date? {
 		guard let string, !string.isEmpty else {
 			return nil
 		}
-		guard let portTime = ShipTimeCoding.portTime(fromWallClock: string) else {
+		guard let portTime = ShipTimeCoding.portTime(fromWallClock: string, portTimeZone: timeZoneChanges.portZone) else {
 			throw Abort(.badRequest, reason: "Couldn't read '\(string)' as a date and time.")
 		}
-		return Settings.shared.timeZoneChanges.portTimeToDisplayTime(portTime)
+		return timeZoneChanges.portTimeToDisplayTime(portTime)
 	}
 
 	/// The configured daily report cutoff as a clock time, e.g. "5:00 PM".

@@ -98,10 +98,10 @@ struct SetInitialEventForums: AsyncMigration {
 			dateFormatter.dateFormat = format
 			return dateFormatter.string(from: time)
 		}
-		// Each end in the ship's timezone at that moment. Omit the end's day if it's the same as the start's.
-		let startDay = text(startTime, timeZoneChanges.tzAtTime(startTime), "E")
+		// Both times on the clocks the event starts on, so the end is the one Sched lists even if the clocks change during the event.
+		// Omit the end's day if it's the same as the start's.
 		let timeString = timeZoneChanges.timeRangeText(start: startTime, end: endTime) { time, zone, isEnd in
-			text(time, zone, isEnd && text(time, zone, "E") == startDay ? "h:mm a" : "E, h:mm a")
+			text(time, zone, isEnd && text(time, zone, "E") == text(startTime, zone, "E") ? "h:mm a" : "E, h:mm a")
 		}
 
 		let postText = """

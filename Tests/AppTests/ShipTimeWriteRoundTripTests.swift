@@ -89,22 +89,19 @@ struct ShipTimeWriteRoundTripTests {
 		}
 	}
 
-	private func content(start: Date, end: Date, kind: ShipTimeKind, zoneID: String? = nil, endZoneID: String? = nil) -> FezContentData {
+	private func content(start: Date, end: Date, kind: ShipTimeKind, zoneID: String? = nil) -> FezContentData {
 		var data = FezContentData(fezType: .personalEvent, title: "Dinner", info: "", startTime: start, endTime: end,
 				minCapacity: 0, maxCapacity: 0, initialUsers: [])
 		data.$startTime = kind
 		data.$endTime = kind
 		data.timeZoneID = zoneID
-		data.endTimeZoneID = endZoneID
 		return data
 	}
 
 	/// A wall clock request as a client sends it, decoded as the API decodes it (with this sailing's port timezone).
-	private func wallClockContent(start: String, end: String, zoneID: String? = nil, endZoneID: String? = nil,
-			_ fixture: SailingFixture) throws -> FezContentData {
+	private func wallClockContent(start: String, end: String, zoneID: String? = nil, _ fixture: SailingFixture) throws -> FezContentData {
 		var json = #"{"fezType":"personalEvent","title":"Dinner","info":"","startTime":"\#(start)","endTime":"\#(end)","minCapacity":0,"maxCapacity":0,"initialUsers":[]"#
 		if let zoneID { json += #","timeZoneID":"\#(zoneID)""# }
-		if let endZoneID { json += #","endTimeZoneID":"\#(endZoneID)""# }
 		let decoder = JSONDecoder()
 		decoder.userInfo[ShipTimeCoding.portTimeZoneKey] = fixture.portZone
 		let data = try decoder.decode(FezContentData.self, from: Data((json + "}").utf8))
@@ -115,20 +112,19 @@ struct ShipTimeWriteRoundTripTests {
 	/// What `client` posts for an item it shows at `shown`, at real time `now`.
 	private func post(_ client: Client, _ shown: (start: Date, end: Date), _ fixture: SailingFixture, _ set: TimeZoneChangeSet,
 			now: Date, _ clocks: WallClocks) throws -> FezContentData {
-		// What the API returns as `timeZoneID` and `endTimeZoneID`.
+		// What the API returns as `timeZoneID`. Both times are shown, and sent back, on the clocks at the start.
 		let startZone = set.tzAtTime(shown.start)
-		let endZone = set.tzAtTime(shown.end)
 		let startWall = clocks.string(shown.start, in: startZone)
 		let length = shown.end.timeIntervalSince(shown.start)
 		switch client {
 		case .wallClockWithZones:
-			return try wallClockContent(start: startWall, end: clocks.string(shown.end, in: endZone), zoneID: startZone.identifier,
-					endZoneID: endZone.identifier, fixture)
+			return try wallClockContent(start: startWall, end: clocks.string(shown.end, in: startZone), zoneID: startZone.identifier,
+					fixture)
 		case .webForm:
-			// The site adds the duration to the form's wall clock (as a port time) and sends the result as wall clocks.
+			// The site sends the form's wall clock, and the end as a wall clock on the clocks the item starts on.
 			let start = try #require(ShipTimeCoding.portTime(fromWallClock: startWall, portTimeZone: fixture.portZone))
-			let end = start.addingTimeInterval((length / 60).rounded() * 60)
-			return try wallClockContent(start: startWall, end: clocks.string(end, in: fixture.portZone), fixture)
+			let end = set.endWallClock(ofPortTime: start, length: (length / 60).rounded() * 60)
+			return try wallClockContent(start: startWall, end: try #require(ShipTimeCoding.wallClockString(from: end)), fixture)
 		case .instantInShipZoneNow:
 			let start = try #require(ShipTimeCoding.portTime(fromWallClock: startWall, portTimeZone: set.tzAtTime(now)))
 			return content(start: start, end: start.addingTimeInterval(length), kind: .instant)
@@ -280,9 +276,8 @@ struct ShipTimeWriteRoundTripTests {
 	func unknownZonesAreRejected() {
 		let fixture = SailingFixture.year(2027)
 		let start = fixture.portTime(day: 4, hour: 14)
-		for (zone, endZone) in [("Mars/Olympus_Mons", nil), (nil, "AST"), ("EST", nil), ("GMT-4", nil), ("America/New_York", "")]
-				as [(String?, String?)] {
-			let data = content(start: start, end: start.addingTimeInterval(3600), kind: .wallClock, zoneID: zone, endZoneID: endZone)
+		for zone in ["Mars/Olympus_Mons", "AST", "EST", "GMT-4", ""] {
+			let data = content(start: start, end: start.addingTimeInterval(3600), kind: .wallClock, zoneID: zone)
 			#expect(throws: (any Error).self) { try data.scheduleTimes(using: try fixture.changeSet()) }
 		}
 	}
@@ -292,18 +287,9 @@ struct ShipTimeWriteRoundTripTests {
 	func realZoneNamesAreAccepted(_ zoneID: String) throws {
 		let fixture = SailingFixture.year(2027)
 		let start = fixture.portTime(day: 4, hour: 14)
-		let data = content(start: start, end: start.addingTimeInterval(3600), kind: .wallClock, zoneID: zoneID, endZoneID: zoneID)
+		let data = content(start: start, end: start.addingTimeInterval(3600), kind: .wallClock, zoneID: zoneID)
 		let times = try data.scheduleTimes(using: try fixture.changeSet())
 		#expect(times.startTime == start)
-	}
-
-	/// Wall clocks 1:30 to 1:45 AM, but the start on the second pass and the end on the first: the end is before the start.
-	@Test
-	func zonesThatPutTheEndBeforeTheStartAreRejected() {
-		let fixture = SailingFixture.year(2027)
-		let data = content(start: fixture.portTime(day: 5, hour: 1, minute: 30), end: fixture.portTime(day: 5, hour: 1, minute: 45),
-				kind: .wallClock, zoneID: "America/New_York", endZoneID: "America/Puerto_Rico")
-		#expect(throws: (any Error).self) { try data.scheduleTimes(using: try fixture.changeSet()) }
 	}
 
 	/// A zone that isn't the ship's then doesn't pick a pass, and doesn't move anything.
@@ -312,8 +298,7 @@ struct ShipTimeWriteRoundTripTests {
 		let fixture = SailingFixture.year(2027)
 		let set = try fixture.changeSet()
 		let start = fixture.portTime(day: 4, hour: 14)
-		let data = content(start: start, end: start.addingTimeInterval(3600), kind: .wallClock, zoneID: "Asia/Tokyo",
-				endZoneID: "Europe/London")
+		let data = content(start: start, end: start.addingTimeInterval(3600), kind: .wallClock, zoneID: "Asia/Tokyo")
 		let times = try data.scheduleTimes(using: set)
 		#expect(times == FezScheduleTimes(startTime: start, startSecondPass: false, endTime: start.addingTimeInterval(3600)))
 	}
@@ -336,7 +321,7 @@ struct ShipTimeWriteRoundTripTests {
 	@Test
 	func zoneIDsInJSONPickThePass() throws {
 		let fixture = SailingFixture.year(2027)
-		let json = #"{"title":"Late game","description":"Cards","startTime":"2027-02-25T01:30","endTime":"2027-02-25T02:30","timeZoneID":"America/New_York","endTimeZoneID":"America/New_York","participants":[]}"#
+		let json = #"{"title":"Late game","description":"Cards","startTime":"2027-02-25T01:30","endTime":"2027-02-25T02:30","timeZoneID":"America/New_York","participants":[]}"#
 		let data = try ValidatingJSONDecoder().decode(PersonalEventContentData.self, from: Data(json.utf8))
 		#expect(data.timeZoneID == "America/New_York")
 		let stored = try FezContentData(privateEvent: data).scheduleTimes(using: try fixture.changeSet(), now: instant("2027-02-24T16:00:00Z"))
@@ -346,12 +331,13 @@ struct ShipTimeWriteRoundTripTests {
 		#expect(shown.end == instant("2027-02-25T07:30:00Z"))
 	}
 
-	/// 1:30 AM on the first pass (AST), lasting 45 minutes, ends at 1:15 AM on the second (EST): earlier on the clock than the start.
+	/// 1:30 AM on the first pass (AST), lasting 45 minutes, ends when the clocks read 1:15 AM on the second (EST). It's sent, as it's
+	/// shown, on the clocks it starts on: 1:30 to 2:15.
 	@Test
-	func anEndInTheSecondPassMayBeEarlierOnTheClockThanTheStart() throws {
+	func anEndIsOnTheClocksTheItemStartsOn() throws {
 		let fixture = SailingFixture.year(2027)
 		let set = try fixture.changeSet()
-		let json = #"{"title":"Late game","description":"Cards","startTime":"2027-02-25T01:30","endTime":"2027-02-25T01:15","timeZoneID":"America/Puerto_Rico","endTimeZoneID":"America/New_York","participants":[]}"#
+		let json = #"{"title":"Late game","description":"Cards","startTime":"2027-02-25T01:30","endTime":"2027-02-25T02:15","timeZoneID":"America/Puerto_Rico","participants":[]}"#
 		let data = try ValidatingJSONDecoder().decode(PersonalEventContentData.self, from: Data(json.utf8))
 		let stored = try FezContentData(privateEvent: data).scheduleTimes(using: set, now: instant("2027-02-24T16:00:00Z"))
 		#expect(stored.startSecondPass == false)
@@ -359,13 +345,9 @@ struct ShipTimeWriteRoundTripTests {
 		#expect(shown.start == instant("2027-02-25T05:30:00Z"))
 		#expect(shown.end == instant("2027-02-25T06:15:00Z"))
 
-		// With no end zone the same clocks are an end before the start.
-		let unzoned = #"{"title":"Late game","description":"Cards","startTime":"2027-02-25T01:30","endTime":"2027-02-25T01:15","participants":[]}"#
-		#expect(throws: (any Error).self) { try ValidatingJSONDecoder().decode(PersonalEventContentData.self, from: Data(unzoned.utf8)) }
-		// And an end that's still before the start once the zone has placed it is rejected, by the same rule.
-		let backwards = #"{"title":"Late game","description":"Cards","startTime":"2027-02-25T01:30","endTime":"2027-02-25T01:15","timeZoneID":"America/New_York","endTimeZoneID":"America/Puerto_Rico","participants":[]}"#
-		let backwardsData = try ValidatingJSONDecoder().decode(PersonalEventContentData.self, from: Data(backwards.utf8))
-		#expect(throws: (any Error).self) { try FezContentData(privateEvent: backwardsData).scheduleTimes(using: set, now: instant("2027-02-24T16:00:00Z")) }
+		// The clocks at the end, 1:15, are an end before the start.
+		let backwards = #"{"title":"Late game","description":"Cards","startTime":"2027-02-25T01:30","endTime":"2027-02-25T01:15","timeZoneID":"America/Puerto_Rico","participants":[]}"#
+		#expect(throws: (any Error).self) { try ValidatingJSONDecoder().decode(PersonalEventContentData.self, from: Data(backwards.utf8)) }
 	}
 
 	@Test

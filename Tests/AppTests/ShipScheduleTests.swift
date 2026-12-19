@@ -241,8 +241,9 @@ struct ShipScheduleTests {
 		#expect(lengths == hours)
 	}
 
-	/// Sched's "Set clocks forward one hour" item is listed inside the hour the ship skips, so it displays with no length, at the
-	/// moment the clocks change. The Day Planner still draws it, on the day it displays on.
+	/// Sched's "Set clocks forward one hour" item is listed inside the hour the ship skips. It displays at the moment the clocks
+	/// change, keeps its listed length, and the Day Planner draws it on the day it displays on. An item with no length at all is
+	/// still drawn, at the planner's minimum length.
 	@Test
 	func plannerKeepsTheClocksForwardItem() throws {
 		let fixture = SailingFixture.year(2022)
@@ -250,7 +251,8 @@ struct ShipScheduleTests {
 		let set = sailing.timeZoneChanges
 		let event = try #require(try fixture.schedule().first { $0.title == "Set clocks forward one hour" })
 		let times = set.portTimesToDisplayTimes(start: event.startTime, end: event.endTime)
-		#expect(times.start == times.end)
+		#expect(wallClock(times.start, in: set.tzAtTime(times.start)) == "2022-03-08 03:00")
+		#expect(times.end.timeIntervalSince(times.start) == event.endTime.timeIntervalSince(event.startTime))
 		func planned(start: Date, end: Date, day: Int) -> SitePrivateEventController.AppointmentVisualData? {
 			let item = SitePrivateEventController.AppointmentVisualData(cols: 1)
 			item.startTime = start
@@ -260,8 +262,10 @@ struct ShipScheduleTests {
 		}
 		let tuesday = try #require(planned(start: times.start, end: times.end, day: 3))
 		#expect(tuesday.startTime == times.start)
-		#expect(tuesday.endTime.timeIntervalSince(tuesday.startTime) == 20 * 60)
 		#expect(planned(start: times.start, end: times.end, day: 2) == nil)
+		let marker = try #require(planned(start: times.start, end: times.start, day: 3))
+		#expect(marker.endTime.timeIntervalSince(marker.startTime) == 20 * 60)
+		#expect(planned(start: times.start, end: times.start, day: 2) == nil)
 		// An item that ends as the day starts, or ends before it starts, still isn't drawn.
 		let dayStart = sailing.displayDayWindow(dayIndex: 3).lowerBound
 		#expect(planned(start: dayStart.addingTimeInterval(-600), end: dayStart, day: 3) == nil)

@@ -682,7 +682,7 @@ struct EventTimeTag: LeafTag {
 		let dateFormatter = DateFormatter()
 		dateFormatter.timeStyle = .short
 		dateFormatter.locale = Locale(identifier: "en_US")
-		// Each end in the ship's timezone at that moment, so an event that spans a clock change ends at the time the clocks will show.
+		// Both times on the clocks the event starts on, so the end is the one Sched lists even if the clocks change during the event.
 		let timeString = Settings.shared.timeZoneChanges.timeRangeText(start: startTime, end: endTime) { time, zone, isEnd in
 			dateFormatter.dateStyle = isEnd ? .none : .short
 			dateFormatter.timeZone = zone
@@ -705,7 +705,7 @@ struct FezTimeTag: LeafTag {
 		let endTime = Date(timeIntervalSince1970: endTimeDouble)
 		let dateFormatter = DateFormatter()
 		dateFormatter.locale = Locale(identifier: "en_US")
-		// Each end in the ship's timezone at that moment, so an LFG that spans a clock change ends at the time the clocks will show.
+		// Both times on the clocks the LFG starts on, like an event's.
 		let timeString = Settings.shared.timeZoneChanges.timeRangeText(start: startTime, end: endTime) { time, zone, isEnd in
 			dateFormatter.timeZone = zone
 			dateFormatter.setLocalizedDateFormatFromTemplate(isEnd ? "h:mm a" : "M/d, h:mm a")

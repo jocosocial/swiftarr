@@ -354,15 +354,13 @@ public struct EventData: Content {
 	var description: String
 	/// Starting time of the event
 	var startTime: Date
-	/// Ending time of the event.
+	/// Ending time of the event: `startTime` plus the length the schedule lists, even if the ship's clocks change during the event.
+	/// Show it in `timeZoneID`, like `startTime`, to get the end time the schedule lists.
 	var endTime: Date
 	/// The timezone that the ship is going to be in when the event occurs. Delivered as an abbreviation e.g. "EST".
 	var timeZone: String
 	/// The timezone ID that the ship is going to be in when the event occurs. Example: "America/New_York".
 	var timeZoneID: String
-	/// The timezone ID that the ship is going to be in when the event ends, which differs from `timeZoneID` if the ship changes timezones
-	/// during the event. Use it to show `endTime` as a ship wall clock.
-	var endTimeZoneID: String
 	/// The location of the event.
 	var location: String
 	/// The event category.
@@ -388,8 +386,7 @@ extension EventData {
 	/// The Performers field will be filled in if Performers are eager loaded using `.with(\.$performers)` or similar. Else it's [].
 	/// 
 	/// This initializer doesn't fill in the `shutternautData` optional sub-struct. This should only be filled in for Shutternaut members.
-	init(_ event: Event, isFavorite: Bool = false) throws {
-		let timeZoneChanges = Settings.shared.timeZoneChanges
+	init(_ event: Event, isFavorite: Bool = false, using timeZoneChanges: TimeZoneChangeSet = Settings.shared.timeZoneChanges) throws {
 		eventID = try event.requireID()
 		uid = event.uid
 		title = event.title
@@ -397,7 +394,6 @@ extension EventData {
 		(self.startTime, self.endTime) = timeZoneChanges.portTimesToDisplayTimes(start: event.startTime, end: event.endTime)
 		self.timeZone = timeZoneChanges.abbrevAtTime(self.startTime)
 		self.timeZoneID = timeZoneChanges.tzAtTime(self.startTime).identifier
-		self.endTimeZoneID = timeZoneChanges.tzAtTime(self.endTime).identifier
 		location = event.location
 		eventType = event.eventType.label
 		ageRating = event.ageRating
@@ -636,16 +632,13 @@ public struct FezContentData: Content {
 	/// the time of the request. Prefer the wall clock form.
 	@OptionalShipTime var startTime: Date?
 	/// The ending time for the fez. Must be the same form as `startTime`. The fez lasts as long as the difference between the two,
-	/// even if the ship's clocks change during it.
+	/// even if the ship's clocks change during it, so a wall clock end is on the clocks the fez starts on, as `FezData.endTime` is shown.
 	@OptionalShipTime var endTime: Date?
 	/// Optional. The IANA time zone identifier `startTime` was read in, such as `FezData.timeZoneID` for a time loaded from an existing
 	/// fez. In an hour the ship's clocks repeat (clocks go back from 2:00 to 1:00 AM), it says which time through the hour is meant.
 	/// Without it, a time in that hour means the first, unless that has already begun. With an instant, the instant's wall clock in
 	/// this zone is the ship time meant.
 	var timeZoneID: String?
-	/// Optional. The IANA time zone identifier a wall clock `endTime` was read in, such as `FezData.endTimeZoneID`. Places the end
-	/// exactly in an hour the clocks repeat; otherwise the fez keeps the length between the wall clocks.
-	var endTimeZoneID: String?
 	/// The location for the fez.
 	var location: String?
 	/// The minimum number of users needed for the fez.
@@ -688,7 +681,6 @@ extension FezContentData {
 		self._startTime.wallClock = privateEvent.startWallClock
 		self._endTime.wallClock = privateEvent.endWallClock
 		self.timeZoneID = privateEvent.timeZoneID
-		self.endTimeZoneID = privateEvent.endTimeZoneID
 	}
 }
 
@@ -713,7 +705,7 @@ extension FezContentData: RCFValidatable {
 			guard let endTime = endTime else {
 				throw Abort(.badRequest, reason: "if startTime is defined so must endTime")
 			}
-			try validateScheduleTimes(startTime: startTime, endTime: endTime, kinds: ($startTime, $endTime), endZoned: endTimeZoneID != nil)
+			try validateScheduleTimes(startTime: startTime, endTime: endTime, kinds: ($startTime, $endTime))
 		}
 		tester.validate(
 			!(createdByModerator == true && createdByTwitarrTeam == true),
@@ -725,6 +717,18 @@ extension FezContentData: RCFValidatable {
 			forKey: .createdByCommunitySupport,
 			or: "cannot create as @CommunitySupport and another account at the same time"
 		)
+	}
+}
+
+extension FezContentData {
+	/// Marks `startTime` and `endTime`, set as a port time and that port time plus the item's length, to be sent as ship wall clocks.
+	/// For a form that takes a ship wall clock start and a length.
+	mutating func sendTimesAsWallClocks(using timeZoneChanges: TimeZoneChangeSet = Settings.shared.timeZoneChanges) {
+		$startTime = .wallClock
+		$endTime = .wallClock
+		if let startTime, let endTime {
+			_endTime.wallClock = timeZoneChanges.endWallClock(ofPortTime: startTime, length: endTime.timeIntervalSince(startTime))
+		}
 	}
 }
 
@@ -747,14 +751,13 @@ extension FezContentData {
 	///   else, on an update that keeps the start, the pass the item was already on (`existing`); else the first pass, unless that has
 	///   already begun at `now`, in which case the second.
 	/// - The end keeps the length the client sent, the difference between the posted end and start, so a one-hour item lasts an hour
-	///   even if the clocks change during it. A wall clock end with an `endTimeZoneID` is placed exactly instead.
+	///   even if the clocks change during it.
 	func scheduleTimes(using timeZoneChanges: TimeZoneChangeSet, now: Date = Date(),
 			existing: (startTime: Date, secondPass: Bool)? = nil) throws -> FezScheduleTimes {
 		if startTime != nil, endTime != nil, $startTime != $endTime {
 			throw Abort(.badRequest, reason: "startTime and endTime must both be wall clock times or both be instants")
 		}
 		let startZone = try timeZoneID.map { try Self.zone(named: $0, field: "timeZoneID") }
-		let endZone = try endTimeZoneID.map { try Self.zone(named: $0, field: "endTimeZoneID") }
 		guard let postedStart = startTime else {
 			let stored = $endTime == .wallClock ? endTime : timeZoneChanges.serverTimeToPortTime(endTime, now: now)
 			return FezScheduleTimes(startTime: nil, startSecondPass: false, endTime: stored)
@@ -804,13 +807,23 @@ extension FezContentData {
 			return FezScheduleTimes(startTime: stored, startSecondPass: secondPass, endTime: nil)
 		}
 		var length = postedEnd.timeIntervalSince(postedStart)
-		// Read the end's wall clock as sent (the port timezone may not have that wall clock, if it changes DST the same night), in the
-		// zone the client gave. It places the end if the ship is on that zone's offset then.
-		if isWallClock, let endZone,
-				let placedEnd = _endTime.wallClock.flatMap({ ShipTimeCoding.instant(of: $0, in: endZone) })
-					?? Optional(timeZoneChanges.instant(ofPortTime: postedEnd, in: endZone)),
-				timeZoneChanges.tzAtTime(placedEnd).secondsFromGMT(for: placedEnd) == endZone.secondsFromGMT(for: placedEnd) {
-			length = placedEnd.timeIntervalSince(timeZoneChanges.portTimeToDisplayTime(stored, secondPass: secondPass))
+		// Wall clocks as sent are both on the clocks the item starts on (clients show both times in `FezData.timeZoneID`), so the length
+		// is the real time between them in the ship's timezone at the start. The difference between the port times they decoded to is
+		// wrong when the port timezone changes DST between them and the ship's doesn't, or the other way round.
+		if isWallClock, let startWall = _startTime.wallClock, let endWall = _endTime.wallClock {
+			let displayStart = timeZoneChanges.portTimeToDisplayTime(stored, secondPass: secondPass)
+			let zone = timeZoneChanges.tzAtTime(displayStart)
+			if var zonedStart = ShipTimeCoding.instant(of: startWall, in: zone), var zonedEnd = ShipTimeCoding.instant(of: endWall, in: zone) {
+				// In an hour that zone itself repeats, the calendar gives the first pass.
+				if secondPass {
+					zonedStart = displayStart
+				}
+				let repeated = TimeInterval(zone.secondsFromGMT(for: zonedEnd) - zone.secondsFromGMT(for: zonedStart))
+				if zonedEnd < zonedStart, repeated > 0 {
+					zonedEnd += repeated
+				}
+				length = zonedEnd.timeIntervalSince(zonedStart)
+			}
 		}
 		guard length >= 0 else {
 			throw Abort(.badRequest, reason: "endTime cannot be before startTime")
@@ -835,14 +848,9 @@ extension FezContentData {
 }
 
 /// Checks the start and end of a schedule item posted by a client. For wall clock times, compares wall clocks.
-/// A wall clock end with an `endTimeZoneID` can be earlier on the clock than its start (it's in the second pass of an hour the clocks
-/// repeat), so its order and length are checked in `FezContentData.scheduleTimes`, once the zone has placed it.
-fileprivate func validateScheduleTimes(startTime: Date, endTime: Date, kinds: (ShipTimeKind, ShipTimeKind), endZoned: Bool) throws {
+fileprivate func validateScheduleTimes(startTime: Date, endTime: Date, kinds: (ShipTimeKind, ShipTimeKind)) throws {
 	guard kinds.0 == kinds.1 else {
 		throw Abort(.badRequest, reason: "startTime and endTime must both be wall clock times or both be instants")
-	}
-	if kinds.1 == .wallClock && endZoned {
-		return
 	}
 	let timeInterval = endTime.timeIntervalSince(startTime)
 	guard timeInterval >= 0 else {
@@ -902,16 +910,14 @@ public struct FezData: Content, ResponseEncodable {
 	var info: String
 	/// The starting time of the fez.
 	var startTime: Date?
-	/// The ending time of the fez. If startTime specified, no more than 24 hours after
-	/// the startTime since per Chall that makes iCal export get weird.
+	/// The ending time of the fez: `startTime` plus its length, even if the ship's clocks change during it. Show it in `timeZoneID`,
+	/// like `startTime`. If startTime specified, no more than 24 hours after the startTime since per Chall that makes iCal export
+	/// get weird.
 	var endTime: Date?
 	/// The 3 letter abbreviation for the active time zone at the time and place where the fez is happening.
 	var timeZone: String?
 	/// The timezone ID that the ship is going to be in when the fez occurs. Example: "America/New_York".
 	var timeZoneID: String?
-	/// The timezone ID that the ship is going to be in when the fez ends, which differs from `timeZoneID` if the ship changes timezones
-	/// during the fez. Use it to show `endTime` as a ship wall clock. Nil if there's no `endTime`.
-	var endTimeZoneID: String?
 	/// The location for the fez.
 	var location: String?
 	/// How many users are currently members of the fez. Can be larger than maxParticipants; which indicates a waitlist.
@@ -965,7 +971,6 @@ extension FezData {
 		(self.startTime, self.endTime) = ScheduleDisplayTimes.displayTimes(of: fez, using: Settings.shared.timeZoneChanges)
 		self.timeZone = self.startTime == nil ? nil : Settings.shared.timeZoneChanges.abbrevAtTime(self.startTime)
 		self.timeZoneID = self.startTime == nil ? nil : Settings.shared.timeZoneChanges.tzAtTime(self.startTime).identifier
-		self.endTimeZoneID = self.endTime == nil ? nil : Settings.shared.timeZoneChanges.tzAtTime(self.endTime).identifier
 		self.location = showContent ? fez.location : underReviewText
 		self.lastModificationTime = fez.updatedAt ?? Date()
 		self.participantCount = fez.participantArray.count
@@ -3516,16 +3521,13 @@ public struct PersonalEventData: Content {
 	var description: String?
 	/// Starting time of the personal event
 	var startTime: Date
-	/// Ending time of the personal event. No more than 24 hours after
-	/// the startTime since per Chall that makes iCal export get weird.
+	/// Ending time of the personal event: `startTime` plus its length, even if the ship's clocks change during it. Show it in
+	/// `timeZoneID`, like `startTime`. No more than 24 hours after the startTime since per Chall that makes iCal export get weird.
 	var endTime: Date
 	/// The timezone that the ship is going to be in when the personal event occurs. Delivered as an abbreviation e.g. "EST".
 	var timeZone: String
 	/// The timezone ID that the ship is going to be in when the personal event occurs. Example: "America/New_York".
 	var timeZoneID: String
-	/// The timezone ID that the ship is going to be in when the personal event ends, which differs from `timeZoneID` if the ship changes
-	/// timezones during the event. Use it to show `endTime` as a ship wall clock.
-	var endTimeZoneID: String
 	/// The location of the personal event.
 	var location: String?
 	/// The last time data for this personal event was modified.
@@ -3550,7 +3552,6 @@ extension PersonalEventData {
 		self.endTime = times.end ?? self.startTime
 		self.timeZone = timeZoneChanges.abbrevAtTime(self.startTime)
 		self.timeZoneID = timeZoneChanges.tzAtTime(self.startTime).identifier
-		self.endTimeZoneID = timeZoneChanges.tzAtTime(self.endTime).identifier
 		self.location = personalEvent.location
 		self.lastUpdateTime = personalEvent.updatedAt ?? Date()
 		self.owner = ownerHeader
@@ -3570,7 +3571,6 @@ extension PersonalEventData {
 		self.endTime = endTime
 		self.timeZone = timeZoneChanges.abbrevAtTime(self.startTime)
 		self.timeZoneID = timeZoneChanges.tzAtTime(self.startTime).identifier
-		self.endTimeZoneID = timeZoneChanges.tzAtTime(self.endTime).identifier
 		self.location = lfg.location
 		self.lastUpdateTime = lfg.lastModificationTime
 		self.owner = lfg.owner
@@ -3597,8 +3597,6 @@ public struct PersonalEventContentData: Content {
 	@ShipTime var endTime: Date
 	/// Optional. The IANA time zone identifier `startTime` was read in; see `FezContentData.timeZoneID`.
 	var timeZoneID: String?
-	/// Optional. The IANA time zone identifier a wall clock `endTime` was read in; see `FezContentData.endTimeZoneID`.
-	var endTimeZoneID: String?
 	/// The location for the PersonalEvent.
 	var location: String?
 	/// Users that have been invited to this PersonalEvent.
@@ -3617,6 +3615,6 @@ extension PersonalEventContentData: RCFValidatable {
 		let tester = try decoder.validator(keyedBy: CodingKeys.self)
 		tester.validate(title.count >= 2, forKey: .title, or: "title field has a 2 character minimum")
 		tester.validate(title.count <= 100, forKey: .title, or: "title field has a 100 character limit")
-		try validateScheduleTimes(startTime: startTime, endTime: endTime, kinds: ($startTime, $endTime), endZoned: endTimeZoneID != nil)
+		try validateScheduleTimes(startTime: startTime, endTime: endTime, kinds: ($startTime, $endTime))
 	}
 }

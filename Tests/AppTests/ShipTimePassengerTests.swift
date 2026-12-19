@@ -76,9 +76,11 @@ struct ShipTimePassengerTests {
 		let data = set.portTimesToDisplayTimes(start: event.startTime, end: event.endTime)
 		#expect(data.start == instant("2027-02-25T05:30:00Z"))
 		#expect(shipClock(data.start, set) == "2027-02-25 01:30 GMT-4")
-		// It ends at 2:30 on the clocks, which comes two real hours later because 1:00 to 2:00 happens twice in between.
-		#expect(shipClock(data.end, set) == "2027-02-25 02:30 GMT-5")
-		#expect(data.end.timeIntervalSince(data.start) == 2 * 3600)
+		// It's listed as an hour long, so it lasts an hour: it ends at 2:30 on the clocks it started on, which have gone back to
+		// 1:30 by then.
+		#expect(data.end.timeIntervalSince(data.start) == 3600)
+		#expect(shipClock(data.end, set) == "2027-02-25 01:30 GMT-5")
+		#expect(wallClock(data.end, in: set.tzAtTime(data.start)) == "2027-02-25 02:30")
 	}
 
 	/// A passenger who follows the 1:30 AM show gets one reminder, ten minutes before the show really starts, not one on each pass.
@@ -252,19 +254,25 @@ struct ShipTimePassengerTests {
 
 	// MARK: - Sched's venue hours
 
-	/// Every Sched event in every year ends at the wall clock Sched lists, on the ship's clocks then, whether or not the clocks change
-	/// during it (except an end in an hour the clocks skip, which moves forward like any time there). Most long Sched items are venue
-	/// hours, like 2022's Nighttime Quiet Zone until 3:00 AM on both change nights.
+	/// Every Sched event in every year lasts as long as Sched lists, whether or not the clocks change during it. Sched is the source
+	/// of truth for an event's length. So read on the clocks the event starts on, which is how it's shown, its end is the end time
+	/// Sched lists: 2022's Nighttime Quiet Zone still reads "until 3:00 AM" on both change nights.
 	@Test(arguments: SailingFixture.all)
-	func schedEventsEndAtTheirListedClockTime(_ fixture: SailingFixture) throws {
+	func schedEventsKeepTheirListedLength(_ fixture: SailingFixture) throws {
 		let set = try fixture.changeSet()
 		var spanningAChange = 0
 		for event in try fixture.schedule() {
 			let shown = ScheduleDisplayTimes.displayTimes(of: event, using: set)
-			guard !set.occurrences(ofPortTime: event.endTime).isEmpty, event.endTime >= event.startTime else { continue }
-			#expect(wallClock(shown.end, in: set.tzAtTime(shown.end)) == wallClock(event.endTime, in: fixture.portZone),
-					"\(fixture.year): \(event.title)")
-			if set.tzAtTime(shown.start).secondsFromGMT(for: shown.start) != set.tzAtTime(shown.end).secondsFromGMT(for: shown.end) {
+			guard event.endTime >= event.startTime else { continue }
+			#expect(shown.end.timeIntervalSince(shown.start) == event.endTime.timeIntervalSince(event.startTime), "\(fixture.year): \(event.title)")
+			// A start in an hour the clocks skip moves forward, and its end with it. If the port timezone's own offset changes during
+			// the event, the listed end isn't the start plus the length on any one clock.
+			let startZone = set.tzAtTime(shown.start)
+			if !set.occurrences(ofPortTime: event.startTime).isEmpty,
+					fixture.portZone.secondsFromGMT(for: event.startTime) == fixture.portZone.secondsFromGMT(for: event.endTime) {
+				#expect(wallClock(shown.end, in: startZone) == wallClock(event.endTime, in: fixture.portZone), "\(fixture.year): \(event.title)")
+			}
+			if startZone.secondsFromGMT(for: shown.start) != set.tzAtTime(shown.end).secondsFromGMT(for: shown.end) {
 				spanningAChange += 1
 			}
 		}

@@ -7,7 +7,7 @@ import Vapor
 /// They're derived data. Model middleware sets them on every save, and `refresh` recomputes them all at startup and whenever the time
 /// zone table is reloaded, so they never outlive the table they were computed from.
 enum ScheduleDisplayTimes {
-	/// The display times for a Sched event. It ends at its listed clock time; see `TimeZoneChangeSet.portTimesToDisplayTimes`.
+	/// The display times for a Sched event. It keeps its listed length; see `TimeZoneChangeSet.portTimesToDisplayTimes`.
 	static func displayTimes(of event: Event, using timeZoneChanges: TimeZoneChangeSet) -> (start: Date, end: Date) {
 		timeZoneChanges.portTimesToDisplayTimes(start: event.startTime, end: event.endTime)
 	}

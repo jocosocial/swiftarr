@@ -207,17 +207,17 @@ struct TimeZoneTransitionTests {
 		#expect(set.portTimeToDisplayTime(fixture.portTime(day: 4, hour: 2)) == instant("2022-03-09T07:00:00Z"))
 	}
 
-	/// A span of time reads as ship wall clocks at each end: one offset label when it doesn't change, one per end when it does.
+	/// A span of time reads on the clocks the ship has at its start, with that one offset label, even if they change before it ends.
 	@Test(arguments: [
 		(2027, "2027-02-24T13:30:00Z", "2027-02-24T14:30:00Z", "9:30 AM - 10:30 AM GMT-4"),
-		// Across clocks back: ends at 1:10 AM on the new clocks, forty minutes after it started.
-		(2027, "2027-02-25T05:30:00Z", "2027-02-25T06:10:00Z", "1:30 AM GMT-4 - 1:10 AM GMT-5"),
-		// Across clocks forward.
-		(2027, "2027-02-23T06:30:00Z", "2027-02-23T07:30:00Z", "1:30 AM GMT-5 - 3:30 AM GMT-4"),
-		// The zone changes (Puerto Rico to Tortola) but the offset doesn't, so there's one label.
+		// Across clocks back: forty minutes after it started, though the new clocks read 1:10 AM.
+		(2027, "2027-02-25T05:30:00Z", "2027-02-25T06:10:00Z", "1:30 AM - 2:10 AM GMT-4"),
+		// Across clocks forward: an hour after it started, though the new clocks read 3:30 AM.
+		(2027, "2027-02-23T06:30:00Z", "2027-02-23T07:30:00Z", "1:30 AM - 2:30 AM GMT-5"),
+		// The zone changes (Puerto Rico to Tortola) but the offset doesn't.
 		(2023, "2023-03-09T05:30:00Z", "2023-03-09T06:30:00Z", "1:30 AM - 2:30 AM GMT-4"),
 	])
-	func timeRangesAreLabeledByOffset(_ year: Int, _ start: String, _ end: String, _ expected: String) throws {
+	func timeRangesReadOnTheStartingClocks(_ year: Int, _ start: String, _ end: String, _ expected: String) throws {
 		let set = try SailingFixture.year(year).changeSet()
 		let formatter = DateFormatter()
 		formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -227,5 +227,50 @@ struct TimeZoneTransitionTests {
 			return formatter.string(from: time)
 		}
 		#expect(text == expected)
+	}
+
+	/// A Sched event keeps its listed length across a clock change, so read on the clocks it started on (`timeZoneID`), its end is
+	/// the end time Sched lists.
+	@Test(arguments: [
+		// Thursday 1:55 to 2:00 AM, the clocks-back marker: 5 minutes, not 65.
+		(5, 1, 55, 2, 0, "America/Puerto_Rico", "2027-02-25T05:55:00Z", "2027-02-25T06:00:00Z", "2027-02-25 02:00"),
+		// Wednesday 11:30 PM to 2:30 AM across clocks back: 3 hours.
+		(4, 23, 30, 26, 30, "America/Puerto_Rico", "2027-02-25T03:30:00Z", "2027-02-25T06:30:00Z", "2027-02-25 02:30"),
+		// Tuesday 1:30 to 3:30 AM across clocks forward: 2 hours, ending when the new clocks read 4:30.
+		(3, 1, 30, 3, 30, "America/New_York", "2027-02-23T06:30:00Z", "2027-02-23T08:30:00Z", "2027-02-23 03:30"),
+		// Tuesday 2:00 to 2:05 AM, inside the skipped hour: moved to 3:00, still 5 minutes.
+		(3, 2, 0, 2, 5, "America/Puerto_Rico", "2027-02-23T07:00:00Z", "2027-02-23T07:05:00Z", "2027-02-23 03:05"),
+		(4, 14, 0, 15, 0, "America/Puerto_Rico", "2027-02-24T18:00:00Z", "2027-02-24T19:00:00Z", "2027-02-24 15:00"),
+	])
+	func eventsKeepTheirListedLength(_ day: Int, _ startHour: Int, _ startMinute: Int, _ endHour: Int, _ endMinute: Int, _ zoneID: String,
+			_ start: String, _ end: String, _ listedEnd: String) throws {
+		let fixture = SailingFixture.year(2027)
+		let set = try fixture.changeSet()
+		let storedStart = fixture.portTime(day: day, hour: startHour, minute: startMinute)
+		let storedEnd = fixture.portTime(day: day + endHour / 24, hour: endHour % 24, minute: endMinute)
+		let event = Event(startTime: storedStart, endTime: storedEnd, title: "Late show", description: "", location: "Main Stage",
+				eventType: .general, uid: "length-test")
+		event.id = UUID()
+		let data = try EventData(event, using: set)
+		#expect(data.startTime == instant(start))
+		#expect(data.endTime == instant(end))
+		#expect(data.timeZoneID == zoneID)
+		#expect(data.endTime.timeIntervalSince(data.startTime) == storedEnd.timeIntervalSince(storedStart))
+		#expect(wallClock(data.endTime, in: try #require(TimeZone(identifier: data.timeZoneID))) == listedEnd)
+	}
+
+	/// The daily report form's `datetime-local` values are ship wall clocks on the day they name, whatever zone the ship is in when
+	/// the form is used, and a value read back is the one that was shown.
+	@Test(arguments: [
+		("2027-02-21T17:00", "2027-02-21T22:00:00Z"),	// EST day
+		("2027-02-24T17:00", "2027-02-24T21:00:00Z"),	// AST day
+		("2027-02-26T17:00", "2027-02-26T22:00:00Z"),	// EST again
+	])
+	func dailyReportFormTimesAreShipTimeOnTheirOwnDay(_ wallClock: String, _ real: String) throws {
+		let set = try SailingFixture.year(2027).changeSet()
+		#expect(try SiteDailyReportController.parse(wallClock, using: set) == instant(real))
+		#expect(SiteDailyReportController.format(instant(real), using: set) == wallClock)
+		#expect(try SiteDailyReportController.parse(nil, using: set) == nil)
+		#expect(throws: (any Error).self) { try SiteDailyReportController.parse("yesterday", using: set) }
 	}
 }

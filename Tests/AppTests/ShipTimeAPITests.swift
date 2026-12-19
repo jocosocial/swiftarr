@@ -27,14 +27,13 @@ extension SharedAppTests {
 		return headers
 	}
 
-	private func lfgJSON(start: String, end: String, zone: String? = nil, endZone: String? = nil) -> String {
+	private func lfgJSON(start: String, end: String, zone: String? = nil) -> String {
 		var json = #"{"fezType":"activity","title":"Shuffleboard","info":"Deck 9","location":"Lido","startTime":"\#(start)","endTime":"\#(end)","minCapacity":2,"maxCapacity":8,"initialUsers":[]"#
 		if let zone { json += #","timeZoneID":"\#(zone)""# }
-		if let endZone { json += #","endTimeZoneID":"\#(endZone)""# }
 		return json + "}"
 	}
 
-	/// Posting wall clocks with the zone IDs a client got from the API stores the LFG with its display times, and returns them.
+	/// Posting wall clocks with the zone ID a client got from the API stores the LFG with its display times, and returns them.
 	@Test
 	func createStoresAndReturnsTheDisplayTimes() async throws {
 		try await withApp { app in
@@ -44,7 +43,7 @@ extension SharedAppTests {
 			let zone = set.tzAtTime(set.portTimeToDisplayTime(stored)).identifier
 			var created: FezData?
 			try await app.test(.POST, "/api/v3/fez/create", headers: bearer(token),
-					body: ByteBuffer(string: lfgJSON(start: "2027-01-15T14:00", end: "2027-01-15T15:30", zone: zone, endZone: zone))) { res async throws in
+					body: ByteBuffer(string: lfgJSON(start: "2027-01-15T14:00", end: "2027-01-15T15:30", zone: zone))) { res async throws in
 				#expect(res.status == .created || res.status == .ok, "\(res.body.string)")
 				created = try res.content.decode(FezData.self)
 			}
@@ -61,7 +60,7 @@ extension SharedAppTests {
 			// Saving it back unchanged leaves everything where it was.
 			var updated: FezData?
 			try await app.test(.POST, "/api/v3/fez/\(fez.fezID)/update", headers: bearer(token),
-					body: ByteBuffer(string: lfgJSON(start: "2027-01-15T14:00", end: "2027-01-15T15:30", zone: zone, endZone: zone))) { res async throws in
+					body: ByteBuffer(string: lfgJSON(start: "2027-01-15T14:00", end: "2027-01-15T15:30", zone: zone))) { res async throws in
 				#expect(res.status == .ok, "\(res.body.string)")
 				updated = try res.content.decode(FezData.self)
 			}
