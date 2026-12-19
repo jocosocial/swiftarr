@@ -84,6 +84,10 @@ jobs:
       DATABASE_PASSWORD: password
       REDIS_HOSTNAME: redis
       REDIS_PORT: 6379
+      # Swift Testing runs every test in parallel, which oversubscribes the runner's few CPUs. Connection waits are
+      # then scheduling delays rather than stuck connections, so allow longer than the production defaults.
+      DATABASE_TIMEOUT: 30
+      REDIS_TIMEOUT: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4

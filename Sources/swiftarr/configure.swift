@@ -291,16 +291,25 @@ struct SwiftarrConfigurator {
 		// configure PostgreSQL connection
 		// note: environment variable nomenclature is vapor.cloud compatible
 
-		// Specify a database connection timeout in case we find ourselves stuck on a slow laptop.
-		var databaseTimeout = TimeAmount.seconds(10)
-		if let timeoutStr = Environment.get("DATABASE_TIMEOUT") {
-			if let timeoutValue = Int64(timeoutStr) {
-				databaseTimeout = TimeAmount.seconds(timeoutValue)
+		// Reads a timeout in whole seconds from the environment, falling back to `defaultSeconds`.
+		func timeoutFromEnvironment(_ key: String, defaultSeconds: Int) -> TimeAmount {
+			var seconds = defaultSeconds
+			if let timeoutStr = Environment.get(key) {
+				if let timeoutValue = Int(timeoutStr) {
+					seconds = timeoutValue
+				}
+				else {
+					configLog.warning("Unable to parse \(key) value from environment.")
+				}
 			}
-			else {
-				configLog.warning("Unable to parse database timeout value from environment.")
-			}
+			// NIO's TimeAmount.seconds() only accepts Int64.
+			return .seconds(Int64(seconds))
 		}
+
+		// Specify a database connection timeout in case we find ourselves stuck on a slow laptop.
+		let databaseTimeout = timeoutFromEnvironment("DATABASE_TIMEOUT", defaultSeconds: 10)
+		// How long to wait for a free Redis connection from the pool.
+		let redisTimeout = timeoutFromEnvironment("REDIS_TIMEOUT", defaultSeconds: 2)
 
 		// We might want '.require' instead of '.prefer' for deployment, may want to enforce cert validation, and may
 		// want a minimumTLSVersion requirement, but I don't know enough about the deployment setup to be sure.
@@ -362,8 +371,8 @@ struct SwiftarrConfigurator {
 			// Occasionally caused beneign errors in the log such as:
 			// RedisConnectionPoolError(baseError: RediStack.RedisConnectionPoolError.BaseError.timedOutWaitingForConnection)
 			// Commentary in the Vapor Discord seems to agree. Someone there was setting the value to
-			// .seconds(60), which IMO feels "high". So lets bump up but not too much up eh?
-			connectionRetryTimeout: .seconds(2)
+			// .seconds(60), which IMO feels "high". So lets bump up but not too much up eh? (REDIS_TIMEOUT, default 2s)
+			connectionRetryTimeout: redisTimeout
 		)
 
 		var redisConfig: RedisConfiguration
