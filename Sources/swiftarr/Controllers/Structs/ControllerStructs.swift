@@ -360,6 +360,9 @@ public struct EventData: Content {
 	var timeZone: String
 	/// The timezone ID that the ship is going to be in when the event occurs. Example: "America/New_York".
 	var timeZoneID: String
+	/// The timezone ID that the ship is going to be in when the event ends, which differs from `timeZoneID` if the ship changes timezones
+	/// during the event. Use it to show `endTime` as a ship wall clock.
+	var endTimeZoneID: String
 	/// The location of the event.
 	var location: String
 	/// The event category.
@@ -394,6 +397,7 @@ extension EventData {
 		(self.startTime, self.endTime) = timeZoneChanges.portTimesToDisplayTimes(start: event.startTime, end: event.endTime)
 		self.timeZone = timeZoneChanges.abbrevAtTime(self.startTime)
 		self.timeZoneID = timeZoneChanges.tzAtTime(self.startTime).identifier
+		self.endTimeZoneID = timeZoneChanges.tzAtTime(self.endTime).identifier
 		location = event.location
 		eventType = event.eventType.label
 		ageRating = event.ageRating

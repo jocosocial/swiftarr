@@ -89,25 +89,20 @@ struct SetInitialEventForums: AsyncMigration {
 	/// - Returns: A string suitable for adding to a ForumPost, describing the event.
 	static func buildEventPostText(_ event: Event) -> String {
 		let timeZoneChanges = Settings.shared.timeZoneChanges
-		let startTime = timeZoneChanges.portTimeToDisplayTime(event.startTime)
-		let endTime = timeZoneChanges.portTimeToDisplayTime(event.endTime)
+		let (startTime, endTime) = timeZoneChanges.portTimesToDisplayTimes(start: event.startTime, end: event.endTime)
 
 		let dateFormatter = DateFormatter()
-		dateFormatter.dateFormat = "E, h:mm a"
 		dateFormatter.locale = Locale(identifier: "en_US")
-		let zone = timeZoneChanges.tzAtTime(startTime)
-		dateFormatter.timeZone = zone
-		var timeString = dateFormatter.string(from: startTime)
-
-		// Omit endTime date if same as startTime
-		dateFormatter.dateFormat = "E"
-		if dateFormatter.string(from: startTime) == dateFormatter.string(from: endTime) {
-			dateFormatter.dateFormat = "h:mm a"
+		func text(_ time: Date, _ zone: TimeZone, _ format: String) -> String {
+			dateFormatter.timeZone = zone
+			dateFormatter.dateFormat = format
+			return dateFormatter.string(from: time)
 		}
-		else {
-			dateFormatter.dateFormat = "E, h:mm a"
+		// Each end in the ship's timezone at that moment. Omit the end's day if it's the same as the start's.
+		let startDay = text(startTime, timeZoneChanges.tzAtTime(startTime), "E")
+		let timeString = timeZoneChanges.timeRangeText(start: startTime, end: endTime) { time, zone, isEnd in
+			text(time, zone, isEnd && text(time, zone, "E") == startDay ? "h:mm a" : "E, h:mm a")
 		}
-		timeString.append(" - \(dateFormatter.string(from: endTime)) \(zone.gmtOffsetLabel(for: startTime))")
 
 		let postText = """
 							\(event.title)

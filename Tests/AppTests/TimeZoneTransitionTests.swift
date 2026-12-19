@@ -206,4 +206,26 @@ struct TimeZoneTransitionTests {
 		#expect(set.portTimeToDisplayTime(fixture.portTime(day: 4, hour: 1, minute: 30)) == instant("2022-03-09T05:30:00Z"))
 		#expect(set.portTimeToDisplayTime(fixture.portTime(day: 4, hour: 2)) == instant("2022-03-09T07:00:00Z"))
 	}
+
+	/// A span of time reads as ship wall clocks at each end: one offset label when it doesn't change, one per end when it does.
+	@Test(arguments: [
+		(2027, "2027-02-24T13:30:00Z", "2027-02-24T14:30:00Z", "9:30 AM - 10:30 AM GMT-4"),
+		// Across clocks back: ends at 1:10 AM on the new clocks, forty minutes after it started.
+		(2027, "2027-02-25T05:30:00Z", "2027-02-25T06:10:00Z", "1:30 AM GMT-4 - 1:10 AM GMT-5"),
+		// Across clocks forward.
+		(2027, "2027-02-23T06:30:00Z", "2027-02-23T07:30:00Z", "1:30 AM GMT-5 - 3:30 AM GMT-4"),
+		// The zone changes (Puerto Rico to Tortola) but the offset doesn't, so there's one label.
+		(2023, "2023-03-09T05:30:00Z", "2023-03-09T06:30:00Z", "1:30 AM - 2:30 AM GMT-4"),
+	])
+	func timeRangesAreLabeledByOffset(_ year: Int, _ start: String, _ end: String, _ expected: String) throws {
+		let set = try SailingFixture.year(year).changeSet()
+		let formatter = DateFormatter()
+		formatter.locale = Locale(identifier: "en_US_POSIX")
+		formatter.dateFormat = "h:mm a"
+		let text = set.timeRangeText(start: instant(start), end: instant(end)) { time, zone, _ in
+			formatter.timeZone = zone
+			return formatter.string(from: time)
+		}
+		#expect(text == expected)
+	}
 }

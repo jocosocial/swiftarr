@@ -462,3 +462,8 @@ additive; the existing count fields are unchanged and are now derived from these
 - `AnnouncementCreateData.displayUntil` is now read as a real instant, or accepts a ship wall clock like `FezContentData.startTime`.
 - `ClientSettingsData.portTimeZoneAbbrev` and `portTimeZoneOffset` are now for embarkation day.
 - `ClientSettingsData` gains `dayBoundaryHour`, the hour (0-23, ship time) at which the `day`, `cruiseday` and `date` filters start and end a cruise day.
+
+## Dec 18, 2026
+
+- `EventData` gains `endTimeZoneID`, the zone the ship is in when the event ends.
+- `FezContentData` and `PersonalEventContentData` `timeZoneID`/`endTimeZoneID` accept any IANA region name (`Asia/Kolkata`, `Etc/UTC`), not only the ones Foundation lists.

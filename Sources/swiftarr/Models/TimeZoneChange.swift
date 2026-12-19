@@ -194,6 +194,20 @@ struct TimeZoneChangeSet : Codable {
 		return tzAtTime(actualTime).gmtOffsetLabel(for: actualTime)
 	}
 
+	/// Describes a span of real time as ship wall clocks, each end read in the ship's timezone at that moment, labeled with the UTC offset:
+	/// "9:30 AM - 10:30 AM GMT-4". If the ship's offset changes during the span each end gets its own label,
+	/// "1:30 AM GMT-4 - 1:10 AM GMT-5", so the end is what the ship's clocks will read then. `format` turns a time into text in the
+	/// given zone; `isEnd` lets it shorten the end.
+	func timeRangeText(start: Date, end: Date, format: (_ time: Date, _ zone: TimeZone, _ isEnd: Bool) -> String) -> String {
+		let startZone = tzAtTime(start)
+		let endZone = tzAtTime(end)
+		let startLabel = startZone.gmtOffsetLabel(for: start)
+		let endLabel = endZone.gmtOffsetLabel(for: end)
+		let startText = format(start, startZone, false)
+		let endText = format(end, endZone, true)
+		return startLabel == endLabel ? "\(startText) - \(endText) \(endLabel)" : "\(startText) \(startLabel) - \(endText) \(endLabel)"
+	}
+
 	// Twitarr often has to deal with Date objects that actually attempt to specify a 'floating local time', e.g. `March 10, 2:00 PM`
 	// in whatever the local timezone is on March 10th. However, we store dates as Date() objects, which are just Doubles and don't
 	// support a floating local time concept. And no, we're not going to switch to storing "20220310T1400" strings, that's a recipe

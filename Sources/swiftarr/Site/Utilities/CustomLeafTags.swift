@@ -679,18 +679,15 @@ struct EventTimeTag: LeafTag {
 		}
 		let startTime = Date(timeIntervalSince1970: startTimeDouble)
 		let endTime = Date(timeIntervalSince1970: endTimeDouble)
-		let timezone: TimeZone = Settings.shared.timeZoneChanges.tzAtTime(startTime)
-
 		let dateFormatter = DateFormatter()
-		dateFormatter.dateStyle = .short
 		dateFormatter.timeStyle = .short
 		dateFormatter.locale = Locale(identifier: "en_US")
-		dateFormatter.timeZone = timezone
-
-		var timeString = dateFormatter.string(from: startTime)
-		dateFormatter.dateStyle = .none
-		timeString.append(" - \(dateFormatter.string(from: endTime))")
-		timeString.append(" \(timezone.gmtOffsetLabel(for: startTime))")
+		// Each end in the ship's timezone at that moment, so an event that spans a clock change ends at the time the clocks will show.
+		let timeString = Settings.shared.timeZoneChanges.timeRangeText(start: startTime, end: endTime) { time, zone, isEnd in
+			dateFormatter.dateStyle = isEnd ? .none : .short
+			dateFormatter.timeZone = zone
+			return dateFormatter.string(from: time)
+		}
 		return LeafData.string(timeString)
 	}
 }
@@ -706,16 +703,14 @@ struct FezTimeTag: LeafTag {
 		}
 		let startTime = Date(timeIntervalSince1970: startTimeDouble)
 		let endTime = Date(timeIntervalSince1970: endTimeDouble)
-		let timezone: TimeZone = Settings.shared.timeZoneChanges.tzAtTime(startTime)
-
 		let dateFormatter = DateFormatter()
 		dateFormatter.locale = Locale(identifier: "en_US")
-		dateFormatter.setLocalizedDateFormatFromTemplate("M/d, h:mm a")
-		dateFormatter.timeZone = timezone
-
-		var timeString = dateFormatter.string(from: startTime)
-		dateFormatter.setLocalizedDateFormatFromTemplate("h:mm a")
-		timeString.append(" - \(dateFormatter.string(from: endTime)) \(timezone.gmtOffsetLabel(for: startTime))")
+		// Each end in the ship's timezone at that moment, so an LFG that spans a clock change ends at the time the clocks will show.
+		let timeString = Settings.shared.timeZoneChanges.timeRangeText(start: startTime, end: endTime) { time, zone, isEnd in
+			dateFormatter.timeZone = zone
+			dateFormatter.setLocalizedDateFormatFromTemplate(isEnd ? "h:mm a" : "M/d, h:mm a")
+			return dateFormatter.string(from: time)
+		}
 		return LeafData.string(timeString)
 	}
 }
