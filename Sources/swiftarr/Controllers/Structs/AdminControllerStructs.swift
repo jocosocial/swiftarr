@@ -21,8 +21,15 @@ extension AnnouncementCreateData {
 	/// `displayUntil` as a real time, the form announcements are stored in. An instant already is one; a wall clock is placed using
 	/// the time zone table as it is now. That's intended: once saved, the expiry is a fixed instant and doesn't move if the table
 	/// changes later.
-	func realDisplayUntil(using timeZoneChanges: TimeZoneChangeSet) -> Date {
-		$displayUntil == .wallClock ? timeZoneChanges.portTimeToDisplayTime(displayUntil) : displayUntil
+	///
+	/// A wall clock in an hour the ship's clocks repeat means the next time the clocks will read it: the first pass, or the second
+	/// once the first has gone by at `now`. Nobody sets an announcement to expire in the past.
+	func realDisplayUntil(using timeZoneChanges: TimeZoneChangeSet, now: Date = Date()) -> Date {
+		guard $displayUntil == .wallClock else {
+			return displayUntil
+		}
+		return timeZoneChanges.occurrences(ofPortTime: displayUntil).first { $0 > now }
+				?? timeZoneChanges.portTimeToDisplayTime(displayUntil)
 	}
 }
 

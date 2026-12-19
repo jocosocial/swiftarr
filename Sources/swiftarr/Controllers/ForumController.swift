@@ -219,8 +219,9 @@ struct ForumController: APIRouteCollection {
 			guard category.isEventCategory else {
 				throw Abort(.badRequest, reason: "Event sorting is only available for event categories.")
 			}
-			// Sort by event start time, then event title.
-			_ = countQuery.sort(Event.self, \Event.$startTime, orderDirection ?? .ascending)
+			// Sort by when the event really starts (not the stored start, which is out of order in an hour the clocks skip or repeat),
+			// then event title.
+			_ = countQuery.sort(Event.self, \Event.$startDisplayTime, orderDirection ?? .ascending)
 				.sort(Event.self, \Event.$title, orderDirection ?? .ascending)
 		}
 		if let beforeDate = urlQuery.beforedate {

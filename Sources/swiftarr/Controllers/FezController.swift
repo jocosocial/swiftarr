@@ -113,7 +113,7 @@ struct FezController: APIRouteCollection {
 		// Fezzes are only 'open' if their waitlist is < 1/2 the size of their capacity. A fez with a max of 10 people
 		// could have a waitlist of 5, then it stops showing up in 'open' searches. Eligibility is applied before the
 		// count and page range so the total and page contents only reflect fezzes the user could join.
-		let openFezzes = try await fezQuery.sort(\.$startTime, .ascending).sort(\.$title, .ascending).all()
+		let openFezzes = try await fezQuery.sortByRealStart().sort(\.$title, .ascending).all()
 			.filter { fez in
 				(fez.maxCapacity == 0 || fez.participantArray.count < Int(Double(fez.maxCapacity) * 1.5))
 					&& !fez.participantArray.contains(cacheUser.userID)

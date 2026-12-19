@@ -50,7 +50,7 @@ struct EventFeedbackController: APIRouteCollection {
 		let query = Event.query(on: req.db)
 				.filter(\.$eventType ~~ [.shadow, .workshop])
 				.filter(\.$startDisplayTime <= Date())
-				.sort(\.$startTime, .descending)
+				.sortByRealStart(.descending)
 				// Left joins Feedback records this user posted for this this event
 				.joinOptionalWithFilter(method: .left, from: \.$id, to: \EventFeedback.$event.$id, otherFilters: 
 				[.value(.path(EventFeedback.path(for: \.$author.$id), schema: EventFeedback.schema), .equal, .bind(cacheUser.userID))])

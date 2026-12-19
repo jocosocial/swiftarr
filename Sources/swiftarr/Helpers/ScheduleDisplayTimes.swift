@@ -131,6 +131,13 @@ extension QueryBuilder where Model == Event {
 	func filterStarting(after time: Date) -> Self {
 		filter(\.$startDisplayTime > time).sort(\.$startDisplayTime, .ascending)
 	}
+
+	/// Orders events by when they really start. Not by the stored `startTime`: in an hour the ship's clocks skip or repeat, stored
+	/// order isn't the order things happen in.
+	@discardableResult
+	func sortByRealStart(_ direction: DatabaseQuery.Sort.Direction = .ascending) -> Self {
+		sort(\.$startDisplayTime, direction)
+	}
 }
 
 extension QueryBuilder where Model == FriendlyFez {
@@ -144,5 +151,12 @@ extension QueryBuilder where Model == FriendlyFez {
 	@discardableResult
 	func filterStarting(after time: Date) -> Self {
 		filter(\.$startDisplayTime != nil).filter(\.$startDisplayTime > time).sort(\.$startDisplayTime, .ascending)
+	}
+
+	/// Orders fezzes by when they really start; see the `Event` version. A second-pass fez in a repeated hour comes after the
+	/// first-pass ones.
+	@discardableResult
+	func sortByRealStart(_ direction: DatabaseQuery.Sort.Direction = .ascending) -> Self {
+		sort(\.$startDisplayTime, direction)
 	}
 }

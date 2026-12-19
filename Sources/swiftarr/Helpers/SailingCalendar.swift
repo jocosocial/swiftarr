@@ -182,6 +182,11 @@ struct SailingCalendar {
 		cruiseDayIndex(ofPortTime: timeZoneChanges.displayTimeToPortTime(displayTime))
 	}
 
+	/// The real (display) times covered by the cruise day the given real time belongs to. See `displayDayWindow(dayIndex:)`.
+	func displayDayWindow(containing displayTime: Date) -> Range<Date> {
+		displayDayWindow(dayIndex: cruiseDayIndex(ofDisplayTime: displayTime))
+	}
+
 	/// Problems with the timezone configuration that would silently produce wrong times. Empty if none found.
 	func configurationWarnings() -> [String] {
 		let changes = timeZoneChanges.changePoints

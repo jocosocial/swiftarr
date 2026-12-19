@@ -161,6 +161,22 @@ struct ShipScheduleTests {
 	/// Every wall clock through the sailing, five minutes apart and on each pass of a repeated hour, is in exactly one display day
 	/// window: the day `cruiseDayIndex(ofDisplayTime:)` gives for the time it's shown at. A time in an hour the clocks skip is shown
 	/// an hour later, so with the default boundary it's on the next day, not the day its stored wall clock reads.
+	/// The events `date` filter returns the cruise day a time belongs to, so the window it uses contains that time. A time between
+	/// midnight and the day boundary is on the day before.
+	@Test(arguments: [
+		("2027-02-21T05:30:00Z", 0),	// 12:30 AM Sunday, EST: still Saturday's day.
+		("2027-02-21T08:00:00Z", 1),	// 3:00 AM Sunday: Sunday's.
+		("2027-02-21T17:00:00Z", 1),
+		("2027-02-24T04:30:00Z", 3),	// 12:30 AM Wednesday, AST: still Tuesday's, the 23-hour day.
+		("2027-02-25T06:30:00Z", 4),	// 1:30 AM Thursday on the second pass: still Wednesday's.
+	])
+	func dayWindowContainingATime(_ time: String, _ day: Int) throws {
+		let sailing = try SailingFixture.year(2027).sailing()
+		let window = sailing.displayDayWindow(containing: instant(time))
+		#expect(window == sailing.displayDayWindow(dayIndex: day))
+		#expect(window.contains(instant(time)))
+	}
+
 	@Test(arguments: [3, 0, 2, 5], [2022, 2027])
 	func everyWallClockIsOnTheDayItDisplaysOn(_ dayBoundaryHour: Int, _ year: Int) throws {
 		let fixture = SailingFixture.year(year)

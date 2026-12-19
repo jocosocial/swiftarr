@@ -318,6 +318,45 @@ extension SharedAppTests {
 			try await remove(tag: tag, on: app)
 		}
 	}
+
+	/// Lists are in the order things really happen, including in the hour the clocks skip (a 2:30 AM item is shown at 3:30, after the
+	/// 3:00 one) and the hour they repeat (a second-pass 1:30 AM item comes after a first-pass 1:59 one). Stored order gets both wrong.
+	@Test(arguments: [2022, 2027])
+	func listsAreInTheOrderThingsHappen(_ year: Int) async throws {
+		try await withApp { app in
+			let fixture = SailingFixture.year(year)
+			let set = try fixture.changeSet()
+			let tag = "displaytimes-sort-\(year)-\(UUID().uuidString.prefix(8))"
+			let (events, fezzes) = try await store(fixture, tag: tag, on: app)
+
+			let sortedFezzes = try await FriendlyFez.query(on: app.db).withDeleted().filter(\.$title == tag).sortByRealStart().all()
+			#expect(sortedFezzes.count == fezzes.count)
+			let fezStarts = try sortedFezzes.map { try #require(ScheduleDisplayTimes.displayTimes(of: $0, using: set).start) }
+			#expect(fezStarts == fezStarts.sorted(), "\(year): fezzes out of order")
+			let latestFirst = try await FriendlyFez.query(on: app.db).withDeleted().filter(\.$title == tag).sortByRealStart(.descending).all()
+			#expect(try latestFirst.map { try #require(ScheduleDisplayTimes.displayTimes(of: $0, using: set).start) } == fezStarts.reversed())
+
+			// The stored fezzes include the cases stored order gets wrong, so this test would catch a sort on `startTime`.
+			let byStoredTime = try await FriendlyFez.query(on: app.db).withDeleted().filter(\.$title == tag).sort(\.$startTime, .ascending).all()
+			let storedOrderStarts = try byStoredTime.map { try #require(ScheduleDisplayTimes.displayTimes(of: $0, using: set).start) }
+			#expect(storedOrderStarts != storedOrderStarts.sorted(), "\(year): the fixture has nothing out of order by stored time")
+			// Specifically: the skipped-hour item after the one at the hour the clocks jump to, and the second pass after the first.
+			let changeDay = try #require((0..<fixture.lengthInDays).first { set.occurrences(ofPortTime: fixture.portTime(day: $0, hour: 2, minute: 30)).isEmpty })
+			let skipped = set.portTimeToDisplayTime(fixture.portTime(day: changeDay, hour: 2, minute: 30))
+			let afterTheJump = set.portTimeToDisplayTime(fixture.portTime(day: changeDay, hour: 3))
+			#expect(try #require(fezStarts.firstIndex(of: afterTheJump)) < (try #require(fezStarts.firstIndex(of: skipped))))
+			let repeatDay = try #require((0..<fixture.lengthInDays).first { set.occurrences(ofPortTime: fixture.portTime(day: $0, hour: 1, minute: 30)).count > 1 })
+			let passes = set.occurrences(ofPortTime: fixture.portTime(day: repeatDay, hour: 1, minute: 30))
+			let firstPassLater = set.portTimeToDisplayTime(fixture.portTime(day: repeatDay, hour: 1, minute: 59))
+			#expect(try #require(fezStarts.lastIndex(of: firstPassLater)) < (try #require(fezStarts.firstIndex(of: passes[1]))))
+
+			let sortedEvents = try await Event.query(on: app.db).withDeleted().filter(\.$info == tag).sortByRealStart().all()
+			#expect(sortedEvents.count == events.count)
+			let eventStarts = sortedEvents.map { ScheduleDisplayTimes.displayTimes(of: $0, using: set).start }
+			#expect(eventStarts == eventStarts.sorted(), "\(year): events out of order")
+			try await remove(tag: tag, on: app)
+		}
+	}
 }
 
 }

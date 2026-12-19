@@ -49,7 +49,7 @@ struct EventController: APIRouteCollection {
 	/// - cruiseday=INT				Embarkation day is day 1, value should be  less than or equal to `Settings.shared.cruiseLengthInDays`, which will be 8 for the 2022 cruise.
 	/// - day=STRING				3 letter day of week abbreviation e.g. "TUE" .Returns events for that day *of the cruise in 2022* "SAT" returns events for embarkation day while
 	/// 								the current date is earlier than embarkation day, then it returns events for disembarkation day.
-	/// - ?date=DATE				Returns events occurring on the given day. Empty list if there are no cruise events on that day.
+	/// - ?date=DATE				Returns events on the cruise day the given time belongs to. Empty list if there are no cruise events on that day.
 	/// - ?time=DATE				Returns events whose startTime is earlier (or equal) to DATE and endTime is later than DATE. Note that this will often include 'all day' events.
 	/// - ?type=[official, shadow]	Only returns events matching the selected type.
 	/// - ?search=STRING			Returns events whose title or description contain the given string.
@@ -69,7 +69,7 @@ struct EventController: APIRouteCollection {
 	///
 	/// The `?day=STRING` query parameter is intended to make it easy to get schedule events returned even when the cruise is not occurring, for ease of testing.
 	/// The day and date parameters actually return events from the server's day boundary hour (3 AM ship time by default) on the given day until that hour the next day--some events start after midnight and tend to get lost by those
-	/// looking at daily schedules.
+	/// looking at daily schedules. So a `date` between midnight and that hour is on the day before.
 	///
 	/// All the above parameters filter the set of `EventData` objects that get returned. Onlly one of [cruiseday, day, date, time] may be used.
 	///
@@ -78,7 +78,7 @@ struct EventController: APIRouteCollection {
 		let options = try req.decodeQuery(EventsQuery.self)
 		let dateParam = options.date
 		let timeParam = options.time
-		let query = Event.query(on: req.db).sort(\.$startTime, .ascending)
+		let query = Event.query(on: req.db).sortByRealStart()
 		if !Settings.shared.disabledFeatures.isFeatureDisabled(.performers) {
 			query.with(\.$performers)
 		}
@@ -141,12 +141,8 @@ struct EventController: APIRouteCollection {
 			dayWindow = sailing.displayDayWindow(dayIndex: cruiseday - 1)
 		}
 		else if let date = dateParam {
-			// The ship's calendar day containing the given date.
-			let portCalendar = sailing.portCalendar
-			let portDate = Settings.shared.timeZoneChanges.displayTimeToPortTime(date)
-			let dayIndex = portCalendar.dateComponents([.day], from: portCalendar.startOfDay(for: sailing.cruiseStartDate()),
-					to: portCalendar.startOfDay(for: portDate)).day ?? 0
-			dayWindow = sailing.displayDayWindow(dayIndex: dayIndex)
+			// The cruise day the given time belongs to: before the day boundary hour, that's the day before.
+			dayWindow = sailing.displayDayWindow(containing: date)
 		}
 		else if let time = timeParam {
 			// A real time, compared with real times, so it's right in both passes of an hour the clocks repeat.
@@ -315,7 +311,7 @@ struct EventController: APIRouteCollection {
 				.join(EventFavorite.self, on: \Event.$id == \EventFavorite.$event.$id)
 				.filter(EventFavorite.self, \.$user.$id == user.userID)
 				.filter(EventFavorite.self, \.$favorite == true)
-				.sort(\.$startTime, .ascending)
+				.sortByRealStart()
 				.all()
 		let photographedEvents = try await getShutternautsForEvents(in: req, from: events)
 		return try events.map { 
@@ -531,7 +527,7 @@ struct EventController: APIRouteCollection {
 			query.filterStarting(in: Settings.shared.sailing.displayDayWindow(dayIndex: cruiseday - 1))
 		}
 
-		query.sort(\.$startTime, .ascending)
+		query.sortByRealStart()
 		return query
 	}
 

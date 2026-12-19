@@ -81,6 +81,26 @@ class AdminStructValidationTests {
 		#expect(secondPass.realDisplayUntil(using: set) == instant("2027-02-25T06:30:00Z"))
 	}
 
+	/// A wall clock in the hour the clocks repeat (Thursday 1:00 to 1:59 AM) means the next time the clocks read it. During the
+	/// second pass that's the second one, so an expiry a few minutes ahead isn't rejected as being in the past.
+	@Test(arguments: [
+		("2027-02-24T20:00:00Z", "2027-02-25T05:45:00Z"),	// Wednesday afternoon: the first 1:45
+		("2027-02-25T05:10:00Z", "2027-02-25T05:45:00Z"),	// 1:10 AM, first pass: still the first 1:45
+		("2027-02-25T05:50:00Z", "2027-02-25T06:45:00Z"),	// 1:50 AM, first pass: the first 1:45 has gone, so the second
+		("2027-02-25T06:10:00Z", "2027-02-25T06:45:00Z"),	// 1:10 AM, second pass: the second 1:45
+		("2027-02-25T07:30:00Z", "2027-02-25T05:45:00Z"),	// Both have gone: the first, which validation then rejects
+	])
+	func testAnnouncement_WallClockInTheRepeatedHour(_ now: String, _ expected: String) throws {
+		let set = try SailingFixture.year(2027).changeSet()
+		let data = try decoder.decode(AnnouncementCreateData.self, from: Data(#"{"text":"hello","displayUntil":"2027-02-25T01:45"}"#.utf8))
+		#expect(data.realDisplayUntil(using: set, now: instant(now)) == instant(expected))
+		// Outside the repeated hour, `now` makes no difference. In the hour the clocks skip, the time moves forward as usual.
+		let ordinary = try decoder.decode(AnnouncementCreateData.self, from: Data(#"{"text":"hello","displayUntil":"2027-02-24T17:00"}"#.utf8))
+		#expect(ordinary.realDisplayUntil(using: set, now: instant(now)) == instant("2027-02-24T21:00:00Z"))
+		let skipped = try decoder.decode(AnnouncementCreateData.self, from: Data(#"{"text":"hello","displayUntil":"2027-02-23T02:30"}"#.utf8))
+		#expect(skipped.realDisplayUntil(using: set, now: instant(now)) == instant("2027-02-23T07:30:00Z"))
+	}
+
 	// MARK: - HuntCreateData
 
 	@Test
