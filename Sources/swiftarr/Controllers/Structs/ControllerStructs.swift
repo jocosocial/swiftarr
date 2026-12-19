@@ -817,10 +817,12 @@ extension FezContentData {
 		return FezScheduleTimes(startTime: stored, startSecondPass: secondPass, endTime: stored.addingTimeInterval(length))
 	}
 
-	/// A zone from an IANA identifier. Foundation would also take abbreviations ("AST", which is also Arabia) and bare offsets, which
-	/// say nothing reliable about the zone, so only known identifiers are accepted.
+	/// A zone from an IANA identifier. Foundation would also take abbreviations ("AST", which is also Arabia) and bare offsets ("GMT-4"),
+	/// which say nothing reliable about the zone, so those are refused: an identifier must be a region name ("America/Puerto_Rico") or
+	/// UTC. Anything Foundation resolves is accepted, not only `TimeZone.knownTimeZoneIdentifiers`, which leaves out names devices
+	/// really report ("Asia/Kolkata", "Etc/UTC", "US/Eastern").
 	private static func zone(named identifier: String, field: String) throws -> TimeZone {
-		guard TimeZone.knownTimeZoneIdentifiers.contains(identifier) || identifier == "UTC",
+		guard identifier.contains("/") || identifier == "UTC" || identifier == "GMT",
 				let zone = TimeZone(identifier: identifier) else {
 			throw Abort(.badRequest, reason: "\(field) isn't a known time zone identifier")
 		}

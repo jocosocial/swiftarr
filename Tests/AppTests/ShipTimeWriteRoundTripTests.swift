@@ -287,6 +287,16 @@ struct ShipTimeWriteRoundTripTests {
 		}
 	}
 
+	/// Zone names devices really report are accepted, including ones Foundation resolves but leaves out of its list of known identifiers.
+	@Test(arguments: ["America/Puerto_Rico", "Asia/Kolkata", "Etc/UTC", "US/Eastern", "UTC"])
+	func realZoneNamesAreAccepted(_ zoneID: String) throws {
+		let fixture = SailingFixture.year(2027)
+		let start = fixture.portTime(day: 4, hour: 14)
+		let data = content(start: start, end: start.addingTimeInterval(3600), kind: .wallClock, zoneID: zoneID, endZoneID: zoneID)
+		let times = try data.scheduleTimes(using: try fixture.changeSet())
+		#expect(times.startTime == start)
+	}
+
 	/// Wall clocks 1:30 to 1:45 AM, but the start on the second pass and the end on the first: the end is before the start.
 	@Test
 	func zonesThatPutTheEndBeforeTheStartAreRejected() {
