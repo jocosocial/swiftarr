@@ -27,15 +27,26 @@ struct LocationController: APIRouteCollection {
 
 	// MARK: - Public
 
+	/// Orders locations by address, comparing embedded numbers numerically ("Deck 2" before "Deck 10"), then by name.
+	private func sortedLocations(_ locations: [Location]) -> [Location] {
+		return locations.sorted {
+			let addressOrder = $0.address.compare($1.address, options: [.numeric, .caseInsensitive])
+			if addressOrder != .orderedSame {
+				return addressOrder == .orderedAscending
+			}
+			return $0.name.compare($1.name, options: [.numeric, .caseInsensitive]) == .orderedAscending
+		}
+	}
+
 	/// `GET /api/v3/locations`
 	///
-	/// Returns the visible locations, sorted by name. Use `displayName` as the suggested value for an LFG or event
+	/// Returns the visible locations, sorted by address (so "Deck 2" comes before "Deck 10") and then by name. Use `displayName` as the suggested value for an LFG or event
 	/// location field, and as the `location` filter of `GET /api/v3/events` to get the events at one place.
 	///
 	/// - Returns: `[LocationData]`
 	func locationListHandler(_ req: Request) async throws -> [LocationData] {
-		let locations = try await Location.query(on: req.db).filter(\.$isHidden == false).sort(\.$name).sort(\.$address).all()
-		return try locations.map { try LocationData($0) }
+		let locations = try await Location.query(on: req.db).filter(\.$isHidden == false).all()
+		return try sortedLocations(locations).map { try LocationData($0) }
 	}
 
 	// MARK: - TwitarrTeam
@@ -46,8 +57,8 @@ struct LocationController: APIRouteCollection {
 	///
 	/// - Returns: `[LocationData]`
 	func adminLocationListHandler(_ req: Request) async throws -> [LocationData] {
-		let locations = try await Location.query(on: req.db).sort(\.$name).sort(\.$address).all()
-		return try locations.map { try LocationData($0) }
+		let locations = try await Location.query(on: req.db).all()
+		return try sortedLocations(locations).map { try LocationData($0) }
 	}
 
 	/// `POST /api/v3/admin/locations/create`

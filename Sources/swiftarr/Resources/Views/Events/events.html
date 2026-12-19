@@ -92,15 +92,19 @@
 				</div>
 				#if(count(venues) > 0):
 					<div class="col col-auto">
-						<form class="d-flex gap-1" action="/events" method="GET">
-							<select class="form-select form-select-sm" name="location" aria-label="Venue">
-								<option value="">All Venues</option>
+						<div class="dropdown">
+							<button class="btn btn-outline-primary dropdown-toggle btn-sm" type="button" id="venueMenu" data-bs-toggle="dropdown" aria-expanded="false">
+								#if(query.location != nil && query.location != ""):#(query.location)#else:All Venues#endif
+							</button>
+							<ul class="dropdown-menu dropdown-menu-end" aria-labelledby="venueMenu" id="venueMenuItems">
+								<li><button class="dropdown-item#if(query.location == nil || query.location == ""): active#endif" type="button" data-action="filterEventVenue" data-selection="">All Venues</button></li>
+								<li><hr class="dropdown-divider"></li>
+								<li><h6 class="dropdown-header">Only show:</h6></li>
 								#for(venue in venues):
-									<option value="#(venue)"#if(venue == query.location): selected#endif>#(venue)</option>
+									<li><button class="dropdown-item#if(venue == query.location): active#endif" type="button" data-action="filterEventVenue" data-selection="#(venue)">#(venue)</button></li>
 								#endfor
-							</select>
-							<button type="submit" class="btn btn-outline-primary btn-sm">Go</button>
-						</form>
+							</ul>
+						</div>
 					</div>
 				#endif
 				<div class="col btn-group btn-group-sm col-auto" role="group" aria-label="Event Filters">
