@@ -31,6 +31,7 @@ for (let btn of document.querySelectorAll('[data-action]')) {
 		case "delete": btn.addEventListener("click", deleteAction); break;
 		case "eventFiltersChanged": btn.addEventListener("click", filterEvents); break;
 		case "filterEventType": btn.addEventListener("click", eventFilterDropdownTappedAction); break;
+		case "filterEventVenue": btn.addEventListener("click", eventVenueTappedAction); break;
 		case "eventScrollToNow": btn.addEventListener("click", soonButtonTappedAction); break;
 		case "filterFezDay":
 		case "filterFezType":
@@ -1187,6 +1188,19 @@ function scrollToCurrentEvent() {
 function eventFilterDropdownTappedAction(event) {
 	updateDropdownButton(event.target);
 	filterEvents();
+}
+
+// The venue filter is applied by the server, so reload /events with the chosen venue, keeping the other query parameters.
+function eventVenueTappedAction(event) {
+	let url = new URL(document.location);
+	let venue = event.currentTarget.dataset.selection;
+	if (venue) {
+		url.searchParams.set("location", venue);
+	}
+	else {
+		url.searchParams.delete("location");
+	}
+	window.location.href = url.toString();
 }
 
 function filterEvents() {
