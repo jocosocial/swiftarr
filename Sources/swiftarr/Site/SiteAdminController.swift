@@ -272,11 +272,9 @@ struct SiteAdminController: SiteControllerUtils {
 		guard let displayUntilDate = dateFromW3DatetimeString(displayUntil) else {
 			throw Abort(.badRequest, reason: "Display Until date is misformatted.")
 		}
-		let postContent = AnnouncementCreateData(
-			text: text,
-			displayUntil: displayUntilDate,
-			postAsUser: postStruct.postAsUser
-		)
+		var postContent = AnnouncementCreateData(text: text, displayUntil: displayUntilDate, postAsUser: postStruct.postAsUser)
+		// The form's time is a ship wall clock, parsed as port time.
+		postContent.$displayUntil = .wallClock
 		try await apiQuery(
 			req,
 			endpoint: "/notification/announcement/create",
@@ -328,11 +326,9 @@ struct SiteAdminController: SiteControllerUtils {
 		guard let displayUntilDate = dateFromW3DatetimeString(displayUntil) else {
 			throw Abort(.badRequest, reason: "Display Until date is misformatted.")
 		}
-		let postContent = AnnouncementCreateData(
-			text: text,
-			displayUntil: displayUntilDate,
-			postAsUser: postStruct.postAsUser
-		)
+		var postContent = AnnouncementCreateData(text: text, displayUntil: displayUntilDate, postAsUser: postStruct.postAsUser)
+		// The form's time is a ship wall clock, parsed as port time.
+		postContent.$displayUntil = .wallClock
 		try await apiQuery(
 			req,
 			endpoint: "/notification/announcement/\(announcementID)/edit",
@@ -374,13 +370,7 @@ struct SiteAdminController: SiteControllerUtils {
 				trunk = .init(req, title: "Daily Tmemes", tab: .admin)
 				themes = data
 
-				let cal = Settings.shared.getPortCalendar()
-				let components = cal.dateComponents(
-					[.day],
-					from: cal.startOfDay(for: Settings.shared.cruiseStartDate()),
-					to: cal.startOfDay(for: Date())
-				)
-				currentCruiseDay = Int(components.day ?? 0)
+				currentCruiseDay = Settings.shared.sailing.calendarDayIndex(at: Date())
 			}
 		}
 		let ctx = try ThemeDataViewContext(req, data: themeData)
@@ -1186,7 +1176,9 @@ struct SiteAdminController: SiteControllerUtils {
 				guard let unlockDate = dateFromW3DatetimeString(unlockTime) else {
 					return .badRequest
 				}
-				patchStruct.unlockTime = .present(unlockDate)
+				// The form's wall clock is ship time; the API compares unlockTime with real time. It's fixed to a real time here, using
+				// the time zone table as it is now, and intentionally doesn't move if the table changes later.
+				patchStruct.unlockTime = .present(Settings.shared.timeZoneChanges.portTimeToDisplayTime(unlockDate))
 			}
 		} else {
 			patchStruct.unlockTime = .absent

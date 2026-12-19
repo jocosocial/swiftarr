@@ -449,3 +449,21 @@ additive; the existing count fields are unchanged and are now derived from these
 ## Dec 16, 2026
 
 - `POST /api/v3/fez/create`: `FezContentData` gains an optional UUID `idempotencyKey`. Retrying with the same key returns "200 OK" with the original `FezData` instead of creating a duplicate; reusing a key for a different fez, or retrying after the fez was deleted, returns "409 Conflict".
+
+## Dec 17, 2026
+
+- `FezContentData` and `PersonalEventContentData` `startTime`/`endTime` also accept an ISO 8601 local date-time with no offset (`2027-02-24T14:00`), meaning ship wall clock time on that day. Both must use the same form. Instants work as before.
+- `FezContentData` and `PersonalEventContentData` with an `endTime` before `startTime`, or an invalid wall clock date like `2027-02-30T10:00`, now return 400.
+- `FezContentData` and `PersonalEventContentData` gain optional `timeZoneID`, the zone `startTime` was read in (send back `FezData.timeZoneID` when editing). In the hour repeated when the ship's clocks go back, `timeZoneID` picks which pass; without it a time there means the first pass, unless that has already begun. Unknown zone IDs return 400.
+- LFGs and personal events now last the length between the posted start and end even if the ship's clocks change during them, so show the returned `endTime` in `timeZoneID`, like `startTime`.
+- Event `day`, `cruiseday` and `date` filters, and the LFG and personal event `cruiseday` filters, now use the server's day boundary in ship time (default 3 AM). Personal event `cruiseday` previously ran from midnight to 3 AM the next day.
+- `UserNotificationData.nextFollowedEventTime`, `nextJoinedLFGTime` and `EventFeedbackReport.eventTime` are now real instants, like other schedule times.
+- `AnnouncementCreateData.displayUntil` is now read as a real instant, or accepts a ship wall clock like `FezContentData.startTime`.
+- `ClientSettingsData.portTimeZoneAbbrev` and `portTimeZoneOffset` are now for embarkation day.
+- `ClientSettingsData` gains `dayBoundaryHour`, the hour (0-23, ship time) at which the `day`, `cruiseday` and `date` filters start and end a cruise day.
+
+## Dec 18, 2026
+
+- `EventData.endTime` is `startTime` plus the listed length; show it in `timeZoneID`, like `startTime`.
+- `GET /api/v3/events?date=` returns the cruise day the given time belongs to, so a time before the day boundary hour is on the day before.
+- `FezContentData` and `PersonalEventContentData` `timeZoneID` accepts any IANA region name (`Asia/Kolkata`, `Etc/UTC`), not only the ones Foundation lists.

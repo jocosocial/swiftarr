@@ -498,6 +498,8 @@ struct AdminController: APIRouteCollection {
 	func reloadTimeZoneChangeData(_ req: Request) async throws -> HTTPStatus {
 		let migrator = ImportTimeZoneChanges()
 		try await migrator.loadTZFile(on: req.db, isMigrationTime: false)
+		// Each user's cached next event and next LFG times were computed from the old table.
+		try await req.queue.dispatch(OnDemandUpdateRedisJob.self, .init())
 		return .ok
 	}
 	
@@ -1512,6 +1514,7 @@ struct AdminController: APIRouteCollection {
 					fez.id = fezData.id
 					// The exported times are already port time; set them directly rather than converting again.
 					fez.startTime = fezData.startTime
+					fez.startSecondPass = fezData.startSecondPass ?? false
 					fez.endTime = fezData.endTime
 					fez.participantArray = [userID]
 					try await req.db.transaction { db in

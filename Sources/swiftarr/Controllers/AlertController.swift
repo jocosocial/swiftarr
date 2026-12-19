@@ -101,12 +101,13 @@ struct AlertController: APIRouteCollection {
 		let newAnnouncements = try await actives.reduce(0) { $1 > userHighestReadAnnouncement ? $0 + 1 : $0 }
 		// Get the next event this user's following or lfg this user has joined, if any
 		var nextEvent = try await req.redis.getNextEventFromUserHash(userHash)
-		let eventDateNow = Settings.shared.getScheduleReferenceDate(Settings.shared.upcomingEventNotificationSetting)
+		// The cached next times are display times.
+		let eventDateNow = Settings.shared.getScheduleReferenceDisplayDate(Settings.shared.upcomingEventNotificationSetting)
 		if let validDate = nextEvent?.0, eventDateNow > validDate {
 			// The previously cached event already happend; figure out what's next
 			nextEvent = try await storeNextFollowedEvent(userID: user.userID, on: req)
 		}
-		let lfgDateNow = Settings.shared.getScheduleReferenceDate(Settings.shared.upcomingLFGNotificationSetting)
+		let lfgDateNow = Settings.shared.getScheduleReferenceDisplayDate(Settings.shared.upcomingLFGNotificationSetting)
 		var nextLFG = try await req.redis.getNextLFGFromUserHash(userHash)
 		if let validDate = nextLFG?.0, lfgDateNow > validDate {
 			// The previously cached LFG already happend; figure out what's next
@@ -175,8 +176,7 @@ struct AlertController: APIRouteCollection {
 			return alertIDs
 		}
 		else {
-			let portTZDate = Settings.shared.timeZoneChanges.displayTimeToPortTime()
-			let activeAnnouncements = try await Announcement.query(on: req.db).filter(\.$displayUntil > portTZDate)
+			let activeAnnouncements = try await Announcement.query(on: req.db).filter(\.$displayUntil > Date())
 				.all()
 			let ids = try activeAnnouncements.map { try $0.requireID() }
 			try await req.redis.setActiveAnnouncementIDs(ids)
@@ -298,7 +298,7 @@ struct AlertController: APIRouteCollection {
 		let announcement = Announcement(
 			authorID: author.userID,
 			text: announcementData.text,
-			displayUntil: announcementData.displayUntil
+			displayUntil: announcementData.realDisplayUntil(using: Settings.shared.timeZoneChanges)
 		)
 		try await announcement.save(on: req.db)
 		let allUsers = try await User.query(on: req.db).field(\.$id).all()
@@ -335,8 +335,7 @@ struct AlertController: APIRouteCollection {
 			query.withDeleted()
 		}
 		else {
-			let portTZDate = Settings.shared.timeZoneChanges.displayTimeToPortTime()
-			query.filter(\.$displayUntil > portTZDate)
+			query.filter(\.$displayUntil > Date())
 		}
 		let announcements = try await query.all()
 		var maxID = 0
@@ -413,7 +412,7 @@ struct AlertController: APIRouteCollection {
 			try await announcement.restore(on: req.db)
 		}
 		announcement.text = announcementData.text
-		announcement.displayUntil = announcementData.displayUntil
+		announcement.displayUntil = announcementData.realDisplayUntil(using: Settings.shared.timeZoneChanges)
 		try await announcement.save(on: req.db)
 		let authorHeader = try req.userCache.getHeader(announcement.$author.id)
 		return try AnnouncementData(from: announcement, authorHeader: authorHeader)

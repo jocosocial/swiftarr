@@ -1,0 +1,6 @@
+# 2026 sailing time zone table, from twitarr-prod seeds/time-zone-changes.txt.
+# Tab-delimited: UTC start, abbreviation, TimeZone ID. Same format as Sources/swiftarr/seeds/time-zone-changes.txt.
+# Production disabled the MST row mid-sailing; it is kept here because it is a label-only change (UTC-7 either way).
+20260321T090000Z	PST	America/Los_Angeles
+20260323T090000Z	MST	America/Mazatlan
+20260328T090000Z	PST	America/Los_Angeles

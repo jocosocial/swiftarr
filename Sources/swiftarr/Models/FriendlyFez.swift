@@ -43,11 +43,22 @@ final class FriendlyFez: Model, Searchable, @unchecked Sendable {
 	/// Moderators can set several statuses on fezPosts that modify editability and visibility.
 	@Enum(key: "mod_status") var moderationStatus: ContentModerationStatus
 
-	/// Start time for the fez. Only meaningful for public fezzes that are organizing an activity.
+	/// Start time for the fez, in port time (see `TimeZoneChangeSet`). Only meaningful for public fezzes that are organizing an activity.
 	@OptionalField(key: "start_time") var startTime: Date?
 
-	/// End  time for the fez.
+	/// TRUE if `startTime` is in an hour the ship's clocks repeat, and means the second time through it, after the clocks go back.
+	/// FALSE everywhere else.
+	@Field(key: "start_second_pass") var startSecondPass: Bool
+
+	/// End time for the fez, in port time. `endTime - startTime` is the length the fez lasts, even if the clocks change during it.
 	@OptionalField(key: "end_time") var endTime: Date?
+
+	/// When the fez really starts: `startTime` as a display time, on the pass `startSecondPass` says. Derived from the stored times and
+	/// the time zone table; see `ScheduleDisplayTimes`. Compare with the real time, never with `startTime`. Nil without a `startTime`.
+	@OptionalField(key: "start_display_time") var startDisplayTime: Date?
+
+	/// When the fez really ends: `startDisplayTime` plus the fez's length. See `startDisplayTime`.
+	@OptionalField(key: "end_display_time") var endDisplayTime: Date?
 
 	/// A minimum headcount needed for the fez to happen. Clients may want to highlight fezzes that are below min capacity in order to
 	/// encourage users to join.
@@ -108,8 +119,8 @@ final class FriendlyFez: Model, Searchable, @unchecked Sendable {
 	///   - fezType: The type of fez being created.
 	///   - title: The title of the Fez.
 	///   - location: Where the Fez is being held.
-	///   - startTime: When participants should arrive.
-	///   - endTime: Estimated time the fez will complete.
+	///   - startTime: When participants should arrive, in port time (see `TimeZoneChangeSet`).
+	///   - endTime: Estimated time the fez will complete, in port time.
 	///   - minCapacity: How many people are needed make a quorum.
 	///   - maxCapactiy: The max # of people who can attend. Users who join past this number are waitlisted.
 	init(
@@ -133,8 +144,9 @@ final class FriendlyFez: Model, Searchable, @unchecked Sendable {
 		self.info = info
 		self.location = location
 		self.moderationStatus = .normal
-		self.startTime = Settings.shared.timeZoneChanges.serverTimeToPortTime(startTime)
-		self.endTime = Settings.shared.timeZoneChanges.serverTimeToPortTime(endTime)
+		self.startTime = startTime
+		self.startSecondPass = false
+		self.endTime = endTime
 		self.minCapacity = minCapacity
 		self.maxCapacity = maxCapacity
 		self.postCount = 0
@@ -150,6 +162,7 @@ final class FriendlyFez: Model, Searchable, @unchecked Sendable {
 		self.info = ""
 		self.location = nil
 		self.moderationStatus = .normal
+		self.startSecondPass = false
 		self.minCapacity = 0
 		self.maxCapacity = 0
 		self.postCount = 0

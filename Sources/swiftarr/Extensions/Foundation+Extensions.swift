@@ -50,6 +50,22 @@ extension Date {
 	}
 }
 
+extension TimeZone {
+	/// The zone's UTC offset at the given time, as a label: "GMT-4", "GMT+5:30", or "GMT" for zero. The same on every platform, and the
+	/// same as a browser's `Intl.DateTimeFormat` `shortOffset` name. The web UI shows this rather than abbreviations, which Foundation
+	/// spells differently on Linux and macOS.
+	func gmtOffsetLabel(for date: Date) -> String {
+		let seconds = secondsFromGMT(for: date)
+		guard seconds != 0 else {
+			return "GMT"
+		}
+		let hours = abs(seconds) / 3600
+		let minutes = abs(seconds) % 3600 / 60
+		let sign = seconds < 0 ? "-" : "+"
+		return minutes == 0 ? "GMT\(sign)\(hours)" : "GMT\(sign)\(hours):\(String(format: "%02d", minutes))"
+	}
+}
+
 /// Parses an ISO 8601 internet date-time, with or without fractional seconds.
 /// Swiftarr always emits fractional seconds but accepts timestamps that omit them.
 @available(OSX 10.13, *)

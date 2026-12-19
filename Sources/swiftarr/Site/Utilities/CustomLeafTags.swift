@@ -679,18 +679,15 @@ struct EventTimeTag: LeafTag {
 		}
 		let startTime = Date(timeIntervalSince1970: startTimeDouble)
 		let endTime = Date(timeIntervalSince1970: endTimeDouble)
-		let timezone: TimeZone = Settings.shared.timeZoneChanges.tzAtTime(startTime)
-
 		let dateFormatter = DateFormatter()
-		dateFormatter.dateStyle = .short
 		dateFormatter.timeStyle = .short
 		dateFormatter.locale = Locale(identifier: "en_US")
-		dateFormatter.timeZone = timezone
-
-		var timeString = dateFormatter.string(from: startTime)
-		dateFormatter.dateStyle = .none
-		timeString.append(" - \(dateFormatter.string(from: endTime))")
-		timeString.append(" \(timezone.abbreviation(for: startTime) ?? "")")
+		// Both times on the clocks the event starts on, so the end is the one Sched lists even if the clocks change during the event.
+		let timeString = Settings.shared.timeZoneChanges.timeRangeText(start: startTime, end: endTime) { time, zone, isEnd in
+			dateFormatter.dateStyle = isEnd ? .none : .short
+			dateFormatter.timeZone = zone
+			return dateFormatter.string(from: time)
+		}
 		return LeafData.string(timeString)
 	}
 }
@@ -706,16 +703,14 @@ struct FezTimeTag: LeafTag {
 		}
 		let startTime = Date(timeIntervalSince1970: startTimeDouble)
 		let endTime = Date(timeIntervalSince1970: endTimeDouble)
-		let timezone: TimeZone = Settings.shared.timeZoneChanges.tzAtTime(startTime)
-
 		let dateFormatter = DateFormatter()
 		dateFormatter.locale = Locale(identifier: "en_US")
-		dateFormatter.setLocalizedDateFormatFromTemplate("M/d, h:mm a")
-		dateFormatter.timeZone = timezone
-
-		var timeString = dateFormatter.string(from: startTime)
-		dateFormatter.setLocalizedDateFormatFromTemplate("h:mm a z")
-		timeString.append(" - \(dateFormatter.string(from: endTime))")
+		// Both times on the clocks the LFG starts on, like an event's.
+		let timeString = Settings.shared.timeZoneChanges.timeRangeText(start: startTime, end: endTime) { time, zone, isEnd in
+			dateFormatter.timeZone = zone
+			dateFormatter.setLocalizedDateFormatFromTemplate(isEnd ? "h:mm a" : "M/d, h:mm a")
+			return dateFormatter.string(from: time)
+		}
 		return LeafData.string(timeString)
 	}
 }
@@ -737,7 +732,7 @@ struct StaticTimeTag: LeafTag {
 		dateFormatter.timeStyle = .short
 		dateFormatter.locale = Locale(identifier: "en_US")
 		dateFormatter.timeZone = Settings.shared.timeZoneChanges.tzAtTime(inputTime)
-		let timeString = "\(dateFormatter.string(from: inputTime)) \(dateFormatter.timeZone.abbreviation() ?? "")"
+		let timeString = "\(dateFormatter.string(from: inputTime)) \(dateFormatter.timeZone.gmtOffsetLabel(for: inputTime))"
 		return LeafData.string(timeString)
 	}
 }
@@ -781,8 +776,32 @@ struct LocalTimeTag: LeafTag {
 	}
 }
 
+/// The server's current time, in seconds since 1970. The page's script compares it with the browser's clock, which a user may have
+/// set by hand, and corrects its own idea of 'now' by the difference.
+///
+/// Usage: data-servernow="#serverNow()"
+struct ServerNowTag: LeafTag {
+	func render(_ ctx: LeafContext) throws -> LeafData {
+		LeafData.string(String(Int(Date().timeIntervalSince1970.rounded())))
+	}
+}
+
+/// Seconds to add to the current time to get the time the schedule banners compare events against. Zero during the sailing;
+/// outside it, moves 'now' onto the matching moment of the sailing week (see `SailingCalendar.scheduleReferenceDisplayTime`).
+/// Always uses the sailing week, whatever the event notification setting, so the banners agree with the schedule's default day
+/// (`SailingCalendar.currentCruiseDayIndex`).
+///
+/// Usage: data-nowoffset="#scheduleNowOffset()"
+struct ScheduleNowOffsetTag: LeafTag {
+	func render(_ ctx: LeafContext) throws -> LeafData {
+		let now = Date()
+		let reference = Settings.shared.sailing.scheduleReferenceDisplayTime(.cruiseWeek, now: now)
+		return LeafData.string(String(Int(reference.timeIntervalSince(now).rounded())))
+	}
+}
+
 /// Turns a Date into a indexed day of the cruise, with embarkation day being day 0. Used to get the day on which an event happens.
-/// This code counts ''days' as starting/ending at 3AM instead of midnight, as there are often after-midnight events but rarely 3AM events.
+/// This code counts 'days' as starting/ending at `Settings.dayBoundaryHour` (3 AM by default) instead of midnight, as there are often after-midnight events but rarely 3AM events.
 ///
 /// Usage: #cruiseDayIndex(date)  returns 0...8
 struct CruiseDayIndexTag: LeafTag {
@@ -791,10 +810,9 @@ struct CruiseDayIndexTag: LeafTag {
 		guard let startTimeDouble = ctx.parameters[0].double else {
 			throw "Leaf: Unable to convert parameter to double for date"
 		}
-		let difference =
-			Date(timeIntervalSince1970: startTimeDouble).timeIntervalSince(Settings.shared.cruiseStartDate()) - 3600 * 3
-		let dayIndex = String(Int(floor(difference / (3600.0 * 24.0))))
-		return LeafData.string(dayIndex)
+		// The date is a display time, from an API struct. Day boundaries are ship wall clock, so compare as port time.
+		let portTime = Settings.shared.timeZoneChanges.displayTimeToPortTime(Date(timeIntervalSince1970: startTimeDouble))
+		return LeafData.string(String(Settings.shared.sailing.cruiseDayIndex(ofPortTime: portTime)))
 	}
 }
 

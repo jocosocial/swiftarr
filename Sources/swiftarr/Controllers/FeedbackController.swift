@@ -46,14 +46,11 @@ struct EventFeedbackController: APIRouteCollection {
 		let cacheUser = try req.auth.require(UserCacheData.self)
 		let performer = try await Performer.query(on: req.db).filter(\.$user.$id == cacheUser.userID).first()
 		let roomName = try req.decodeQuery(EventListFeedbackQuery.self).room?.lowercased(with: .current)
-		// Events are stored as 'floating' times in the portTimeZone. So, filtering against dates calculated in portTimeZone
-		// should do the right thing, even when the dates are then adjusted to the current TZ for delivery.
-		let currentPortTime = Settings.shared.timeZoneChanges.displayTimeToPortTime(Date())
-		// 
+		// Events that have started, by their real start times.
 		let query = Event.query(on: req.db)
 				.filter(\.$eventType ~~ [.shadow, .workshop])
-				.filter(\.$startTime <= currentPortTime)
-				.sort(\.$startTime, .descending)
+				.filter(\.$startDisplayTime <= Date())
+				.sortByRealStart(.descending)
 				// Left joins Feedback records this user posted for this this event
 				.joinOptionalWithFilter(method: .left, from: \.$id, to: \EventFeedback.$event.$id, otherFilters: 
 				[.value(.path(EventFeedback.path(for: \.$author.$id), schema: EventFeedback.schema), .equal, .bind(cacheUser.userID))])
@@ -244,7 +241,7 @@ struct EventFeedbackController: APIRouteCollection {
 	func getFeedbackStats(_ req: Request) async throws -> EventFeedbackStats {
 		let totalEvents = try await Event.query(on: req.db).filter(\.$eventType ~~ [.shadow, .workshop]).count()
 		let completedEvents = try await Event.query(on: req.db).filter(\.$eventType ~~ [.shadow, .workshop])
-				.filter(\.$endTime < Date()).count()
+				.filter(\.$endDisplayTime < Date()).count()
 		let totalFeedback = try await EventFeedback.query(on: req.db).count()
 		let uniqueEventsWithFeedback = Set(try await EventFeedback.query(on: req.db).all(\.$event.$id)).count
 		let stats = EventFeedbackStats(totalShadowEvents: totalEvents, completedShadowEvents: completedEvents,

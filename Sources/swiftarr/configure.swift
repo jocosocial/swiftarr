@@ -210,6 +210,10 @@ struct SwiftarrConfigurator {
 					from: date
 				)
 		}
+		else {
+			let start = Settings.shared.cruiseStartDateComponents
+			configLog.warning("SWIFTARR_START_DATE is not set; using the default cruise start date \(start.year ?? 0)-\(start.month ?? 0)-\(start.day ?? 0).")
+		}
 
 		// Sched.com integration. Read-only from the app; only settable via the environment.
 		if let schedBaseUrl = Environment.get("SCHED_BASE_URL"), schedBaseUrl != "" {
@@ -227,9 +231,16 @@ struct SwiftarrConfigurator {
 			configLog.warning("SCHED_API_KEY is not set. Sched API features will not work.")
 		}
 
-		// Late Day Flip in Site UI
-		if let enableLateDayFlip = Environment.get("SWIFTARR_ENABLE_LATE_DAY_FLIP"), enableLateDayFlip != "" {
-			Settings.shared.enableLateDayFlip = Bool(enableLateDayFlip) ?? false
+		// Replaced by SWIFTARR_DAY_BOUNDARY_HOUR, which sets where every day view, the site UI's "today" included, starts and ends.
+		if Environment.get("SWIFTARR_ENABLE_LATE_DAY_FLIP")?.isEmpty == false {
+			configLog.warning("SWIFTARR_ENABLE_LATE_DAY_FLIP is no longer used. Days start at SWIFTARR_DAY_BOUNDARY_HOUR (default 3); set it to 0 for midnight.")
+		}
+		// Hour at which one cruise day ends and the next begins.
+		if let dayBoundaryHour = Environment.get("SWIFTARR_DAY_BOUNDARY_HOUR"), dayBoundaryHour != "" {
+			guard let hour = Int(dayBoundaryHour), (0..<24).contains(hour) else {
+				fatalError("SWIFTARR_DAY_BOUNDARY_HOUR must be an hour from 0 to 23.")
+			}
+			Settings.shared.dayBoundaryHour = hour
 		}
 
 		// libvips supports these formats natively. All uploads are re-encoded as JPEG,
@@ -397,6 +408,14 @@ struct SwiftarrConfigurator {
 			configLog.critical("Could not read time zone changes from Postgres. Did the migrations all run? \(String(reflecting: error))")
 			throw error
 		}
+		for warning in Settings.shared.sailing.configurationWarnings() {
+			configLog.warning("Time zone configuration: \(warning)")
+		}
+		// The table or the port timezone may have changed since the stored display times were computed.
+		let refreshed = try await ScheduleDisplayTimes.refresh(on: app.db, using: Settings.shared.timeZoneChanges)
+		if refreshed > 0 {
+			configLog.notice("Recomputed the display times of \(refreshed) schedule items.")
+		}
 	}
 
 	func configureHTTPServer(_ app: Application) throws {
@@ -560,6 +579,8 @@ struct SwiftarrConfigurator {
 		app.leaf.tags["avatar"] = AvatarTag()
 		app.leaf.tags["userByline"] = UserBylineTag()
 		app.leaf.tags["cruiseDayIndex"] = CruiseDayIndexTag()
+		app.leaf.tags["scheduleNowOffset"] = ScheduleNowOffsetTag()
+		app.leaf.tags["serverNow"] = ServerNowTag()
 		app.leaf.tags["gameRating"] = GameRatingTag()
 		app.leaf.tags["localTime"] = LocalTimeTag()
 		app.leaf.tags["markdownTextTag"] = MarkdownBodyTag()
@@ -624,6 +645,9 @@ struct SwiftarrConfigurator {
 	}
 
 	func configureMigrations(_ app: Application) throws {
+		// Keep the stored display times of schedule items current on every save, migrations included.
+		app.databases.middleware.use(EventDisplayTimeMiddleware(), on: .psql)
+		app.databases.middleware.use(FezDisplayTimeMiddleware(), on: .psql)
 
 		// Migration order is important here, particularly for initializing a new database.
 		// First initialize custom enum types. These are custom 'types' for fields (like .string, .int, or .uuid) -- but custom.
@@ -718,6 +742,7 @@ struct SwiftarrConfigurator {
 		app.migrations.add(AddReactionRevisions(), to: .psql)
 		app.migrations.add(CreateLocationSchema(), to: .psql)
 		app.migrations.add(AddDebounceConstraint<FriendlyFez>(), to: .psql)
+		app.migrations.add(AddScheduleDisplayTimes(), to: .psql)
 
 		// At this point the db *schema* should be set, and the rest of these migrations operate on the db's *data*.
 

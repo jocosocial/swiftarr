@@ -47,23 +47,25 @@ struct SiteDailyReportController: SiteControllerUtils {
 
 	// MARK: - Time handling
 
-	/// `datetime-local` inputs have no time zone, so they're read and written in ship time.
-	private static func formatter() -> DateFormatter {
+	/// `datetime-local` inputs have no time zone, so they're read and written in ship time: the ship's clocks at the time shown, not
+	/// at the time of the request, so a time on the far side of a clock change isn't an hour off.
+	static func format(_ date: Date, using timeZoneChanges: TimeZoneChangeSet = Settings.shared.timeZoneChanges) -> String {
 		let formatter = DateFormatter()
 		formatter.locale = Locale(identifier: "en_US_POSIX")
 		formatter.dateFormat = "yyyy-MM-dd'T'HH:mm"
-		formatter.timeZone = Settings.shared.calendarForDate(Date()).timeZone
-		return formatter
+		formatter.timeZone = timeZoneChanges.tzAtTime(date)
+		return formatter.string(from: date)
 	}
 
-	private static func parse(_ string: String?) throws -> Date? {
+	/// Reads a `datetime-local` value as a ship wall clock and returns the real time the ship's clocks read it.
+	static func parse(_ string: String?, using timeZoneChanges: TimeZoneChangeSet = Settings.shared.timeZoneChanges) throws -> Date? {
 		guard let string, !string.isEmpty else {
 			return nil
 		}
-		guard let date = formatter().date(from: string) else {
+		guard let portTime = ShipTimeCoding.portTime(fromWallClock: string, portTimeZone: timeZoneChanges.portZone) else {
 			throw Abort(.badRequest, reason: "Couldn't read '\(string)' as a date and time.")
 		}
-		return date
+		return timeZoneChanges.portTimeToDisplayTime(portTime)
 	}
 
 	/// The configured daily report cutoff as a clock time, e.g. "5:00 PM".
@@ -101,7 +103,6 @@ struct SiteDailyReportController: SiteControllerUtils {
 			/// The configured cutoff, e.g. "5:00 PM".
 			var cutoffText: String
 		}
-		let formatter = Self.formatter()
 		let rows = reports.items.map { report in
 			Row(
 				id: report.id,
@@ -120,8 +121,8 @@ struct SiteDailyReportController: SiteControllerUtils {
 			paginator: PaginatorContext(reports.paginator) { pageIndex in
 				"/admin/dailyreport?start=\(pageIndex * reports.paginator.limit)&limit=\(reports.paginator.limit)"
 			},
-			defaultStart: formatter.string(from: window.start),
-			defaultEnd: formatter.string(from: window.end),
+			defaultStart: Self.format(window.start),
+			defaultEnd: Self.format(window.end),
 			defaultWindowText: DailyReportBuilder.windowText(start: window.start, end: window.end),
 			cutoffText: Self.cutoffText()
 		)
@@ -164,7 +165,6 @@ struct SiteDailyReportController: SiteControllerUtils {
 			var moderationLog: [LogRow]
 			var adminEvents: [LogRow]
 		}
-		let formatter = Self.formatter()
 		func section(_ key: String, _ label: String, _ hint: String, _ value: String, auto: Bool) -> Section {
 			Section(key: key, label: label, hint: hint, value: value, rows: auto ? max(4, value.split(separator: "\n", omittingEmptySubsequences: false).count + 1) : 4)
 		}
@@ -186,7 +186,7 @@ struct SiteDailyReportController: SiteControllerUtils {
 		]
 		func rows(_ lines: [DailyReportLogLine]) -> [LogRow] {
 			lines.map {
-				LogRow(time: formatter.string(from: $0.timestamp).replacingOccurrences(of: "T", with: " "), who: $0.who ?? "system",
+				LogRow(time: Self.format($0.timestamp).replacingOccurrences(of: "T", with: " "), who: $0.who ?? "system",
 						what: $0.what, subject: $0.subject, detail: $0.detail)
 			}
 		}
@@ -195,8 +195,8 @@ struct SiteDailyReportController: SiteControllerUtils {
 			id: report.id,
 			title: report.title,
 			isFinal: report.status == .final,
-			windowStart: formatter.string(from: report.windowStart),
-			windowEnd: formatter.string(from: report.windowEnd),
+			windowStart: Self.format(report.windowStart),
+			windowEnd: Self.format(report.windowEnd),
 			windowText: DailyReportBuilder.windowText(start: report.windowStart, end: report.windowEnd),
 			author: report.author.username,
 			lastEditor: report.lastEditor?.username,

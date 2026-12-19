@@ -24,6 +24,13 @@ final class Event: Model, Searchable, @unchecked Sendable {
 	/// The end time of the event. (sched.com "DTEND")
 	@Field(key: "endTime") var endTime: Date
 
+	/// When the event really starts: `startTime` as a display time. Derived from `startTime` and the time zone table; see
+	/// `ScheduleDisplayTimes`. Compare with the real time, never with `startTime`. Nil only until it's first computed.
+	@OptionalField(key: "start_display_time") var startDisplayTime: Date?
+
+	/// When the event really ends: `endTime` as a display time. See `startDisplayTime`.
+	@OptionalField(key: "end_display_time") var endDisplayTime: Date?
+
 	/// The title of the event. (sched.com "SUMMARY")
 	@Field(key: "title") var title: String
 

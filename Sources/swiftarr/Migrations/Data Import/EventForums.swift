@@ -89,24 +89,20 @@ struct SetInitialEventForums: AsyncMigration {
 	/// - Returns: A string suitable for adding to a ForumPost, describing the event.
 	static func buildEventPostText(_ event: Event) -> String {
 		let timeZoneChanges = Settings.shared.timeZoneChanges
-		let startTime = timeZoneChanges.portTimeToDisplayTime(event.startTime)
-		let endTime = timeZoneChanges.portTimeToDisplayTime(event.endTime)
+		let (startTime, endTime) = timeZoneChanges.portTimesToDisplayTimes(start: event.startTime, end: event.endTime)
 
 		let dateFormatter = DateFormatter()
-		dateFormatter.dateFormat = "E, h:mm a"
 		dateFormatter.locale = Locale(identifier: "en_US")
-		dateFormatter.timeZone = timeZoneChanges.tzAtTime(startTime)
-		var timeString = dateFormatter.string(from: startTime)
-
-		// Omit endTime date if same as startTime
-		dateFormatter.dateFormat = "E"
-		if dateFormatter.string(from: startTime) == dateFormatter.string(from: endTime) {
-			dateFormatter.dateFormat = "h:mm a z"
+		func text(_ time: Date, _ zone: TimeZone, _ format: String) -> String {
+			dateFormatter.timeZone = zone
+			dateFormatter.dateFormat = format
+			return dateFormatter.string(from: time)
 		}
-		else {
-			dateFormatter.dateFormat = "E, h:mm a"
+		// Both times on the clocks the event starts on, so the end is the one Sched lists even if the clocks change during the event.
+		// Omit the end's day if it's the same as the start's.
+		let timeString = timeZoneChanges.timeRangeText(start: startTime, end: endTime) { time, zone, isEnd in
+			text(time, zone, isEnd && text(time, zone, "E") == text(startTime, zone, "E") ? "h:mm a" : "E, h:mm a")
 		}
-		timeString.append(" - \(dateFormatter.string(from: endTime))")
 
 		let postText = """
 							\(event.title)
