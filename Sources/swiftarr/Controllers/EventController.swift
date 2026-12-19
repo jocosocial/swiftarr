@@ -112,8 +112,8 @@ struct EventController: APIRouteCollection {
 				query.filter(\.$eventType != .shadow)
 			}
 		}
-		// Events are stored as 'floating' times in the portTimeZone. So, filtering against dates calculated in portTimeZone
-		// should do the right thing, even when the dates are then adjusted to the current TZ for delivery.
+		// Day filters compare real times (`startDisplayTime` with `SailingCalendar.displayDayWindow`), so an event is on the day
+		// its returned start time falls on, even if it's stored in an hour the ship's clocks skip.
 		// A cruise day runs from `dayBoundaryHour` (3 AM) to the same hour next day, ship time (see `SailingCalendar.dayWindow`), the same as LFG day filters.
 		let sailing = Settings.shared.sailing
 		var dayWindow: Range<Date>?
@@ -134,11 +134,11 @@ struct EventController: APIRouteCollection {
 			case "2su": cruiseDayIndex = ((7 - embarkDayOfWeek) % 7) + 7
 			default: cruiseDayIndex = 0
 			}
-			dayWindow = sailing.dayWindow(dayIndex: cruiseDayIndex)
+			dayWindow = sailing.displayDayWindow(dayIndex: cruiseDayIndex)
 		}
 		else if let cruiseday = options.cruiseday {
 			// `cruiseday` is 1-based for Events; LFG filters use 0-based days.
-			dayWindow = sailing.dayWindow(dayIndex: cruiseday - 1)
+			dayWindow = sailing.displayDayWindow(dayIndex: cruiseday - 1)
 		}
 		else if let date = dateParam {
 			// The ship's calendar day containing the given date.
@@ -146,14 +146,14 @@ struct EventController: APIRouteCollection {
 			let portDate = Settings.shared.timeZoneChanges.displayTimeToPortTime(date)
 			let dayIndex = portCalendar.dateComponents([.day], from: portCalendar.startOfDay(for: sailing.cruiseStartDate()),
 					to: portCalendar.startOfDay(for: portDate)).day ?? 0
-			dayWindow = sailing.dayWindow(dayIndex: dayIndex)
+			dayWindow = sailing.displayDayWindow(dayIndex: dayIndex)
 		}
 		else if let time = timeParam {
 			// A real time, compared with real times, so it's right in both passes of an hour the clocks repeat.
 			query.filterHappening(at: time)
 		}
 		if let dayWindow {
-			query.filter(\.$startTime >= dayWindow.lowerBound).filter(\.$startTime < dayWindow.upperBound)
+			query.filterStarting(in: dayWindow)
 		}
 		
 		let user = req.auth.get(UserCacheData.self)
@@ -528,8 +528,7 @@ struct EventController: APIRouteCollection {
 
 		if let cruiseday {
 			// 1-based, and the same day window as the other Event day filters.
-			let dayWindow = Settings.shared.sailing.dayWindow(dayIndex: cruiseday - 1)
-			query.filter(\.$startTime >= dayWindow.lowerBound).filter(\.$startTime < dayWindow.upperBound)
+			query.filterStarting(in: Settings.shared.sailing.displayDayWindow(dayIndex: cruiseday - 1))
 		}
 
 		query.sort(\.$startTime, .ascending)

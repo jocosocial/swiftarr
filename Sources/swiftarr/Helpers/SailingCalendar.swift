@@ -134,6 +134,18 @@ struct SailingCalendar {
 		return lower..<upper
 	}
 
+	/// The real (display) times covered by the given 0-based day of the cruise: the display times of the bounds of
+	/// `dayWindow(dayIndex:)`. Compare with display times, such as the stored `startDisplayTime`; a day's items are the ones
+	/// `cruiseDayIndex(ofDisplayTime:)` puts on it. Not always 24 hours long: the ship may change zones overnight.
+	///
+	/// Day filters use this rather than `dayWindow`, because a stored time in an hour the ship's clocks skip is displayed an hour
+	/// later, which can be on the next day.
+	func displayDayWindow(dayIndex: Int) -> Range<Date> {
+		let window = dayWindow(dayIndex: dayIndex)
+		let lower = timeZoneChanges.portTimeToDisplayTime(window.lowerBound)
+		return lower..<max(lower, timeZoneChanges.portTimeToDisplayTime(window.upperBound))
+	}
+
 	/// The 0-based day of the cruise that the given port time belongs to, using the same boundaries as `dayWindow`.
 	/// Negative before the sailing; may be `lengthInDays` or more after it.
 	func cruiseDayIndex(ofPortTime portTime: Date) -> Int {
@@ -155,6 +167,14 @@ struct SailingCalendar {
 	func currentCruiseDayIndex(now: Date) -> Int {
 		let day = cruiseDayIndex(ofPortTime: scheduleReferencePortTime(.cruiseWeek, now: now))
 		return (day % 7 + 7) % 7
+	}
+
+	/// The 0-based calendar day of the cruise at the given real time, by the ship's calendar date then: midnight to midnight
+	/// ship time, not `dayBoundaryHour`. Negative before the sailing, and `lengthInDays` or more after it.
+	func calendarDayIndex(at now: Date) -> Int {
+		let cal = portCalendar
+		let shipMidnight = cal.startOfDay(for: timeZoneChanges.displayTimeToPortTime(now))
+		return cal.dateComponents([.day], from: cal.startOfDay(for: cruiseStartDate()), to: shipMidnight).day ?? 0
 	}
 
 	/// The 0-based day of the cruise a schedule item belongs to, given its display (real) start time as the API returns it.

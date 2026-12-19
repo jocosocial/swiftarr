@@ -42,6 +42,15 @@ struct ShipTimeWriteRoundTripTests {
 		return result
 	}
 
+	/// TRUE if the real time `real` is the second time that night the ship's clocks show its wall clock, in an hour a change repeats.
+	private func isSecondPass(_ real: Date, _ set: TimeZoneChangeSet) -> Bool {
+		let occurrences = set.occurrences(ofPortTime: set.displayTimeToPortTime(real))
+		guard occurrences.count > 1 else {
+			return false
+		}
+		return abs(real.timeIntervalSince(occurrences[1])) < abs(real.timeIntervalSince(occurrences[0]))
+	}
+
 	/// Items on every day, at ordinary and awkward times, on both passes where there are two, of several lengths.
 	private func items(_ fixture: SailingFixture, _ set: TimeZoneChangeSet) -> [Item] {
 		var result: [Item] = []
@@ -190,7 +199,7 @@ struct ShipTimeWriteRoundTripTests {
 		// America/New_York.)
 		for change in set.changePoints where sailing.isDuringSailing(change.startTime) {
 			let realStart = change.startTime.addingTimeInterval(-1800)
-			let item = Item(start: set.displayTimeToPortTime(realStart), secondPass: set.isSecondPass(realStart), length: 3600)
+			let item = Item(start: set.displayTimeToPortTime(realStart), secondPass: isSecondPass(realStart, set), length: 3600)
 			// Port time can't hold a ship hour the port zone skips (New York springing forward while the ship is on AST, 2023 and
 			// 2025), so nothing can be scheduled in it.
 			guard shown(item, set).start == realStart else { continue }

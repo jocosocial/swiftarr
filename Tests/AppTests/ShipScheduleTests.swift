@@ -35,6 +35,10 @@ struct ShipScheduleTests {
 			#expect((0..<fixture.lengthInDays).contains(day), "\(event.title) on day \(day)")
 			#expect(sailing.dayWindow(dayIndex: day).contains(event.startTime))
 			#expect(!sailing.dayWindow(dayIndex: day + 1).contains(event.startTime))
+			// The day filters use real times: the event is on the day its displayed start falls on, and no other.
+			let display = sailing.timeZoneChanges.portTimeToDisplayTime(event.startTime)
+			let days = (-1...fixture.lengthInDays).filter { sailing.displayDayWindow(dayIndex: $0).contains(display) }
+			#expect(days == [sailing.cruiseDayIndex(ofDisplayTime: display)], "\(event.title)")
 		}
 	}
 
@@ -127,6 +131,88 @@ struct ShipScheduleTests {
 		}
 	}
 
+	/// The day windows the day filters use, in real time: each starts when the ship's clocks reach 3 AM and ends where the next
+	/// begins, and they're the same instants the Day Planner draws from.
+	@Test(arguments: SailingFixture.all)
+	func displayDayWindowsRunFrom3AMTo3AMOnShipClocks(_ fixture: SailingFixture) throws {
+		let sailing = try fixture.sailing()
+		let set = sailing.timeZoneChanges
+		for day in -1...fixture.lengthInDays {
+			let window = sailing.displayDayWindow(dayIndex: day)
+			let portWindow = sailing.dayWindow(dayIndex: day)
+			#expect(window.lowerBound == set.portTimeToDisplayTime(portWindow.lowerBound))
+			#expect(window.upperBound == set.portTimeToDisplayTime(portWindow.upperBound))
+			#expect(wallClock(window.lowerBound, in: set.tzAtTime(window.lowerBound)).hasSuffix("03:00"))
+			#expect(window.upperBound == sailing.displayDayWindow(dayIndex: day + 1).lowerBound)
+			#expect(sailing.cruiseDayIndex(ofDisplayTime: window.lowerBound) == day)
+			// The last second of the day, unless its ship wall clock doesn't exist in the port zone (2:59 AM on the morning the port
+			// starts DST while the ship doesn't change, as in 2023 and 2025). No stored time can display then, and
+			// `displayTimeToPortTime` can't represent it.
+			let last = window.upperBound.addingTimeInterval(-1)
+			if set.portTimeToDisplayTime(set.displayTimeToPortTime(last)) == last {
+				#expect(sailing.cruiseDayIndex(ofDisplayTime: last) == day)
+			}
+			else {
+				#expect([2023, 2025].contains(fixture.year) && day == 6, "\(fixture.year) day \(day)")
+			}
+		}
+	}
+
+	/// Every wall clock through the sailing, five minutes apart and on each pass of a repeated hour, is in exactly one display day
+	/// window: the day `cruiseDayIndex(ofDisplayTime:)` gives for the time it's shown at. A time in an hour the clocks skip is shown
+	/// an hour later, so with the default boundary it's on the next day, not the day its stored wall clock reads.
+	@Test(arguments: [3, 0, 2, 5], [2022, 2027])
+	func everyWallClockIsOnTheDayItDisplaysOn(_ dayBoundaryHour: Int, _ year: Int) throws {
+		let fixture = SailingFixture.year(year)
+		var sailing = try fixture.sailing()
+		sailing.dayBoundaryHour = dayBoundaryHour
+		let set = sailing.timeZoneChanges
+		let days = -2...(fixture.lengthInDays + 1)
+		let windows = days.map { ($0, sailing.displayDayWindow(dayIndex: $0)) }
+		var skipped = 0, repeated = 0, movedDay = 0
+		for day in 0..<fixture.lengthInDays {
+			for minuteOfDay in stride(from: 0, to: 24 * 60, by: 5) {
+				let stored = fixture.portTime(day: day, hour: minuteOfDay / 60, minute: minuteOfDay % 60)
+				let occurrences = set.occurrences(ofPortTime: stored)
+				skipped += occurrences.isEmpty ? 1 : 0
+				repeated += occurrences.count > 1 ? 1 : 0
+				for secondPass in occurrences.count > 1 ? [false, true] : [false] {
+					let display = set.portTimeToDisplayTime(stored, secondPass: secondPass)
+					let containing = windows.filter { $0.1.contains(display) }.map(\.0)
+					let displayDay = sailing.cruiseDayIndex(ofDisplayTime: display)
+					#expect(containing == [displayDay], "\(wallClock(stored, in: fixture.portZone))\(secondPass ? " (second pass)" : "")")
+					let storedDay = sailing.cruiseDayIndex(ofPortTime: stored)
+					if occurrences.isEmpty {
+						// Shown an hour later; that's the next day only if the boundary falls right after the gap.
+						#expect(displayDay - storedDay == (dayBoundaryHour == 3 ? 1 : 0))
+						movedDay += displayDay - storedDay
+					}
+					else {
+						#expect(displayDay == storedDay)
+					}
+				}
+			}
+		}
+		// One skipped and one repeated hour in each of these sailings.
+		#expect(skipped == 12 && repeated == 12)
+		#expect(movedDay == (dayBoundaryHour == 3 ? 12 : 0))
+	}
+
+	/// The items from the bug report: stored in the hour the clocks skip, shown at 3 AM or later the next cruise day, and on that
+	/// day's filter only.
+	@Test(arguments: [(2022, "2022-03-08T07:00:00Z", "2022-03-08 03:00"), (2027, "2027-02-23T07:30:00Z", "2027-02-23 03:30")])
+	func skippedHourItemsAreOnTheNextDay(_ year: Int, _ storedInstant: String, _ shownAt: String) throws {
+		let sailing = try SailingFixture.year(year).sailing()
+		let set = sailing.timeZoneChanges
+		let stored = instant(storedInstant)
+		let display = set.portTimeToDisplayTime(stored)
+		#expect(wallClock(display, in: set.tzAtTime(display)) == shownAt)
+		#expect(sailing.cruiseDayIndex(ofPortTime: stored) == 2)
+		#expect(sailing.cruiseDayIndex(ofDisplayTime: display) == 3)
+		#expect(!sailing.displayDayWindow(dayIndex: 2).contains(display))
+		#expect(sailing.displayDayWindow(dayIndex: 3).contains(display))
+	}
+
 	/// A server configured with a later day boundary moves both the windows and the day an early-morning item belongs to.
 	@Test
 	func dayBoundaryHourIsConfigurable() throws {
@@ -153,5 +239,32 @@ struct ShipScheduleTests {
 			return Int(set.portTimeToDisplayTime(window.upperBound).timeIntervalSince(set.portTimeToDisplayTime(window.lowerBound)) / 3600)
 		}
 		#expect(lengths == hours)
+	}
+
+	/// Sched's "Set clocks forward one hour" item is listed inside the hour the ship skips, so it displays with no length, at the
+	/// moment the clocks change. The Day Planner still draws it, on the day it displays on.
+	@Test
+	func plannerKeepsTheClocksForwardItem() throws {
+		let fixture = SailingFixture.year(2022)
+		let sailing = try fixture.sailing()
+		let set = sailing.timeZoneChanges
+		let event = try #require(try fixture.schedule().first { $0.title == "Set clocks forward one hour" })
+		let times = set.portTimesToDisplayTimes(start: event.startTime, end: event.endTime)
+		#expect(times.start == times.end)
+		func planned(start: Date, end: Date, day: Int) -> SitePrivateEventController.AppointmentVisualData? {
+			let item = SitePrivateEventController.AppointmentVisualData(cols: 1)
+			item.startTime = start
+			item.endTime = end
+			let window = sailing.displayDayWindow(dayIndex: day)
+			return item.adjustStartEndTimes(dayStart: window.lowerBound, dayEnd: window.upperBound)
+		}
+		let tuesday = try #require(planned(start: times.start, end: times.end, day: 3))
+		#expect(tuesday.startTime == times.start)
+		#expect(tuesday.endTime.timeIntervalSince(tuesday.startTime) == 20 * 60)
+		#expect(planned(start: times.start, end: times.end, day: 2) == nil)
+		// An item that ends as the day starts, or ends before it starts, still isn't drawn.
+		let dayStart = sailing.displayDayWindow(dayIndex: 3).lowerBound
+		#expect(planned(start: dayStart.addingTimeInterval(-600), end: dayStart, day: 3) == nil)
+		#expect(planned(start: dayStart.addingTimeInterval(600), end: dayStart, day: 3) == nil)
 	}
 }

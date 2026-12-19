@@ -112,7 +112,7 @@ struct FezDisplayTimeMiddleware: AsyncModelMiddleware {
 }
 
 // Filters on when schedule items really happen, for comparing with the real time. Use these, not the stored `startTime`/`endTime`,
-// for anything about "now".
+// for anything about "now", and for day filters (with `SailingCalendar.displayDayWindow`), so an item is on the day it's displayed on.
 extension QueryBuilder where Model == Event {
 	/// Events happening at real time `time`: started at or before it, and not yet ended.
 	@discardableResult

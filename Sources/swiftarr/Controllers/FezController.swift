@@ -101,8 +101,7 @@ struct FezController: APIRouteCollection {
 		}
 		if let dayFilter = urlQuery.cruiseday {
 			// `cruiseday` is 0-based for LFGs; Event filters use 1-based days.
-			let dayWindow = Settings.shared.sailing.dayWindow(dayIndex: dayFilter)
-			fezQuery.filter(\.$startTime >= dayWindow.lowerBound).filter(\.$startTime < dayWindow.upperBound)
+			fezQuery.filterStarting(in: Settings.shared.sailing.displayDayWindow(dayIndex: dayFilter))
 		}
 		if var searchStr = urlQuery.search {
 			searchStr = searchStr.escapedForSQLWildcards()
@@ -242,8 +241,7 @@ struct FezController: APIRouteCollection {
 
 		if let dayFilter = urlQuery.cruiseday {
 			// `cruiseday` is 0-based for LFGs; Event filters use 1-based days.
-			let dayWindow = Settings.shared.sailing.dayWindow(dayIndex: dayFilter)
-			query.filter(\.$startTime >= dayWindow.lowerBound).filter(\.$startTime < dayWindow.upperBound)
+			query.filterStarting(in: Settings.shared.sailing.displayDayWindow(dayIndex: dayFilter))
 		}
 
 		if urlQuery.hidePast ?? false {
@@ -1419,8 +1417,9 @@ extension FezController {
 
 		if let dayFilter = urlQuery.cruiseday {
 			// `cruiseday` is 0-based here. Returns items that overlap the day at all.
-			let dayWindow = Settings.shared.sailing.dayWindow(dayIndex: dayFilter)
-			query.filter(FriendlyFez.self, \.$endTime > dayWindow.lowerBound).filter(FriendlyFez.self, \.$startTime < dayWindow.upperBound)
+			let dayWindow = Settings.shared.sailing.displayDayWindow(dayIndex: dayFilter)
+			query.filter(FriendlyFez.self, \.$endDisplayTime > dayWindow.lowerBound)
+				.filter(FriendlyFez.self, \.$startDisplayTime < dayWindow.upperBound)
 		}
 
 		if urlQuery.hidePast ?? false {

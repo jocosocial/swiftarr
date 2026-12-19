@@ -57,11 +57,11 @@ struct ShipTimePassengerTests {
 			#expect(ticks.map { shipClock($0, set) } == [reminderAt])
 		}
 		// With the default 3 AM boundary it's on Wednesday's list, and nothing in the 2027 sample schedule that night comes after it.
-		let wednesday = sailing.dayWindow(dayIndex: 4)
+		let wednesday = sailing.displayDayWindow(dayIndex: 4)
 		#expect(sailing.currentCruiseDayIndex(now: shown) == 4)
-		#expect(wednesday.contains(item.startTime))
+		#expect(wednesday.contains(shown))
 		let laterThatNight = try fixture.schedule().filter {
-			wednesday.contains($0.startTime) && set.portTimeToDisplayTime($0.startTime) > shown
+			wednesday.contains(set.portTimeToDisplayTime($0.startTime)) && set.portTimeToDisplayTime($0.startTime) > shown
 		}
 		#expect(laterThatNight.isEmpty, "\(laterThatNight.map(\.title))")
 		// With midnight days it's on Thursday's list.
@@ -137,7 +137,7 @@ struct ShipTimePassengerTests {
 		for (dayBoundaryHour, dayIndex) in [(3, 2), (0, 3)] {
 			let sailing = try sailing(dayBoundaryHour: dayBoundaryHour)
 			#expect(sailing.currentCruiseDayIndex(now: shown) == dayIndex)
-			#expect(sailing.dayWindow(dayIndex: dayIndex).contains(item.startTime))
+			#expect(sailing.displayDayWindow(dayIndex: dayIndex).contains(shown))
 		}
 	}
 
@@ -301,23 +301,20 @@ struct ShipTimePassengerTests {
 			for event in try fixture.schedule() {
 				let startsAt = sailing.timeZoneChanges.portTimeToDisplayTime(event.startTime)
 				let today = sailing.currentCruiseDayIndex(now: startsAt)
+				// The day filters compare real times, so this holds even for an event scheduled in an hour the ship's clocks skip
+				// (2022 and 2023 put "Set clocks forward one hour" at 2:00 AM): it's shown at the time it happens, after the jump, and is
+				// on that day's list. With the default boundary that's the day after the one its stored wall clock reads.
+				let displayDay = sailing.cruiseDayIndex(ofDisplayTime: startsAt)
 				if sailing.timeZoneChanges.displayTimeToPortTime(startsAt) != event.startTime {
-					// Scheduled in an hour the ship's clocks skip. Only 2022 and 2023 did this, putting "Set clocks forward one hour" at
-					// 2:00 AM; since then the clock change item is at 1:55 or 1:59 AM (see `clockChangeItemIsJustBeforeTheChange`). It's
-					// shown at the time it happens, after the jump, but stays on the list of the night it was scheduled for, as in Sched.
-					// That's the day before only when the boundary falls right after the gap.
 					let scheduledDay = sailing.cruiseDayIndex(ofPortTime: event.startTime)
-					#expect(sailing.dayWindow(dayIndex: scheduledDay).contains(event.startTime))
-					#expect(today - scheduledDay == (dayBoundaryHour == 3 ? 1 : 0), "\(fixture.year), boundary \(dayBoundaryHour): \(event.title)")
-					continue
+					#expect(displayDay - scheduledDay == (dayBoundaryHour == 3 ? 1 : 0), "\(fixture.year), boundary \(dayBoundaryHour): \(event.title)")
 				}
-				let scheduledDay = sailing.cruiseDayIndex(ofPortTime: event.startTime)
-				if scheduledDay >= 7 {
+				if displayDay >= 7 {
 					// Debarkation morning shows embarkation day's schedule (the week wraps); see `currentCruiseDayIndex`.
-					#expect(today == scheduledDay % 7, "\(fixture.year): \(event.title)")
+					#expect(today == displayDay % 7, "\(fixture.year): \(event.title)")
 					continue
 				}
-				#expect(sailing.dayWindow(dayIndex: today).contains(event.startTime),
+				#expect(sailing.displayDayWindow(dayIndex: today).contains(startsAt),
 						"\(fixture.year), boundary \(dayBoundaryHour): \(event.title) isn't on day \(today)'s list as it starts")
 			}
 		}
@@ -333,7 +330,7 @@ struct ShipTimePassengerTests {
 		let show = try schedEvent(start: "20270225T053000Z", end: "20270225T063000Z")	// 12:30 AM in Sched's (EST) terms
 		let today = sailing.currentCruiseDayIndex(now: now)
 		#expect(today == expectedDayIndex)
-		#expect(sailing.dayWindow(dayIndex: today).contains(show.startTime))
+		#expect(sailing.displayDayWindow(dayIndex: today).contains(sailing.timeZoneChanges.portTimeToDisplayTime(show.startTime)))
 		// The event's own page highlights the same day.
 		#expect(sailing.cruiseDayIndex(ofDisplayTime: sailing.timeZoneChanges.portTimeToDisplayTime(show.startTime)) == expectedDayIndex)
 	}
@@ -354,5 +351,35 @@ struct ShipTimePassengerTests {
 		let decemberThursday = instant("2026-12-10T06:15:00Z")	// 1:15 AM EST
 		#expect(!sailing.isDuringSailing(decemberThursday))
 		#expect(sailing.currentCruiseDayIndex(now: decemberThursday) == expectedDayIndex)
+	}
+
+	// MARK: - Which day's theme it is
+
+	/// The daily theme belongs to the ship's calendar date: it changes at midnight on the ship's clocks, whatever zone they're in
+	/// and whatever the schedule's day boundary, and counts down before embarkation.
+	@Test(arguments: [3, 0])
+	func themeDayFollowsTheShipsCalendarDate(_ dayBoundaryHour: Int) throws {
+		let sailing = try sailing(dayBoundaryHour: dayBoundaryHour)
+		let set = sailing.timeZoneChanges
+		func themeDay(_ time: String, shipClock expected: String) -> Int {
+			#expect(shipClock(instant(time), set) == expected)
+			return sailing.calendarDayIndex(at: instant(time))
+		}
+		// Wednesday on AST: midnight on the ship is 11 PM in port, still Tuesday there.
+		#expect(themeDay("2027-02-24T03:59:59Z", shipClock: "2027-02-23 23:59 GMT-4") == 3)
+		#expect(themeDay("2027-02-24T04:30:00Z", shipClock: "2027-02-24 00:30 GMT-4") == 4)
+		// The night the clocks go back: Thursday from midnight AST, on both passes of 1:30 AM, and until midnight EST.
+		#expect(themeDay("2027-02-25T03:59:59Z", shipClock: "2027-02-24 23:59 GMT-4") == 4)
+		#expect(themeDay("2027-02-25T04:00:00Z", shipClock: "2027-02-25 00:00 GMT-4") == 5)
+		#expect(themeDay("2027-02-25T05:30:00Z", shipClock: "2027-02-25 01:30 GMT-4") == 5)
+		#expect(themeDay("2027-02-25T06:30:00Z", shipClock: "2027-02-25 01:30 GMT-5") == 5)
+		#expect(themeDay("2027-02-26T04:30:00Z", shipClock: "2027-02-25 23:30 GMT-5") == 5)
+		#expect(themeDay("2027-02-26T05:00:00Z", shipClock: "2027-02-26 00:00 GMT-5") == 6)
+		// Embarkation day, and before it.
+		#expect(themeDay("2027-02-20T05:00:00Z", shipClock: "2027-02-20 00:00 GMT-5") == 0)
+		#expect(themeDay("2027-02-20T04:59:59Z", shipClock: "2027-02-19 23:59 GMT-5") == -1)
+		#expect(themeDay("2027-02-10T17:00:00Z", shipClock: "2027-02-10 12:00 GMT-5") == -10)
+		// After the sailing it keeps counting; no mapping onto the sailing week.
+		#expect(themeDay("2027-03-01T17:00:00Z", shipClock: "2027-03-01 12:00 GMT-5") == 9)
 	}
 }

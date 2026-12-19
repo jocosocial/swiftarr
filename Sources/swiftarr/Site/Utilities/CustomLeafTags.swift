@@ -793,12 +793,14 @@ struct ServerNowTag: LeafTag {
 
 /// Seconds to add to the current time to get the time the schedule banners compare events against. Zero during the sailing;
 /// outside it, moves 'now' onto the matching moment of the sailing week (see `SailingCalendar.scheduleReferenceDisplayTime`).
+/// Always uses the sailing week, whatever the event notification setting, so the banners agree with the schedule's default day
+/// (`SailingCalendar.currentCruiseDayIndex`).
 ///
 /// Usage: data-nowoffset="#scheduleNowOffset()"
 struct ScheduleNowOffsetTag: LeafTag {
 	func render(_ ctx: LeafContext) throws -> LeafData {
 		let now = Date()
-		let reference = Settings.shared.sailing.scheduleReferenceDisplayTime(Settings.shared.upcomingEventNotificationSetting, now: now)
+		let reference = Settings.shared.sailing.scheduleReferenceDisplayTime(.cruiseWeek, now: now)
 		return LeafData.string(String(Int(reference.timeIntervalSince(now).rounded())))
 	}
 }

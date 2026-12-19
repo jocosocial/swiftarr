@@ -585,13 +585,7 @@ struct SiteController: SiteControllerUtils {
 			photostreamError = error as? ErrorResponse
 		}
 
-		let cal = Settings.shared.getPortCalendar()
-		let components = cal.dateComponents(
-			[.day],
-			from: cal.startOfDay(for: Settings.shared.cruiseStartDate()),
-			to: cal.startOfDay(for: Date())
-		)
-		let cruiseDay = components.day ?? 0
+		let cruiseDay = Settings.shared.sailing.calendarDayIndex(at: Date())
 		var backupTheme: DailyThemeData
 		if cruiseDay < 0 {
 			backupTheme = DailyThemeData(

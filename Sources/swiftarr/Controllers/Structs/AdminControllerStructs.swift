@@ -19,7 +19,8 @@ public struct AnnouncementCreateData: Content, Authorable {
 
 extension AnnouncementCreateData {
 	/// `displayUntil` as a real time, the form announcements are stored in. An instant already is one; a wall clock is placed using
-	/// the time zone table as it is now.
+	/// the time zone table as it is now. That's intended: once saved, the expiry is a fixed instant and doesn't move if the table
+	/// changes later.
 	func realDisplayUntil(using timeZoneChanges: TimeZoneChangeSet) -> Date {
 		$displayUntil == .wallClock ? timeZoneChanges.portTimeToDisplayTime(displayUntil) : displayUntil
 	}

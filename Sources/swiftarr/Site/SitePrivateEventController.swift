@@ -159,8 +159,11 @@ struct SitePrivateEventController: SiteControllerUtils {
 		}
 		
 		func adjustStartEndTimes(dayStart: Date, dayEnd: Date) -> Self? {
-			// Remove this item if it doesn't intersect the day's displayed times
-			guard endTime > dayStart, startTime < dayEnd, startTime < endTime else {
+			// Remove this item if it doesn't intersect the day's displayed times. An item that starts within the day is kept even if
+			// it has no length: a Sched event listed entirely inside an hour the ship's clocks skip has its start moved forward to
+			// its end (see `TimeZoneChangeSet.portTimesToDisplayTimes`), and Sched's own "Set clocks forward" item is one of those.
+			// It still belongs on the planner, at the moment the clocks change, and gets the minimum length below.
+			guard startTime <= endTime, startTime < dayEnd, endTime > dayStart || startTime >= dayStart else {
 				return nil
 			}
 			// Increase displayed length of very short events so their text is legible.

@@ -170,6 +170,81 @@ extension SharedAppTests {
 		}
 	}
 
+	/// The day filters (Events `day`/`cruiseday`/`date`, LFG and personal event `cruiseday`) return each item on the day it's displayed
+	/// on, and only that day. An event and an LFG stored in the hour the clocks skip are shown at 3 AM or later, so they're on the
+	/// next day's list, not the day their stored wall clock reads.
+	@Test(arguments: [SailingFixture.year(2022), SailingFixture.year(2027)])
+	func dayFiltersReturnItemsOnTheDayTheyDisplayOn(_ fixture: SailingFixture) async throws {
+		try await withApp { app in
+			let set = try fixture.changeSet()
+			let sailing = try fixture.sailing()
+			let tag = "displaytimes-days-\(fixture.year)-\(UUID().uuidString.prefix(8))"
+			let stored = try await store(fixture, tag: tag, on: app)
+			var events = stored.events
+			let fezzes = stored.fezzes
+
+			// An event and an LFG at 2:30 AM on the morning the clocks go from 2:00 to 3:00, plus whatever the schedule has there.
+			let skippedStart = fixture.portTime(day: 3, hour: 2, minute: 30)
+			#expect(set.occurrences(ofPortTime: skippedStart).isEmpty)
+			let skippedEvent = Event(startTime: skippedStart, endTime: skippedStart.addingTimeInterval(3600), title: "Skipped hour",
+					description: tag, location: "Main", eventType: .general, uid: "\(tag)-skipped")
+			skippedEvent.info = tag
+			skippedEvent.deletedAt = Date()
+			try await skippedEvent.create(on: app.db)
+			events.append(skippedEvent)
+			try await ScheduleDisplayTimes.refresh(events: [skippedEvent], fezzes: [], on: app.db, using: set)
+			let skippedFez = try #require(fezzes.first { $0.startTime == skippedStart })
+			let skippedFezID = try skippedFez.requireID()
+
+			var eventDays: [String: [Int]] = [:]
+			var fezDays: [UUID: [Int]] = [:]
+			var overlapDays: [UUID: [Int]] = [:]
+			for day in -1...fixture.lengthInDays {
+				let window = sailing.displayDayWindow(dayIndex: day)
+				for event in try await Event.query(on: app.db).withDeleted().filter(\.$info == tag).filterStarting(in: window).all() {
+					eventDays[event.uid, default: []].append(day)
+				}
+				for fez in try await FriendlyFez.query(on: app.db).withDeleted().filter(\.$title == tag).filterStarting(in: window).all() {
+					fezDays[try fez.requireID(), default: []].append(day)
+				}
+				// The personal event list's filter: anything that overlaps the day.
+				for fez in try await FriendlyFez.query(on: app.db).withDeleted().filter(\.$title == tag)
+						.filter(\.$endDisplayTime > window.lowerBound).filter(\.$startDisplayTime < window.upperBound).all() {
+					overlapDays[try fez.requireID(), default: []].append(day)
+				}
+			}
+
+			// Each item is returned for exactly the day its API start time falls on.
+			for event in events {
+				let display = ScheduleDisplayTimes.displayTimes(of: event, using: set).start
+				#expect(eventDays[event.uid] == [sailing.cruiseDayIndex(ofDisplayTime: display)], "\(fixture.year): \(event.title)")
+			}
+			for fez in fezzes {
+				let times = ScheduleDisplayTimes.displayTimes(of: fez, using: set)
+				let (start, end) = (try #require(times.start), try #require(times.end))
+				let id = try fez.requireID()
+				let startDay = sailing.cruiseDayIndex(ofDisplayTime: start)
+				#expect(fezDays[id] == [startDay], "\(fixture.year): LFG at \(start)\(fez.startSecondPass ? " (second pass)" : "")")
+				// Overlapping days run from the day it starts to the day of its last moment.
+				let lastDay = sailing.cruiseDayIndex(ofDisplayTime: end.addingTimeInterval(-1))
+				#expect(overlapDays[id] == Array(startDay...lastDay), "\(fixture.year): LFG at \(start)")
+			}
+
+			// The skipped hour items: stored on day 2's wall clock, displayed and filed on day 3.
+			#expect(sailing.cruiseDayIndex(ofPortTime: skippedStart) == 2)
+			#expect(sailing.dayWindow(dayIndex: 2).contains(skippedStart))
+			#expect(eventDays[skippedEvent.uid] == [3])
+			#expect(fezDays[skippedFezID] == [3])
+			#expect(overlapDays[skippedFezID] == [3])
+			if fixture.year == 2022 {
+				let clocksForward = try #require(events.first { $0.title == "Set clocks forward one hour" })
+				#expect(clocksForward.startTime == instant("2022-03-08T07:00:00Z"))
+				#expect(eventDays[clocksForward.uid] == [3])
+			}
+			try await remove(tag: tag, on: app)
+		}
+	}
+
 	/// After the table changes (a reload, or startup with a new table), a refresh recomputes exactly the rows whose times moved, and a
 	/// second refresh changes nothing.
 	@Test

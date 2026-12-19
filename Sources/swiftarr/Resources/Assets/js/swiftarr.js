@@ -1,8 +1,11 @@
 // Milliseconds to add to the browser's clock to get the server's. People whose phone shows the wrong hour often change the time
 // instead of the time zone, which leaves the browser's clock an hour off. The server stamps its time on each page (data-servernow);
 // the difference from the browser's clock when the page arrived is the skew. Small differences are ignored: the stamp is in
-// whole seconds and the page takes time to arrive. A page shown from the browser's cache carries an old stamp, so it's ignored too.
+// whole seconds and the page takes time to arrive. A page shown from the browser's cache carries an old stamp, so it can't be measured
+// from; it uses the skew the last freshly loaded page in this tab measured instead.
 const serverClockSkewMillis = (function () {
+	const storageKey = 'serverClockSkewMillis';
+	const tolerance = 2 * 60 * 1000;
 	let serverNow = Number(document.body?.getAttribute('data-servernow'));
 	if (!serverNow) {
 		return 0;
@@ -11,14 +14,28 @@ const serverClockSkewMillis = (function () {
 	let navigation = window.performance?.getEntriesByType?.('navigation')[0];
 	if (navigation) {
 		if (navigation.type == 'back_forward' || navigation.transferSize === 0) {
-			return 0;
+			// The old stamp still says the real time is no earlier than it. A remembered skew that puts 'now' before the stamp
+			// is from before the clock was changed again, so drop it.
+			let remembered = 0;
+			try {
+				remembered = Number(sessionStorage.getItem(storageKey)) || 0;
+			}
+			catch (error) {
+			}
+			return browserNow + remembered < serverNow * 1000 - tolerance ? 0 : remembered;
 		}
 		if (navigation.responseStart > 0) {
 			browserNow = performance.timeOrigin + navigation.responseStart;
 		}
 	}
 	let skew = serverNow * 1000 - browserNow;
-	return Math.abs(skew) < 2 * 60 * 1000 ? 0 : skew;
+	skew = Math.abs(skew) < tolerance ? 0 : skew;
+	try {
+		sessionStorage.setItem(storageKey, String(skew));
+	}
+	catch (error) {
+	}
+	return skew;
 })();
 
 // The real current time in milliseconds since 1970, by the server's clock. Use this, not Date.now(), for anything about ship 'now'.

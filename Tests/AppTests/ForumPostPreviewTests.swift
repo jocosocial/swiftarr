@@ -258,9 +258,9 @@ class ForumPostPreviewTests: XCTestCase, SwiftarrBaseTest {
 		try await withApp { app in
 			try await app.test(.GET, "/login") { res async throws in
 				XCTAssertEqual(res.status, .ok)
-				XCTAssertTrue(res.body.string.contains("<script src=\"/js/swiftarr.js?v=ship-time-2\"></script>"))
+				XCTAssertTrue(res.body.string.contains("<script src=\"/js/swiftarr.js?v=ship-time-3\"></script>"))
 			}
-			try await app.test(.GET, "/js/swiftarr.js?v=ship-time-2") { res async throws in
+			try await app.test(.GET, "/js/swiftarr.js?v=ship-time-3") { res async throws in
 				XCTAssertEqual(res.status, .ok)
 				XCTAssertEqual(res.headers.cacheControl?.maxAge, 86400)
 				XCTAssertTrue(res.body.string.contains("async function showPostPreview("))

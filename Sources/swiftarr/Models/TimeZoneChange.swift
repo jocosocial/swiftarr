@@ -268,15 +268,6 @@ struct TimeZoneChangeSet : Codable {
 		}
 	}
 
-	/// TRUE if the real time `real` is the second time that night the ship's clocks show its wall clock, in an hour a change repeats.
-	func isSecondPass(_ real: Date) -> Bool {
-		let occurrences = occurrences(ofPortTime: displayTimeToPortTime(real))
-		guard occurrences.count > 1 else {
-			return false
-		}
-		return abs(real.timeIntervalSince(occurrences[1])) < abs(real.timeIntervalSince(occurrences[0]))
-	}
-
 	/// The instant at which `zone` reads the wall clock stored as `stored`. Used to read a client's wall clock in the zone the client
 	/// says it's in; that's a real time only if the ship is in `zone` then.
 	func instant(ofPortTime stored: Date, in zone: TimeZone) -> Date {

@@ -370,13 +370,7 @@ struct SiteAdminController: SiteControllerUtils {
 				trunk = .init(req, title: "Daily Tmemes", tab: .admin)
 				themes = data
 
-				let cal = Settings.shared.getPortCalendar()
-				let components = cal.dateComponents(
-					[.day],
-					from: cal.startOfDay(for: Settings.shared.cruiseStartDate()),
-					to: cal.startOfDay(for: Date())
-				)
-				currentCruiseDay = Int(components.day ?? 0)
+				currentCruiseDay = Settings.shared.sailing.calendarDayIndex(at: Date())
 			}
 		}
 		let ctx = try ThemeDataViewContext(req, data: themeData)
@@ -1182,7 +1176,8 @@ struct SiteAdminController: SiteControllerUtils {
 				guard let unlockDate = dateFromW3DatetimeString(unlockTime) else {
 					return .badRequest
 				}
-				// The form's wall clock is ship time; the API compares unlockTime with real time.
+				// The form's wall clock is ship time; the API compares unlockTime with real time. It's fixed to a real time here, using
+				// the time zone table as it is now, and intentionally doesn't move if the table changes later.
 				patchStruct.unlockTime = .present(Settings.shared.timeZoneChanges.portTimeToDisplayTime(unlockDate))
 			}
 		} else {
