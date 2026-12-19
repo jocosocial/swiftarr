@@ -41,7 +41,7 @@ struct PersonalEventController: APIRouteCollection {
 	/// By default this returns all events that the user has created or was added to.
 	///
 	/// **URL Query Parameters:**
-	/// - ?cruiseday=INT    Embarkation day is day 1, value should be less than or equal to `Settings.shared.cruiseLengthInDays`, which will be 8 for the 2022 cruise.
+	/// - ?cruiseday=INT    Only return events occurring on this day of the cruise. Embarkation day is day 0, as for LFGs; the Events API's `cruiseday` is 1-based.
 	/// - ?search=STRING    Returns events whose title or description contain the given string.
 	/// - ?owned=BOOLEAN    Returns events only that the user has created. Mutually exclusive with joined.
 	/// - ?joined=BOOLEAN   Returns events only that the user has joined. Mutually exclusive with owned.
