@@ -36,16 +36,18 @@ class PaginationTests {
 	}
 
 	@Test
-	func testDecodesRequestQuery() {
-		let app = Application(.testing)
-		defer { app.shutdown() }
+	func testDecodesRequestQuery() async throws {
+		// Async make/shutdown: the sync `Application.shutdown()` blocks a Swift concurrency thread until the app's thread pool
+		// drains, which stalls every other parallel test.
+		let app = try await Application.make(.testing)
 		let req = Request(
 			application: app,
 			method: .GET,
 			url: URI(string: "/?start=12&limit=201"),
 			on: app.eventLoopGroup.next()
 		)
-		let pagination = try! req.decodeQuery(PaginationQuery.self).pagination(maxPageSize: 200, defaultLimit: 30)
+		let pagination = try req.decodeQuery(PaginationQuery.self).pagination(maxPageSize: 200, defaultLimit: 30)
+		try await app.asyncShutdown()
 		#expect(pagination.start == 12)
 		#expect(pagination.limit == 200)
 		#expect(pagination.range == 12..<212)
