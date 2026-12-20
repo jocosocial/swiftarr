@@ -21,8 +21,10 @@ struct LocationController: APIRouteCollection {
 		ttAuthGroup.post(locationIDParam, "update", use: locationUpdateHandler)
 		ttAuthGroup.post(locationIDParam, "delete", use: locationDeleteHandler)
 		ttAuthGroup.delete(locationIDParam, use: locationDeleteHandler)
-		ttAuthGroup.get("sched", "verify", use: schedVerifyHandler)
-		ttAuthGroup.post("sched", "apply", use: schedApplyHandler)
+		ttAuthGroup.post("upload", use: schedUploadHandler)
+		ttAuthGroup.post("fetch", use: schedFetchHandler)
+		ttAuthGroup.get("verify", use: schedVerifyHandler)
+		ttAuthGroup.post("apply", use: schedApplyHandler)
 	}
 
 	// MARK: - Public
@@ -126,23 +128,55 @@ struct LocationController: APIRouteCollection {
 		return .noContent
 	}
 
-	/// `GET /api/v3/admin/locations/sched/verify`
+	/// `POST /api/v3/admin/locations/upload`
 	///
-	/// Fetches the venue list from Sched and returns what applying it would create, modify and delete. Nothing is changed.
-	/// Requires the server to have a Sched API key and access to sched.com. TwitarrTeam and above.
+	/// Receives the raw JSON response from sched.com's `GET /api/venue/list?format=json` endpoint and stages it, replacing any
+	/// venue list staged before. For servers that can't reach sched.com themselves. `verify` and `apply` use the
+	/// staged list until an apply consumes it. TwitarrTeam and above.
+	///
+	/// - Parameter requestBody: JSON array of Sched venues.
+	/// - Throws: 400 if the body isn't valid Sched venue data, or lists no venues.
+	/// - Returns: `HTTP 200 OK`
+	func schedUploadHandler(_ req: Request) async throws -> HTTPStatus {
+		guard let body = req.body.data else {
+			throw Abort(.badRequest, reason: "No venue data in request.")
+		}
+		try await stageVenues(try SchedVenue.decodeVenues(from: body), on: req)
+		return .ok
+	}
+
+	/// `POST /api/v3/admin/locations/fetch`
+	///
+	/// Gets the venue list from the sched.com API and stages it, as if it had been uploaded with
+	/// `POST /api/v3/admin/locations/upload`. Requires the server to have a Sched API key and access to sched.com.
+	/// TwitarrTeam and above.
 	///
 	/// - Throws: 400 if the server has no Sched API key; 400 or 5xx error if the Sched API couldn't be reached or returned bad data.
+	/// - Returns: `HTTP 200 OK`
+	func schedFetchHandler(_ req: Request) async throws -> HTTPStatus {
+		try await stageVenues(try await fetchSchedVenues(req), on: req)
+		return .ok
+	}
+
+	/// `GET /api/v3/admin/locations/verify`
+	///
+	/// Returns what applying Sched's venue list would create, modify and delete. Nothing is changed. Uses the venue list staged by
+	/// `upload` or `fetch` if there is one; otherwise fetches it from Sched, which requires the server to have a Sched
+	/// API key and access to sched.com. TwitarrTeam and above.
+	///
+	/// - Throws: 400 if there is no staged list and the server has no Sched API key; 400 or 5xx error if the Sched API couldn't be reached or returned bad data.
 	/// - Returns: `LocationUpdateDifferenceData`
 	func schedVerifyHandler(_ req: Request) async throws -> LocationUpdateDifferenceData {
 		return try await fetchSync(req).differenceData()
 	}
 
-	/// `POST /api/v3/admin/locations/sched/apply`
+	/// `POST /api/v3/admin/locations/apply`
 	///
-	/// Fetches the venue list from Sched again and applies it. Custom locations and the hidden state of every location are kept.
-	/// Requires the server to have a Sched API key. TwitarrTeam and above.
+	/// Applies Sched's venue list, using the staged list if there is one (which it then discards) and fetching it from Sched
+	/// otherwise. Custom locations and the hidden state of every location are kept.
+	/// Without a staged list, requires the server to have a Sched API key. TwitarrTeam and above.
 	///
-	/// - Throws: 400 if the server has no Sched API key.
+	/// - Throws: 400 if there is no staged list and the server has no Sched API key.
 	/// - Parameter skipNew: Query parameter, `true` to not create locations. Defaults to false.
 	/// - Parameter skipDiff: Query parameter, `true` to not modify existing locations. Defaults to false.
 	/// - Parameter skipDelete: Query parameter, `true` to not delete locations. Defaults to false.
@@ -153,6 +187,7 @@ struct LocationController: APIRouteCollection {
 		let sync = try await fetchSync(req)
 		try await sync.apply(skipNew: options.skipNew ?? false, skipDiff: options.skipDiff ?? false,
 				skipDelete: options.skipDelete ?? false, on: req.db)
+		try? FileManager.default.removeItem(at: stagedVenuesPath())
 		try await AuditLogEntry.record(.locationsSynced, subject: "locations", actor: user.userID,
 				details: ["created": String(options.skipNew == true ? 0 : sync.created.count),
 						"modified": String(options.skipDiff == true ? 0 : sync.modified.count),
@@ -171,9 +206,18 @@ struct LocationController: APIRouteCollection {
 		}
 	}
 
-	/// Gets Sched's venues and compares them to the database. Fails if the server has no Sched API key. An empty venue list is treated as a Sched error, since
-	/// applying it would delete every Sched location.
+	/// Compares the staged venue list to the database, or Sched's list if nothing is staged.
 	private func fetchSync(_ req: Request) async throws -> LocationSchedSync {
+		var venues = try await readStagedVenues(on: req)
+		if venues == nil {
+			venues = try await fetchSchedVenues(req)
+		}
+		return try await LocationSchedSync.compute(venues: venues ?? [], on: req.db)
+	}
+
+	/// Gets Sched's venues. Fails if the server has no Sched API key. An empty venue list is treated as a Sched error, since
+	/// applying it would delete every Sched location.
+	private func fetchSchedVenues(_ req: Request) async throws -> [SchedVenue] {
 		guard !Settings.shared.schedApiKey.isEmpty else {
 			throw Abort(.badRequest, reason: "The Sched API isn't available: this server has no Sched API key.")
 		}
@@ -181,6 +225,31 @@ struct LocationController: APIRouteCollection {
 		guard !venues.isEmpty else {
 			throw Abort(.badGateway, reason: "Sched returned no venues.")
 		}
-		return try await LocationSchedSync.compute(venues: venues, on: req.db)
+		return venues
+	}
+
+	private func stagedVenuesPath() -> URL {
+		return Settings.shared.adminDirectoryPath.appendingPathComponent("uploadvenues.json")
+	}
+
+	/// Saves the venue list to disk for verify and apply, replacing any previous one. An empty list is rejected, since applying it
+	/// would delete every Sched location.
+	private func stageVenues(_ venues: [SchedVenue], on req: Request) async throws {
+		guard !venues.isEmpty else {
+			throw Abort(.badRequest, reason: "The Sched venue data didn't contain any venues.")
+		}
+		let path = stagedVenuesPath()
+		try? FileManager.default.removeItem(at: path)
+		try await req.fileio.writeFile(ByteBuffer(data: try JSONEncoder().encode(venues)), at: path.path)
+	}
+
+	/// The staged venue list, or nil if nothing is staged.
+	private func readStagedVenues(on req: Request) async throws -> [SchedVenue]? {
+		let path = stagedVenuesPath()
+		guard FileManager.default.fileExists(atPath: path.path) else {
+			return nil
+		}
+		let buffer = try await req.fileio.collectFile(at: path.path)
+		return try JSONDecoder().decode([SchedVenue].self, from: Data(buffer.readableBytesView))
 	}
 }
