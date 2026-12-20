@@ -81,6 +81,8 @@ public struct BulkUserUpdateVerificationData: Content {
 	var huntCounts: BulkUserUpdateCounts
 	/// Counts for LFGs and Personal/Private Events created by users. Seamail is never imported.
 	var fezCounts: BulkUserUpdateCounts
+	/// Counts for Location import.
+	var locationCounts: BulkUserUpdateCounts
 
 	/// Cases where the server has a registered user with the same regcode as the update file, but the usernames differ.
 	/// This may mean the user preregistered and then (somehow) registered on-boat with a different username before the bulk import happened.
@@ -104,6 +106,7 @@ extension BulkUserUpdateVerificationData {
 		dailyThemeCounts = BulkUserUpdateCounts(totalRecordsProcessed: 0, importedCount: 0, duplicateCount: 0, errorCount: 0)
 		huntCounts = BulkUserUpdateCounts(totalRecordsProcessed: 0, importedCount: 0, duplicateCount: 0, errorCount: 0)
 		fezCounts = BulkUserUpdateCounts(totalRecordsProcessed: 0, importedCount: 0, duplicateCount: 0, errorCount: 0)
+		locationCounts = BulkUserUpdateCounts(totalRecordsProcessed: 0, importedCount: 0, duplicateCount: 0, errorCount: 0)
 		regCodeConflicts = []
 		usernameConflicts = []
 		errorNotImported = []
@@ -452,6 +455,25 @@ public struct SaveRestoreData: Content {
 	var dailyThemes: [DailyThemeSaveRestoreData]
 	/// Array of Hunts (with their Puzzles) to save and restore.
 	var hunts: [HuntSaveRestoreData]
+	/// Array of Locations to save and restore. Nil in archives from servers that predate Locations.
+	var locations: [LocationSaveRestoreData]?
+}
+
+/// Used during bulk export/import to save and restore `Location` records, including their hidden state.
+struct LocationSaveRestoreData: Content, Sendable {
+	let schedID: String?
+	let name: String
+	let address: String
+	let isHidden: Bool
+}
+
+extension LocationSaveRestoreData {
+	init(_ location: Location) {
+		schedID = location.schedID
+		name = location.name
+		address = location.address
+		isHidden = location.isHidden
+	}
 }
 
 /// Used during bulk export/import to save and restore `DailyTheme` records. Unlike `DailyThemeData` (the API-facing DTO),

@@ -164,6 +164,33 @@
 			<table class="table table-bordered">
 				<thead>
 					<tr class="table-secondary">
+						<th scope="col">Location Import</th>
+						<th scope="col">#</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr>
+						<th scope="row">Total Records Processed</th>
+						<td>#(diff.locationCounts.totalRecordsProcessed)</td>
+					</tr>
+					<tr>
+						<th scope="row">Records Imported</th>
+						<td>#(diff.locationCounts.importedCount)</td>
+					</tr>
+					<tr>
+						<th scope="row">Duplicates Found</th>
+						<td>#(diff.locationCounts.duplicateCount)</td>
+					</tr>
+					<tr>
+						<th scope="row">Errors</th>
+						<td>#(diff.locationCounts.errorCount)</td>
+					</tr>
+				</tbody>
+			</table>
+
+			<table class="table table-bordered">
+				<thead>
+					<tr class="table-secondary">
 						<th scope="col">LFG and Personal Event Import</th>
 						<th scope="col">#</th>
 					</tr>

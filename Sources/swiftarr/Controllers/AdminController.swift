@@ -1098,8 +1098,9 @@ struct AdminController: APIRouteCollection {
 		let dailyThemeData = dailyThemes.map { DailyThemeSaveRestoreData($0) }
 		let hunts = try await Hunt.query(on: req.db).with(\.$puzzles).all()
 		let huntData = hunts.map { HuntSaveRestoreData($0, $0.puzzles) }
+		let locationData = try await Location.query(on: req.db).all().map { LocationSaveRestoreData($0) }
 		let dto = SaveRestoreData(users: userData, performers: performerData, needsPhotographer: needsPhotographerEvents,
-				dailyThemes: dailyThemeData, hunts: huntData)
+				dailyThemes: dailyThemeData, hunts: huntData, locations: locationData)
 		let data = try JSONEncoder().encode(dto)
 		let userfile = sourceDirectoryURL.appendingPathComponent("userfile.json", isDirectory: true)
 		try data.write(to: userfile, options: .atomic)
@@ -1239,6 +1240,7 @@ struct AdminController: APIRouteCollection {
 		for hunt in importData.hunts {
 			await importHunt(req, huntData: hunt, verifyOnly: verifyOnly, verification: &verification)
 		}
+		await importLocations(req, locations: importData.locations ?? [], verifyOnly: verifyOnly, verification: &verification)
 		return verification
 	}
 
@@ -1705,6 +1707,62 @@ struct AdminController: APIRouteCollection {
 		catch {
 			verification.otherErrors.append("Error when importing Hunt \"\(huntData.title)\": \(error.localizedDescription)")
 			verification.huntCounts.errorCount += 1
+		}
+	}
+
+	// Imports Locations. Sched locations match on `schedID`; custom locations match on case-insensitive display name, the same
+	// rule the create endpoint uses. Existing locations are never renamed (Sched sync owns that) or unhidden, but an
+	// export that has a location hidden hides it here too.
+	func importLocations(_ req: Request, locations: [LocationSaveRestoreData], verifyOnly: Bool,
+			verification: inout BulkUserUpdateVerificationData) async {
+		var existing: [Location]
+		do {
+			existing = try await Location.query(on: req.db).all()
+		}
+		catch {
+			verification.locationCounts.totalRecordsProcessed += locations.count
+			verification.locationCounts.errorCount += locations.count
+			verification.otherErrors.append("Error when loading Locations for import: \(error.localizedDescription)")
+			return
+		}
+		for locationData in locations {
+			verification.locationCounts.totalRecordsProcessed += 1
+			let trimmedName = locationData.name.trimmingCharacters(in: .whitespaces)
+			let trimmedAddress = locationData.address.trimmingCharacters(in: .whitespaces)
+			do {
+				let match: Location?
+				if let schedID = locationData.schedID {
+					match = existing.first { $0.schedID == schedID }
+				}
+				else {
+					let wanted = Location.displayName(name: trimmedName, address: trimmedAddress).lowercased()
+					match = existing.first { $0.displayName.lowercased() == wanted }
+				}
+				if let match = match {
+					if locationData.isHidden && !match.isHidden {
+						match.isHidden = true
+						if !verifyOnly {
+							try await match.save(on: req.db)
+						}
+						verification.locationCounts.importedCount += 1
+					}
+					else {
+						verification.locationCounts.duplicateCount += 1
+					}
+					continue
+				}
+				let location = Location(schedID: locationData.schedID, name: trimmedName, address: trimmedAddress,
+						isHidden: locationData.isHidden)
+				if !verifyOnly {
+					try await location.save(on: req.db)
+				}
+				existing.append(location)
+				verification.locationCounts.importedCount += 1
+			}
+			catch {
+				verification.otherErrors.append("Error when importing Location \"\(locationData.name)\": \(error.localizedDescription)")
+				verification.locationCounts.errorCount += 1
+			}
 		}
 	}
 

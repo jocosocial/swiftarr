@@ -467,3 +467,7 @@ additive; the existing count fields are unchanged and are now derived from these
 - `EventData.endTime` is `startTime` plus the listed length; show it in `timeZoneID`, like `startTime`.
 - `GET /api/v3/events?date=` returns the cruise day the given time belongs to, so a time before the day boundary hour is on the day before.
 - `FezContentData` and `PersonalEventContentData` `timeZoneID` accepts any IANA region name (`Asia/Kolkata`, `Etc/UTC`), not only the ones Foundation lists.
+
+## Dec 20, 2026
+
+- Admin: the bulk userfile (`SaveRestoreData`) gains optional `locations: [LocationSaveRestoreData]`; `BulkUserUpdateVerificationData` gains `locationCounts`.
