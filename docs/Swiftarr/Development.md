@@ -102,3 +102,28 @@ Docker containers. You can omit the `postgres redis` portion of the command to g
 6. Create your own `development.env` in `Sources/swiftarr/seeds/Private Swiftarr Config`. See [Configuration](configuration.html) for details.
 7. Perform an initial database migration. This only needs to be done once or whenever there are additional migrations to apply. `swift run swiftarr migrate [--yes]`. Note the two run's with differing case.
 8. Start the app with `swift run swiftarr serve` and you should be greeted with a line akin to `Server starting on http://127.0.0.1:8081`.
+
+### Per-worktree instances
+When working in several git worktrees at once (for example, parallel agents in Orca
+worktrees), `scripts/worktree.sh` gives each worktree its own Postgres and Redis containers (dev and test) and its own
+server port, so the worktrees don't share or clobber one database stack.
+
+Ports are allocated in slots. Slot 0 is the shared `scripts/instance.sh` stack on the default ports; slot N uses
+Postgres `5432+N*10`, Redis `6379+N*10`, test Postgres `5433+N*10`, test Redis `6380+N*10`, and server `3050+(N-1)*10`.
+`init` picks the lowest slot whose ports are free and that no other worktree has reserved, and records it in the
+gitignored `instance.env` in `Sources/swiftarr/seeds/Private Swiftarr Config`. The script exports the matching `DATABASE_PORT`, `REDIS_PORT`,
+`REDIS_PASSWORD`, and `SWIFTARR_PORT`, which take precedence over values in your `development.env`.
+
+```shell
+scripts/worktree.sh init          # reserve a slot (also copies development.env from the primary checkout if missing)
+scripts/worktree.sh up            # start this worktree's containers
+scripts/worktree.sh serve         # migrate and run the server on this worktree's port
+scripts/worktree.sh test --filter PhotostreamControllerTests   # migrate the test db and run swift test
+scripts/worktree.sh status        # show the slot, ports, and container state
+eval "$(scripts/worktree.sh env)" # export this worktree's dev settings into your shell (--test for tests)
+scripts/worktree.sh down          # stop containers, keeping data
+scripts/worktree.sh teardown      # remove containers and volumes, and release the slot
+```
+
+The repo's `orca.yaml` runs `init` as the Orca worktree setup hook and `teardown` as the archive hook.
+Containers start lazily, on the first `up`, `serve`, `migrate`, or `test`.

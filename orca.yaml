@@ -9,6 +9,10 @@ scripts:
     mkdir -p "${ORCA_WORKTREE_PATH}/.build"
     cp -R "${ORCA_ROOT_PATH}/.build/checkouts" "${ORCA_WORKTREE_PATH}/.build/" || true
     cp -R "${ORCA_ROOT_PATH}/.build/workspace-state.json" "${ORCA_WORKTREE_PATH}/.build/workspace-state.json" || true
+    # Reserve ports for this worktree's Postgres/Redis/server (containers start lazily).
+    cd "${ORCA_WORKTREE_PATH}" && scripts/worktree.sh init
+  # Remove this worktree's containers and volumes.
+  archive: cd "${ORCA_WORKTREE_PATH}" && scripts/worktree.sh teardown
 worktree:
   sharedDirectories:
     - .claude

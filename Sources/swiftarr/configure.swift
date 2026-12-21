@@ -28,9 +28,10 @@ import Vapor
 /// * REDIS_URL:
 /// * REDIS_HOSTNAME:
 /// * REDIS_PORT:
+/// * REDIS_PASSWORD:
 ///
-/// * PORT:
-/// * hostname:
+/// * SWIFTARR_PORT:
+/// * SWIFTARR_IP:
 ///
 /// * ADMIN_PASSWORD:
 /// * RECOVERY_KEY:
