@@ -148,17 +148,86 @@ class LocationControllerTests: SwiftarrBaseTest {
 		}
 	}
 
-	@Test("Sched verify and apply are refused when the server has no Sched API key")
-	func schedRoutesRefusedWithoutAPIKey() async throws {
+	// One test, since the staged list is shared server state that parallel tests would trip over.
+	@Test("Sched routes are refused without an API key unless a venue list was uploaded; apply consumes the upload")
+	func schedUploadStagesVenuesForVerifyAndApply() async throws {
 		try await withApp { app in
 			// Don't edit the shared setting; the testing environment normally has no key.
 			try #require(Settings.shared.schedApiKey.isEmpty)
+			// The staged list is a file in the admin directory; make sure no test leaves one behind.
+			let stagedPath = Settings.shared.adminDirectoryPath.appendingPathComponent("uploadvenues.json")
+			defer { try? FileManager.default.removeItem(at: stagedPath) }
 			let tt = try await makeToken(app, accessLevel: .twitarrteam)
-			try await app.test(.GET, "/api/v3/admin/locations/sched/verify", headers: bearer(tt)) { res async throws in
+			let verified = try await makeToken(app, accessLevel: .verified)
+			let newID = "test-upload-\(UUID().uuidString.prefix(8))"
+			let venueName = unique("Uploaded Venue")
+			defer { try? await Location.query(on: app.db).filter(\.$schedID == newID).delete() }
+			let json = #"[{"id":"\#(newID)","name":"\#(venueName)","address":"Deck 5, Aft"}]"#
+
+			try await app.test(.POST, "/api/v3/admin/locations/upload", headers: bearer(verified),
+					body: ByteBuffer(string: json)) { res async throws in
+				#expect(res.status == .forbidden)
+			}
+			// Bad data, and a list with no venues, are rejected and stage nothing.
+			try await app.test(.POST, "/api/v3/admin/locations/upload", headers: bearer(tt),
+					body: ByteBuffer(string: "ERR: Authorization failed.")) { res async throws in
 				#expect(res.status == .badRequest)
 			}
-			try await app.test(.POST, "/api/v3/admin/locations/sched/apply", headers: bearer(tt)) { res async throws in
+			try await app.test(.POST, "/api/v3/admin/locations/upload", headers: bearer(tt),
+					body: ByteBuffer(string: "[]")) { res async throws in
 				#expect(res.status == .badRequest)
+			}
+			#expect(!FileManager.default.fileExists(atPath: stagedPath.path))
+			// With nothing staged and no API key, verify, apply and fetch refuse.
+			try await app.test(.GET, "/api/v3/admin/locations/verify", headers: bearer(tt)) { res async throws in
+				#expect(res.status == .badRequest)
+			}
+			try await app.test(.POST, "/api/v3/admin/locations/apply", headers: bearer(tt)) { res async throws in
+				#expect(res.status == .badRequest)
+			}
+			try await app.test(.POST, "/api/v3/admin/locations/fetch", headers: bearer(verified)) { res async throws in
+				#expect(res.status == .forbidden)
+			}
+			try await app.test(.POST, "/api/v3/admin/locations/fetch", headers: bearer(tt)) { res async throws in
+				#expect(res.status == .badRequest)
+			}
+			#expect(!FileManager.default.fileExists(atPath: stagedPath.path))
+
+			try await app.test(.POST, "/api/v3/admin/locations/upload", headers: bearer(tt),
+					body: ByteBuffer(string: json)) { res async throws in
+				#expect(res.status == .ok, "\(res.body.string)")
+			}
+			// Verify works without an API key now, changes nothing, and can be repeated.
+			for _ in 0..<2 {
+				try await app.test(.GET, "/api/v3/admin/locations/verify", headers: bearer(tt)) { res async throws in
+					try #require(res.status == .ok, "\(res.body.string)")
+					let diff = try res.content.decode(LocationUpdateDifferenceData.self)
+					#expect(diff.createdLocations.map { $0.name } == [venueName])
+				}
+			}
+			#expect(try await Location.query(on: app.db).filter(\.$schedID == newID).count() == 0)
+
+			// A second upload replaces the first.
+			let otherID = "test-upload-\(UUID().uuidString.prefix(8))"
+			defer { try? await Location.query(on: app.db).filter(\.$schedID == otherID).delete() }
+			try await app.test(.POST, "/api/v3/admin/locations/upload", headers: bearer(tt),
+					body: ByteBuffer(string: #"[{"id":"\#(otherID)","name":"Replacement","address":""}]"#)) { res async throws in
+				#expect(res.status == .ok)
+			}
+			try await app.test(.GET, "/api/v3/admin/locations/verify", headers: bearer(tt)) { res async throws in
+				let diff = try res.content.decode(LocationUpdateDifferenceData.self)
+				#expect(diff.createdLocations.map { $0.name } == ["Replacement"])
+			}
+
+			// Apply uses the staged list (skipping deletes so the seeded venues survive), then discards it.
+			try await app.test(.POST, "/api/v3/admin/locations/apply?skipDelete=true", headers: bearer(tt)) { res async throws in
+				#expect(res.status == .ok, "\(res.body.string)")
+			}
+			#expect(try await Location.query(on: app.db).filter(\.$schedID == otherID).count() == 1)
+			#expect(try await Location.query(on: app.db).filter(\.$schedID == newID).count() == 0)
+			#expect(!FileManager.default.fileExists(atPath: stagedPath.path))
+			try await app.test(.GET, "/api/v3/admin/locations/verify", headers: bearer(tt)) { res async throws in
+				#expect(res.status == .badRequest, "the staged list should be gone")
 			}
 		}
 	}

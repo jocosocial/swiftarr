@@ -750,7 +750,7 @@ struct SiteAdminController: SiteControllerUtils {
 	// GET /admin/locations/sched
 	// Fetches the venue list from Sched and shows the changes that applying it would make, for review.
 	func locationSchedVerifyViewHandler(_ req: Request) async throws -> View {
-		let response = try await apiQuery(req, endpoint: "/admin/locations/sched/verify")
+		let response = try await apiQuery(req, endpoint: "/admin/locations/verify")
 		let differenceData = try response.content.decode(LocationUpdateDifferenceData.self)
 
 		struct LocationSchedVerifyViewContext: Encodable {
@@ -788,7 +788,7 @@ struct SiteAdminController: SiteControllerUtils {
 		}
 		var components = URLComponents()
 		components.queryItems = query
-		try await apiQuery(req, endpoint: "/admin/locations/sched/apply?\(components.percentEncodedQuery ?? "")", method: .POST)
+		try await apiQuery(req, endpoint: "/admin/locations/apply?\(components.percentEncodedQuery ?? "")", method: .POST)
 		return .ok
 	}
 

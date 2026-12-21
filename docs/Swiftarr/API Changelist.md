@@ -444,7 +444,7 @@ additive; the existing count fields are unchanged and are now derived from these
 - `sort=event` is rejected on the forum list routes other than `forum/categories/:id`.
 - Date query parameters (forum `beforedate`/`afterdate`, events `date`/`time`, admin audit log `since`/`until`) take ISO 8601, the same as JSON bodies. Seconds since 1970 is still accepted.
 - New `GET /api/v3/locations` returns the visible venues as `[LocationData]`, with or without auth. Clients can cache it to suggest locations for LFGs and filter the schedule; use `displayName` as the suggested value. `Event.location` and LFG `location` remain freeform strings.
-- New TwitarrTeam and above endpoints under `/api/v3/admin/locations`: list (includes hidden), `create`, `:location_id/update`, `:location_id/delete` (or `DELETE`), and `sched/verify` and `sched/apply` to load Sched's venue list (400 if the server has no Sched API key). New DTOs `LocationData`, `LocationUploadData`, `LocationUpdateDifferenceData`.
+- New TwitarrTeam and above endpoints under `/api/v3/admin/locations`: list (includes hidden), `create`, `:location_id/update`, `:location_id/delete` (or `DELETE`), and `upload`, `fetch`, `verify` and `apply` to load Sched's venue list (400 if the server has no Sched API key). New DTOs `LocationData`, `LocationUploadData`, `LocationUpdateDifferenceData`.
 
 ## Dec 16, 2026
 
@@ -471,3 +471,4 @@ additive; the existing count fields are unchanged and are now derived from these
 ## Dec 20, 2026
 
 - Admin: the bulk userfile (`SaveRestoreData`) gains optional `locations: [LocationSaveRestoreData]`; `BulkUserUpdateVerificationData` gains `locationCounts`.
+- New TwitarrTeam and above `POST /api/v3/admin/locations/upload` (raw Sched `venue/list` JSON) and `POST /api/v3/admin/locations/fetch` stage a venue list. `verify` and `apply` use the staged list if there is one, and `apply` discards it; with nothing staged they fetch from Sched as before.
