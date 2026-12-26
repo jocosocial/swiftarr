@@ -454,11 +454,9 @@ final class EventParser {
 							if (forum.deletedAt != nil) {
 								try await forum.restore(on: database)
 							}
-							// Update title of event's linked forum
-							let dateFormatter = DateFormatter()
-							dateFormatter.timeZone = TimeZone(secondsFromGMT: 0)
-							dateFormatter.dateFormat = "(E, HH:mm)"
-							forum.title = dateFormatter.string(from: existing.startTime) + " \(existing.title)"
+							// Update title of event's linked forum. No time prefix: commit f62174114 dropped it
+							// in favor of the separate eventTime field.
+							forum.title = existing.title
 							try await forum.save(on: database)
 							// Update first post of event's forum thread.
 							if let firstPost = try await forum.$posts.query(on: database).sort(\.$id, .ascending)
