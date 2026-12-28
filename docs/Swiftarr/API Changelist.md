@@ -472,3 +472,7 @@ additive; the existing count fields are unchanged and are now derived from these
 
 - Admin: the bulk userfile (`SaveRestoreData`) gains optional `locations: [LocationSaveRestoreData]`; `BulkUserUpdateVerificationData` gains `locationCounts`.
 - New TwitarrTeam and above `POST /api/v3/admin/locations/upload` (raw Sched `venue/list` JSON) and `POST /api/v3/admin/locations/fetch` stage a venue list. `verify` and `apply` use the staged list if there is one, and `apply` discards it; with nothing staged they fetch from Sched as before.
+
+## Dec 27, 2026
+
+- Add optional stickers to puzzles in hunts. `sticker` can be set to a base-64 encoded image in `POST /api/v3/hunts/create`. The result of `GET /api/v3/hunts/puzzles/:PuzzleID` and the `puzzle` repeated field in the result of `GET /api/v3/hunts/:HuntID` and `GET /api/v3/hunts/:HuntID/admin` contain a `stickerFilename` field which is set if the puzzle has a sticker and you have access to the answer (i.e. you've solved it, or you're an admin). This is appropriate for passing to the `/api/v3/image/full/STRING` API.

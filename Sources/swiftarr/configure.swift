@@ -753,6 +753,7 @@ struct SwiftarrConfigurator {
 		app.migrations.add(CreateLocationSchema(), to: .psql)
 		app.migrations.add(AddDebounceConstraint<FriendlyFez>(), to: .psql)
 		app.migrations.add(AddScheduleDisplayTimes(), to: .psql)
+		app.migrations.add(AddStickerFilenameToPuzzleSchema(), to: .psql)
 
 		// At this point the db *schema* should be set, and the rest of these migrations operate on the db's *data*.
 

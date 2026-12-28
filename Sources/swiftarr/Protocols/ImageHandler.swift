@@ -19,6 +19,8 @@ enum ImageUsage: String {
 	case quartermasterItem
 	/// The image is for a `ClientApp`.
 	case clientApp
+	/// The images is for a `Hunt`.
+	case hunt
 }
 
 /// Internally, the Image Handler stores images at multiple sizes upon image upload. The exact sizes stored for each sizeGroup

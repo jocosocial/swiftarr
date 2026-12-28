@@ -1110,6 +1110,7 @@ struct SiteAdminController: SiteControllerUtils {
 			var answer: String
 			var unlockTime: Date?
 			var hints: [HintContext]
+			var stickerFilename: String?
 			init(_ puzzle: HuntPuzzleData) throws {
 				id = puzzle.puzzleID
 				title = puzzle.title
@@ -1120,6 +1121,7 @@ struct SiteAdminController: SiteControllerUtils {
 				self.answer = answer
 				unlockTime = puzzle.unlockTime
 				hints = puzzle.hints?.sorted(by: <).map({HintContext($0)}) ?? []
+				self.stickerFilename = puzzle.stickerFilename
 			}
 		}
         struct SingleHuntPageContext: Encodable {

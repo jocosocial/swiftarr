@@ -1506,6 +1506,8 @@ public struct HuntPuzzleData: Content {
 	var unlockTime: Date?
 	// Only set if fetched via the admin interface
 	var hints: [String:String]?
+	// If the puzzle has a sticker, this is set when answer is.
+	var stickerFilename: String?
 }
 
 extension HuntPuzzleData {
@@ -1516,6 +1518,7 @@ extension HuntPuzzleData {
 		unlockTime = puzzle.unlockTime
 		if let callIn = try? puzzle.joined(PuzzleCallIn.self), let _ = try? callIn.requireID() {
 			answer = puzzle.answer
+			stickerFilename = puzzle.stickerFilename
 		}
 	}
 	init(forAdmin puzzle: Puzzle) throws {
@@ -1525,6 +1528,7 @@ extension HuntPuzzleData {
 		unlockTime = puzzle.unlockTime
 		answer = puzzle.answer
 		hints = puzzle.hints
+		stickerFilename = puzzle.stickerFilename
 	}
 }
 
@@ -1542,6 +1546,8 @@ public struct HuntPuzzleDetailData: Content {
 	/// It should be the last one, since we won't let you call in any more once
 	/// you solve the puzzle.
 	var callIns: [HuntPuzzleCallInResultData]
+	/// Set if the puzzle is solved and the puzzle has a special sticker for solving it.
+	var stickerFilename: String?
 }
 
 extension HuntPuzzleDetailData {
@@ -1552,6 +1558,9 @@ extension HuntPuzzleDetailData {
 		title = puzzle.title
 		body = puzzle.body
 		self.callIns = callIns.map { HuntPuzzleCallInResultData($0, puzzle) }
+		if callIns.contains(where: { $0.result == .correct}) {
+			self.stickerFilename = puzzle.stickerFilename
+		}
 	}
 }
 

@@ -30,6 +30,9 @@ final class Puzzle: Model, @unchecked Sendable {
 	/// If unset, treated as the dawn of time.
 	@OptionalField(key: "unlock_time") var unlockTime: Date?
 
+	/// If you get a sticker for solving this puzzle, this is the filename for that sticker image.
+	@OptionalField(key: "sticker") var stickerFilename: String?
+
 	// MARK: Relations
 
 	/// The Hunt to which the puzzle belongs.
@@ -57,7 +60,8 @@ final class Puzzle: Model, @unchecked Sendable {
 		body: String,
 		answer: String,
 		hints: [String: String],
-		unlockTime: Date?
+		unlockTime: Date?,
+		stickerFilename: String?
 	) throws {
 		self.$hunt.id = try hunt.requireID()
 		self.$hunt.value = hunt
@@ -70,6 +74,7 @@ final class Puzzle: Model, @unchecked Sendable {
 			self.hints[key.normalizePuzzleAnswer()] = response
 		}
 		self.unlockTime = unlockTime
+		self.stickerFilename = stickerFilename
 	}
 }
 
@@ -89,6 +94,21 @@ struct CreatePuzzleSchema: AsyncMigration {
 	func revert(on database: Database) async throws {
 		try await database.schema("puzzle").delete()
 	}
+}
+
+struct AddStickerFilenameToPuzzleSchema: AsyncMigration {
+	func prepare(on database: Database) async throws {
+		try await database.schema("puzzle")
+			.field("sticker", .string)
+			.update()
+	}
+
+	func revert(on database: Database) async throws {
+		try await database.schema("puzzle")
+			.deleteField("sticker")
+			.update()
+	}
+
 }
 
 extension String {
