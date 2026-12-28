@@ -4,9 +4,6 @@ import Vapor
 
 struct PhotostreamController: APIRouteCollection {
 
-	/// How far ahead of the server clock a capture time may be, to allow for camera clock drift.
-	private let captureFutureTolerance: TimeInterval = 5 * 60
-
 	/// Required. Registers routes to the incoming router.
 	func registerRoutes(_ app: Application) throws {
 	
@@ -143,7 +140,7 @@ struct PhotostreamController: APIRouteCollection {
 			throw Abort(.tooManyRequests, reason: photostreamRateLimitErrorReason(TimeInterval(rateLimit)))
 		}
 		let newPostData = try ValidatingJSONDecoder().decode(PhotostreamUploadData.self, fromBodyOf: req)
-		try guardCaptureTime(newPostData.createdAt, maxAge: TimeInterval(Settings.shared.photostreamMaxCaptureAge))
+		let captureTime = plausibleCaptureTime(newPostData.createdAt, maxAge: TimeInterval(Settings.shared.photostreamMaxCaptureAge))
 		// The only valid place names are what getPlacenames returns
 		let validPlaces = try await getPlacenameList(req, forValidation: true)
 		var matchingEvent: Event? = nil
@@ -167,7 +164,7 @@ struct PhotostreamController: APIRouteCollection {
 			guard let filename = filenames.first else {
 				throw Abort(.badRequest, reason: "Unable to process uploaded photo.")
 			}
-			let streamPhoto = StreamPhoto(image: filename, captureTime: newPostData.createdAt, user: user, atEvent: matchingEvent,
+			let streamPhoto = StreamPhoto(image: filename, captureTime: captureTime, user: user, atEvent: matchingEvent,
 					boatLocation: boatLocation)
 			try await streamPhoto.save(on: req.db)
 			return streamPhoto
@@ -182,15 +179,15 @@ struct PhotostreamController: APIRouteCollection {
 		return previousUploadTime > now - rateLimit
 	}
 
-	/// Throws unless a photo taken at `captureTime` is recent enough to upload. A `maxAge` of `0` (or less) disables the age limit.
-	func guardCaptureTime(_ captureTime: Date, now: Date = Date(), maxAge: TimeInterval) throws {
+	/// The capture time to store for an upload: the client's `captureTime`, or `now` when that is in the future or older than
+	/// `maxAge` (`0` or less means no age limit). Uploads aren't rejected on capture time, because it comes from the client's
+	/// clock, which may be wrong. Clients check a photo's age on their own clock before uploading.
+	func plausibleCaptureTime(_ captureTime: Date, now: Date = Date(), maxAge: TimeInterval) -> Date {
 		let age = now.timeIntervalSince(captureTime)
-		if maxAge > 0 && age > maxAge {
-			throw Abort(.badRequest, reason: "This photo is too old to post to the Photostream.")
+		if age < 0 || (maxAge > 0 && age > maxAge) {
+			return now
 		}
-		if age < -captureFutureTolerance {
-			throw Abort(.badRequest, reason: "This photo's capture time is in the future. Check the clock on your camera.")
-		}
+		return captureTime
 	}
 
 	func photostreamRateLimitErrorReason(_ rateLimit: TimeInterval) -> String {

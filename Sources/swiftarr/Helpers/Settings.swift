@@ -111,6 +111,7 @@ final class Settings: Encodable, @unchecked Sendable {
 	@StoredSettingsValue("photostreamUploadRateLimit", defaultValue: 300) var photostreamUploadRateLimit: Int
 
 	/// The oldest a photo may be, by capture time, to be uploaded to the photostream, in seconds. `0` disables the limit.
+	/// Clients apply this limit; see `PhotostreamController.plausibleCaptureTime`.
 	@StoredSettingsValue("photostreamMaxCaptureAge", defaultValue: 7200) var photostreamMaxCaptureAge: Int
 
 	/// The time of day, in ship time, that the daily report's 24-hour reporting period ends by default (5PM unless changed). The contract

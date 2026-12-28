@@ -191,28 +191,50 @@ final class PhotostreamControllerTests: XCTestCase, SwiftarrBaseTest {
 
 	// MARK: - Capture time
 
-	func testCaptureTime_AcceptsRecentPhotos() {
+	func testCaptureTime_KeepsPlausibleTimes() {
 		let controller = PhotostreamController()
 		let now = Date(timeIntervalSince1970: 1_725_000_000)
-		for offset: TimeInterval in [0, -60 * 60, -2 * 60 * 60, 5 * 60] {
-			XCTAssertNoThrow(try controller.guardCaptureTime(now.addingTimeInterval(offset), now: now, maxAge: 2 * 60 * 60), "\(offset)")
+		for offset: TimeInterval in [0, -60 * 60, -2 * 60 * 60] {
+			let captureTime = now.addingTimeInterval(offset)
+			XCTAssertEqual(controller.plausibleCaptureTime(captureTime, now: now, maxAge: 2 * 60 * 60), captureTime, "\(offset)")
+		}
+		let old = now.addingTimeInterval(-30 * 24 * 60 * 60)
+		XCTAssertEqual(controller.plausibleCaptureTime(old, now: now, maxAge: 0), old, "0 disables the age limit")
+	}
+
+	func testCaptureTime_ReplacesOldAndFutureTimesWithNow() {
+		let controller = PhotostreamController()
+		let now = Date(timeIntervalSince1970: 1_725_000_000)
+		for offset: TimeInterval in [-2 * 60 * 60 - 1, 1, 6 * 60 * 60] {
+			XCTAssertEqual(controller.plausibleCaptureTime(now.addingTimeInterval(offset), now: now, maxAge: 2 * 60 * 60), now, "\(offset)")
 		}
 	}
 
-	func testCaptureTime_RejectsOldAndFuturePhotos() {
-		let controller = PhotostreamController()
-		let now = Date(timeIntervalSince1970: 1_725_000_000)
-		for offset: TimeInterval in [-2 * 60 * 60 - 1, 5 * 60 + 1] {
-			XCTAssertThrowsError(try controller.guardCaptureTime(now.addingTimeInterval(offset), now: now, maxAge: 2 * 60 * 60), "\(offset)") {
-				XCTAssertEqual(($0 as? Abort)?.status, .badRequest)
+	/// A phone with the wrong clock sends a capture time hours out. The photo is still accepted, with the upload time stored.
+	func testUpload_AcceptsImplausibleCaptureTime() async throws {
+		try await withApp { app in
+			let savedRoot = Settings.shared.userImagesRootPath
+			let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+			Settings.shared.userImagesRootPath = root
+			defer {
+				Settings.shared.userImagesRootPath = savedRoot
+				try? FileManager.default.removeItem(at: root)
 			}
+			let (_, headers) = try await makeVerifiedUser(app)
+			let before = Date().addingTimeInterval(-1)
+			let body = PhotostreamUploadData(image: try makePNG(width: 40, height: 40), createdAt: Date().addingTimeInterval(-5 * 60 * 60),
+					eventID: nil, locationName: nil)
+			try await app.test(
+				.POST,
+				"/api/v3/photostream/upload",
+				headers: headers,
+				beforeRequest: { req async throws in try req.content.encode(body) },
+				afterResponse: { res async throws in
+					XCTAssertEqual(res.status, .ok)
+					XCTAssertGreaterThan(try res.content.decode(PhotostreamImageData.self).createdAt, before)
+				}
+			)
 		}
-	}
-
-	func testCaptureTime_ZeroDisablesTheAgeLimit() {
-		let controller = PhotostreamController()
-		let now = Date(timeIntervalSince1970: 1_725_000_000)
-		XCTAssertNoThrow(try controller.guardCaptureTime(now.addingTimeInterval(-30 * 24 * 60 * 60), now: now, maxAge: 0))
 	}
 
 	func testSettingsExposeAndUpdateMaxCaptureAge() throws {
