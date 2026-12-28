@@ -136,7 +136,7 @@ struct PhotostreamController: APIRouteCollection {
 		let rateLimit = Settings.shared.photostreamUploadRateLimit
 		if let userPrevPhoto = try await StreamPhoto.query(on: req.db).filter(\.$author.$id == user.userID).sort(\.$id, .descending).first(),
 				let previousUploadTime = userPrevPhoto.createdAt,
-				isWithinUploadRateLimit(previousUploadTime: previousUploadTime, rateLimit: TimeInterval(rateLimit)) {
+				isWithinUploadRateLimit(previousCaptureTime: previousUploadTime, rateLimit: TimeInterval(rateLimit)) {
 			throw Abort(.tooManyRequests, reason: photostreamRateLimitErrorReason(TimeInterval(rateLimit)))
 		}
 		let newPostData = try ValidatingJSONDecoder().decode(PhotostreamUploadData.self, fromBodyOf: req)
@@ -173,9 +173,9 @@ struct PhotostreamController: APIRouteCollection {
 	}
 
 	/// `true` when another photostream upload should be rejected. A `rateLimit` of `0` (or less) disables the limit.
-	func isWithinUploadRateLimit(previousUploadTime: Date, now: Date = Date(), rateLimit: TimeInterval) -> Bool {
+	func isWithinUploadRateLimit(previousCaptureTime: Date, now: Date = Date(), rateLimit: TimeInterval) -> Bool {
 		guard rateLimit > 0 else { return false }
-		return previousUploadTime > now - rateLimit
+		return previousCaptureTime > now - rateLimit
 	}
 
 	func photostreamRateLimitErrorReason(_ rateLimit: TimeInterval) -> String {

@@ -118,7 +118,7 @@ final class PhotostreamControllerTests: XCTestCase, SwiftarrBaseTest {
 		let now = Date(timeIntervalSince1970: 1_725_000_000)
 		XCTAssertFalse(
 			controller.isWithinUploadRateLimit(
-				previousUploadTime: now,
+				previousCaptureTime: now,
 				now: now,
 				rateLimit: 0
 			),
@@ -131,7 +131,7 @@ final class PhotostreamControllerTests: XCTestCase, SwiftarrBaseTest {
 		let now = Date(timeIntervalSince1970: 1_725_000_000)
 		XCTAssertTrue(
 			controller.isWithinUploadRateLimit(
-				previousUploadTime: now.addingTimeInterval(-60),
+				previousCaptureTime: now.addingTimeInterval(-60),
 				now: now,
 				rateLimit: 300
 			),
@@ -144,7 +144,7 @@ final class PhotostreamControllerTests: XCTestCase, SwiftarrBaseTest {
 		let now = Date(timeIntervalSince1970: 1_725_000_000)
 		XCTAssertFalse(
 			controller.isWithinUploadRateLimit(
-				previousUploadTime: now.addingTimeInterval(-301),
+				previousCaptureTime: now.addingTimeInterval(-301),
 				now: now,
 				rateLimit: 300
 			)
