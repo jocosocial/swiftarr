@@ -16,5 +16,4 @@ photographers share a photo right away from a paired camera.
 
 ### Server Enforcement
 
-The server does not reject an upload because of its `createdAt`, since a wrong device clock would get recent photos refused.
-If `createdAt` is in the future or older than `photostreamMaxCaptureAge`, the server stores the upload time instead.
+The server does not check `createdAt`, since a wrong device clock would get recent photos refused. It stores the value as sent.

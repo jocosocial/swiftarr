@@ -480,5 +480,4 @@ additive; the existing count fields are unchanged and are now derived from these
 ## Dec 28, 2026
 
 - `POST /api/v3/photostream/upload` now returns 400 Bad Request unless the image is square (1:1 aspect ratio).
-- `POST /api/v3/photostream/upload` stores the upload time in place of a `createdAt` that is in the future or older than `photostreamMaxCaptureAge`.
 - Added `photostreamMaxCaptureAge` (seconds, enforced by clients; `0` disables the age limit) to `SettingsAdminData`, `SettingsUpdateData`, and `ClientSettingsData`.

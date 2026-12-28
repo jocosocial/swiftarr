@@ -140,7 +140,6 @@ struct PhotostreamController: APIRouteCollection {
 			throw Abort(.tooManyRequests, reason: photostreamRateLimitErrorReason(TimeInterval(rateLimit)))
 		}
 		let newPostData = try ValidatingJSONDecoder().decode(PhotostreamUploadData.self, fromBodyOf: req)
-		let captureTime = plausibleCaptureTime(newPostData.createdAt, maxAge: TimeInterval(Settings.shared.photostreamMaxCaptureAge))
 		// The only valid place names are what getPlacenames returns
 		let validPlaces = try await getPlacenameList(req, forValidation: true)
 		var matchingEvent: Event? = nil
@@ -164,7 +163,7 @@ struct PhotostreamController: APIRouteCollection {
 			guard let filename = filenames.first else {
 				throw Abort(.badRequest, reason: "Unable to process uploaded photo.")
 			}
-			let streamPhoto = StreamPhoto(image: filename, captureTime: captureTime, user: user, atEvent: matchingEvent,
+			let streamPhoto = StreamPhoto(image: filename, captureTime: newPostData.createdAt, user: user, atEvent: matchingEvent,
 					boatLocation: boatLocation)
 			try await streamPhoto.save(on: req.db)
 			return streamPhoto
@@ -177,17 +176,6 @@ struct PhotostreamController: APIRouteCollection {
 	func isWithinUploadRateLimit(previousUploadTime: Date, now: Date = Date(), rateLimit: TimeInterval) -> Bool {
 		guard rateLimit > 0 else { return false }
 		return previousUploadTime > now - rateLimit
-	}
-
-	/// The capture time to store for an upload: the client's `captureTime`, or `now` when that is in the future or older than
-	/// `maxAge` (`0` or less means no age limit). Uploads aren't rejected on capture time, because it comes from the client's
-	/// clock, which may be wrong. Clients check a photo's age on their own clock before uploading.
-	func plausibleCaptureTime(_ captureTime: Date, now: Date = Date(), maxAge: TimeInterval) -> Date {
-		let age = now.timeIntervalSince(captureTime)
-		if age < 0 || (maxAge > 0 && age > maxAge) {
-			return now
-		}
-		return captureTime
 	}
 
 	func photostreamRateLimitErrorReason(_ rateLimit: TimeInterval) -> String {
