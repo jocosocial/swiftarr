@@ -115,12 +115,22 @@ struct HuntController: APIRouteCollection {
 	
 	func addHunt(_ req: Request) async throws -> HTTPStatus {
 		let data = try ValidatingJSONDecoder().decode(HuntCreateData.self, fromBodyOf: req)
-		try await req.db.transaction { transaction in
-			let hunt = try Hunt(title: data.title, description: data.description)
-			try await hunt.create(on: transaction)
-			for puzzle in data.puzzles {
-				let puzzleModel = try Puzzle(hunt: hunt, title: puzzle.title, body: puzzle.body, answer: puzzle.answer, hints: puzzle.hints, unlockTime: puzzle.unlockTime)
-				try await puzzleModel.create(on: transaction)
+		var stickers: [ImageUploadData] = []
+		let indexMapping = data.puzzles.enumerated().reduce(into: [Int: Int]()) { result, item in
+			let (index, puzzle) = item
+			if let sticker = puzzle.sticker {
+				result[index] = stickers.count
+				stickers.append(ImageUploadData(nil, sticker))
+			}
+		}
+		try await withProcessedImages(stickers, usage: .hunt, maxImages: 20, on: req) { filenames in
+			try await req.db.transaction { transaction in
+				let hunt = try Hunt(title: data.title, description: data.description)
+				try await hunt.create(on: transaction)
+				for (index, puzzle) in data.puzzles.enumerated() {
+					let puzzleModel = try Puzzle(hunt: hunt, title: puzzle.title, body: puzzle.body, answer: puzzle.answer, hints: puzzle.hints, unlockTime: puzzle.unlockTime, stickerFilename: indexMapping[index].map { filenames[$0] })
+					try await puzzleModel.create(on: transaction)
+				}
 			}
 		}
 		return .created

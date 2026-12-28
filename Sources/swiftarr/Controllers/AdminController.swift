@@ -1109,7 +1109,8 @@ struct AdminController: APIRouteCollection {
 		let destImageDir = sourceDirectoryURL.appendingPathComponent("userImages", isDirectory: true)
 		try FileManager.default.createDirectory(at: destImageDir, withIntermediateDirectories: true)
 		let imageNames = users.compactMap { $0.userImage } + users.compactMap { $0.performer?.photo } +
-				performerData.compactMap { $0.photo.filename } + dailyThemes.compactMap { $0.image }
+				performerData.compactMap { $0.photo.filename } + dailyThemes.compactMap { $0.image } +
+				hunts.flatMap { $0.puzzles.compactMap { $0.stickerFilename } }
 		for imageName in imageNames {
 			do {
 				let imgSource = Settings.shared.userImagesRootPath.appendingPathComponent(ImageSizeGroup.full.rawValue)
@@ -1696,8 +1697,13 @@ struct AdminController: APIRouteCollection {
 					let hunt = try Hunt(title: huntData.title, description: huntData.description)
 					try await hunt.create(on: transaction)
 					for puzzleData in huntData.puzzles {
+						var copiedImage: String?
+						if let stickerFilename = puzzleData.stickerFilename {
+							copiedImage = try await copyImage(stickerFilename, verifyOnly: false, on: req)
+						}
 						let puzzle = try Puzzle(hunt: hunt, title: puzzleData.title, body: puzzleData.body,
-								answer: puzzleData.answer, hints: puzzleData.hints, unlockTime: puzzleData.unlockTime)
+								answer: puzzleData.answer, hints: puzzleData.hints, unlockTime: puzzleData.unlockTime,
+								stickerFilename: copiedImage)
 						try await puzzle.create(on: transaction)
 					}
 				}

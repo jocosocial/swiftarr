@@ -26,6 +26,8 @@
 						</div>
 						<button class="ms-2 btn btn-primary" type="submit">Submit</button>
 					</form>
+				#elseif(puzzle.stickerFilename):
+					<img src="/api/v3/image/full/#(puzzle.stickerFilename)" alt="Sticker for solving #(puzzle.title)">
 				#endif
 				#if(count(puzzle.callIns) > 0):
 					<table class="table">

@@ -52,6 +52,12 @@
 								<button type="submit" class="btn btn-primary">Edit</button>
 							</div>
 						</form>
+						#if(puzzle.stickerFilename):
+						<div class="mb-3">
+							<label class="form-label">Sticker</label>
+							<img src="/api/v3/image/full/#(puzzle.stickerFilename)" alt="Sticker for solving #(puzzle.title)">
+						</div>
+						#endif
 						<div class="mb-3">
 							<label class="form-label">Hints</label>
 							<table class="table">

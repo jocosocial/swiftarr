@@ -315,6 +315,8 @@ public struct HuntPuzzleCreateData: Content, Sendable {
 	var unlockTime: Date?
 	var answer: String
 	var hints: [String:String]
+	/// An image of the sticker the player gets for solving this puzzle, if applicable.
+	var sticker: Data?
 }
 
 extension HuntCreateData: RCFValidatable {
@@ -579,6 +581,7 @@ struct HuntPuzzleSaveRestoreData: Content, Sendable {
 	let answer: String
 	let hints: [String: String]
 	let unlockTime: Date?
+	let stickerFilename: String?
 }
 
 extension HuntPuzzleSaveRestoreData {
@@ -588,6 +591,7 @@ extension HuntPuzzleSaveRestoreData {
 		answer = puzzle.answer
 		hints = puzzle.hints
 		unlockTime = puzzle.unlockTime
+		stickerFilename = puzzle.stickerFilename
 	}
 }
 

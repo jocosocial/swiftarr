@@ -29,6 +29,9 @@
 								#if(puzzle.answer):
 									<div class="row">
 										<div class="col text-success text-uppercase">
+											#if(puzzle.stickerFilename):
+											<img src="/api/v3/image/full/#(puzzle.stickerFilename)" alt="Sticker for solving #(puzzle.title)">
+											#endif
 											#(puzzle.answer)
 										</div>
 									</div>
