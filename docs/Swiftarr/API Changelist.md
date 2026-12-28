@@ -476,3 +476,8 @@ additive; the existing count fields are unchanged and are now derived from these
 ## Dec 27, 2026
 
 - Add optional stickers to puzzles in hunts. `sticker` can be set to a base-64 encoded image in `POST /api/v3/hunts/create`. The result of `GET /api/v3/hunts/puzzles/:PuzzleID` and the `puzzle` repeated field in the result of `GET /api/v3/hunts/:HuntID` and `GET /api/v3/hunts/:HuntID/admin` contain a `stickerFilename` field which is set if the puzzle has a sticker and you have access to the answer (i.e. you've solved it, or you're an admin). This is appropriate for passing to the `/api/v3/image/full/STRING` API.
+
+## Dec 28, 2026
+
+- `POST /api/v3/photostream/upload` now returns 400 Bad Request unless the image is square (1:1 aspect ratio).
+- Added `photostreamMaxCaptureAge` (seconds, enforced by clients; `0` disables the age limit) to `SettingsAdminData`, `SettingsUpdateData`, and `ClientSettingsData`.

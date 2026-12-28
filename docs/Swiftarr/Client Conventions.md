@@ -2,19 +2,18 @@
 
 ## Photostream
 
-The Photostream is meant to be a snapshot of what is happening on the boat right now. The server does not  
-currently check when an uploaded photo was taken, so clients are responsible for keeping old photos out. This is to reduce round-trip time over congested wifi.
+The Photostream is meant to be a snapshot of what is happening on the boat right now. Clients are responsible for keeping old photos out.
 
 ### Capture Time
 
-* A client may only upload a photo if its EXIF capture date shows it was taken up to **2 hours** prior to the current time.
-* Clients are responsible for enforcing this check.
+* A client may only upload a photo taken within the last `photostreamMaxCaptureAge` seconds (from `GET /api/v3/client/settings`; `0` means no age limit).
+* Work out the photo's age on one clock: the device's current time minus the capture time. Device clocks on board are often
+wrong by hours, and the age is still right when both readings share the error.
 * Photos may be taken in the client's own camera or attached from another camera app or photo library. This lets
 photographers share a photo right away from a paired camera.
 * If the client cannot determine the capture date before upload, it must tell the user the upload is not allowed.
-* Send the capture date as `createdAt` in `PhotostreamUploadData`.
+* Send the capture date as `createdAt` in `PhotostreamUploadData`, corrected for any known difference between the device clock and the server's.
 
 ### Server Enforcement
 
-The server may start enforcing the capture-time check in the future. Clients must not rely on the server
-accepting photos that fail it.
+The server does not check `createdAt`, since a wrong device clock would get recent photos refused. It stores the value as sent.

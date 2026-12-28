@@ -836,6 +836,7 @@ struct SiteAdminController: SiteControllerUtils {
 			var maxImageSize: Int
 			var maxForumPostImages: Int
 			var photostreamUploadRateLimit: Int
+			var photostreamMaxCaptureAge: Int
 			/// "HH:mm", from a time input.
 			var dailyReportEndTime: String
 			var authRateLimitEnabled: String?
@@ -892,6 +893,7 @@ struct SiteAdminController: SiteControllerUtils {
 			maxImageSize: postStruct.maxImageSize * 1_048_576,
 			maxForumPostImages: postStruct.maxForumPostImages,
 			photostreamUploadRateLimit: postStruct.photostreamUploadRateLimit,
+			photostreamMaxCaptureAge: postStruct.photostreamMaxCaptureAge,
 			dailyReportEndHour: timeParts[0],
 			dailyReportEndMinute: timeParts[1],
 			authRateLimitEnabled: postStruct.authRateLimitEnabled == "on",
