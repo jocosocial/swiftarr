@@ -138,8 +138,7 @@ struct PhotostreamController: APIRouteCollection {
 		try user.guardCanCreateContent(customErrorString: "user cannot post to photostream")
 		let rateLimit = Settings.shared.photostreamUploadRateLimit
 		if let userPrevPhoto = try await StreamPhoto.query(on: req.db).filter(\.$author.$id == user.userID).sort(\.$id, .descending).first(),
-				let previousUploadTime = userPrevPhoto.createdAt,
-				isWithinUploadRateLimit(previousCaptureTime: previousUploadTime, rateLimit: TimeInterval(rateLimit)) {
+				isWithinUploadRateLimit(previousCaptureTime: userPrevPhoto.createdAt ?? userPrevPhoto.captureTime, rateLimit: TimeInterval(rateLimit)) {
 			throw Abort(.tooManyRequests, reason: photostreamRateLimitErrorReason(TimeInterval(rateLimit)))
 		}
 		let newPostData = try ValidatingJSONDecoder().decode(PhotostreamUploadData.self, fromBodyOf: req)
