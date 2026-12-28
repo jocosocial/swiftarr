@@ -110,6 +110,9 @@ final class Settings: Encodable, @unchecked Sendable {
 	/// How long a single user must wait between photostream uploads, in seconds. `0` disables the limit.
 	@StoredSettingsValue("photostreamUploadRateLimit", defaultValue: 300) var photostreamUploadRateLimit: Int
 
+	/// The oldest a photo may be, by capture time, to be uploaded to the photostream, in seconds. `0` disables the limit.
+	@StoredSettingsValue("photostreamMaxCaptureAge", defaultValue: 7200) var photostreamMaxCaptureAge: Int
+
 	/// The time of day, in ship time, that the daily report's 24-hour reporting period ends by default (5PM unless changed). The contract
 	/// asks for a regular 24-hour period such as 5PM-5PM, and the Collaborator agrees the actual cutoff with JoCo Cruise Operations.
 	@StoredSettingsValue("dailyReportEndHour", defaultValue: 17) var dailyReportEndHour: Int

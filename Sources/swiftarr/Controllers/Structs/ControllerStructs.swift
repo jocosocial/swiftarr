@@ -3490,6 +3490,8 @@ public struct ClientSettingsData: Content {
 	var maxImageSize: Int
 	/// Minimum seconds a user must wait between photostream uploads. `0` disables the limit.
 	var photostreamUploadRateLimit: Int
+	/// The oldest a photo may be, by capture time, to be uploaded to the photostream, in seconds. `0` disables the limit.
+	var photostreamMaxCaptureAge: Int
 	/// Unique identifier for this Postgres database installation (from pg_control_system())
 	var installationID: String
 }
@@ -3512,6 +3514,7 @@ extension ClientSettingsData {
 		self.maxForumPostImages = Settings.shared.maxForumPostImages
 		self.maxImageSize = Settings.shared.maxImageSize
 		self.photostreamUploadRateLimit = Settings.shared.photostreamUploadRateLimit
+		self.photostreamMaxCaptureAge = Settings.shared.photostreamMaxCaptureAge
 		self.installationID = installationID
 	}
 }

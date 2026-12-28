@@ -795,6 +795,8 @@ public struct SettingsAdminData: Content {
 	var maxForumPostImages: Int
 	/// Minimum seconds a user must wait between photostream uploads. `0` disables the limit.
 	var photostreamUploadRateLimit: Int
+	/// The oldest a photo may be, by capture time, to be uploaded to the photostream, in seconds. `0` disables the limit.
+	var photostreamMaxCaptureAge: Int
 	/// Hour (0-23) and minute (0-59), in ship time, at which the daily report's default 24-hour reporting period ends.
 	var dailyReportEndHour: Int
 	var dailyReportEndMinute: Int
@@ -857,6 +859,7 @@ extension SettingsAdminData {
 		self.maxImageSize = settings.maxImageSize
 		self.maxForumPostImages = settings.maxForumPostImages
 		self.photostreamUploadRateLimit = settings.photostreamUploadRateLimit
+		self.photostreamMaxCaptureAge = settings.photostreamMaxCaptureAge
 		self.dailyReportEndHour = settings.dailyReportEndHour
 		self.dailyReportEndMinute = settings.dailyReportEndMinute
 		self.authRateLimitEnabled = settings.authRateLimitEnabled
@@ -899,6 +902,8 @@ public struct SettingsUpdateData: Content {
 	var maxForumPostImages: Int?
 	/// Minimum seconds a user must wait between photostream uploads. `0` disables the limit.
 	var photostreamUploadRateLimit: Int?
+	/// The oldest a photo may be, by capture time, to be uploaded to the photostream, in seconds. `0` disables the limit.
+	var photostreamMaxCaptureAge: Int?
 	/// Hour (0-23) and minute (0-59), in ship time, at which the daily report's default reporting period ends. Out-of-range values are rejected with 400.
 	var dailyReportEndHour: Int?
 	var dailyReportEndMinute: Int?

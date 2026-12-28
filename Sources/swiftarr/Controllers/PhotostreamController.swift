@@ -4,6 +4,9 @@ import Vapor
 
 struct PhotostreamController: APIRouteCollection {
 
+	/// How far ahead of the server clock a capture time may be, to allow for camera clock drift.
+	private let captureFutureTolerance: TimeInterval = 5 * 60
+
 	/// Required. Registers routes to the incoming router.
 	func registerRoutes(_ app: Application) throws {
 	
@@ -128,9 +131,6 @@ struct PhotostreamController: APIRouteCollection {
 	/// Adds the given photo to the photostream. To be valid, either the eventID or the placename should be non-nil, and should equal a value recently returned from
 	/// `/api/v3/photostream/placenames`.
 	///
-	/// - Note: The server does not validate when the photo was taken. Clients must enforce the capture-time rules described in
-	///   "Client Conventions" before uploading.
-	///
 	/// - Parameter `PhotostreamUploadData`: In the request body.
 	/// - Returns: 200 OK with the created `PhotostreamImageData` if upload is successful.
 	func photostreamUploadHandler(_ req: Request) async throws -> Response {
@@ -138,10 +138,12 @@ struct PhotostreamController: APIRouteCollection {
 		try user.guardCanCreateContent(customErrorString: "user cannot post to photostream")
 		let rateLimit = Settings.shared.photostreamUploadRateLimit
 		if let userPrevPhoto = try await StreamPhoto.query(on: req.db).filter(\.$author.$id == user.userID).sort(\.$id, .descending).first(),
-				isWithinUploadRateLimit(previousCaptureTime: userPrevPhoto.captureTime, rateLimit: TimeInterval(rateLimit)) {
+				let previousUploadTime = userPrevPhoto.createdAt,
+				isWithinUploadRateLimit(previousUploadTime: previousUploadTime, rateLimit: TimeInterval(rateLimit)) {
 			throw Abort(.tooManyRequests, reason: photostreamRateLimitErrorReason(TimeInterval(rateLimit)))
 		}
 		let newPostData = try ValidatingJSONDecoder().decode(PhotostreamUploadData.self, fromBodyOf: req)
+		try guardCaptureTime(newPostData.createdAt, maxAge: TimeInterval(Settings.shared.photostreamMaxCaptureAge))
 		// The only valid place names are what getPlacenames returns
 		let validPlaces = try await getPlacenameList(req, forValidation: true)
 		var matchingEvent: Event? = nil
@@ -175,9 +177,20 @@ struct PhotostreamController: APIRouteCollection {
 	}
 
 	/// `true` when another photostream upload should be rejected. A `rateLimit` of `0` (or less) disables the limit.
-	func isWithinUploadRateLimit(previousCaptureTime: Date, now: Date = Date(), rateLimit: TimeInterval) -> Bool {
+	func isWithinUploadRateLimit(previousUploadTime: Date, now: Date = Date(), rateLimit: TimeInterval) -> Bool {
 		guard rateLimit > 0 else { return false }
-		return previousCaptureTime > now - rateLimit
+		return previousUploadTime > now - rateLimit
+	}
+
+	/// Throws unless a photo taken at `captureTime` is recent enough to upload. A `maxAge` of `0` (or less) disables the age limit.
+	func guardCaptureTime(_ captureTime: Date, now: Date = Date(), maxAge: TimeInterval) throws {
+		let age = now.timeIntervalSince(captureTime)
+		if maxAge > 0 && age > maxAge {
+			throw Abort(.badRequest, reason: "This photo is too old to post to the Photostream.")
+		}
+		if age < -captureFutureTolerance {
+			throw Abort(.badRequest, reason: "This photo's capture time is in the future. Check the clock on your camera.")
+		}
 	}
 
 	func photostreamRateLimitErrorReason(_ rateLimit: TimeInterval) -> String {

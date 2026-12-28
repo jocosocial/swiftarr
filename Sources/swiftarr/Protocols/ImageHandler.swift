@@ -173,6 +173,11 @@ func processImageData(_ data: Data, usage: ImageUsage, logger: Logger) throws ->
 		throw ImageError.invalidImage(reason: "Invalid image aspect ratio. ")
 	}
 
+	// Photostream photos must be square. Reject rather than crop, so the client decides what gets cut off.
+	if usage == .photostream && sourceSize.width != sourceSize.height {
+		throw Abort(.badRequest, reason: "Photostream photos must be square (1:1 aspect ratio).")
+	}
+
 	// attempt to crop to square if profile image
 	if usage == .userProfile {
 		imageWasModified = true

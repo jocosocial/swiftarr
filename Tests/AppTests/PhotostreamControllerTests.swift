@@ -118,7 +118,7 @@ final class PhotostreamControllerTests: XCTestCase, SwiftarrBaseTest {
 		let now = Date(timeIntervalSince1970: 1_725_000_000)
 		XCTAssertFalse(
 			controller.isWithinUploadRateLimit(
-				previousCaptureTime: now,
+				previousUploadTime: now,
 				now: now,
 				rateLimit: 0
 			),
@@ -131,7 +131,7 @@ final class PhotostreamControllerTests: XCTestCase, SwiftarrBaseTest {
 		let now = Date(timeIntervalSince1970: 1_725_000_000)
 		XCTAssertTrue(
 			controller.isWithinUploadRateLimit(
-				previousCaptureTime: now.addingTimeInterval(-60),
+				previousUploadTime: now.addingTimeInterval(-60),
 				now: now,
 				rateLimit: 300
 			),
@@ -144,7 +144,7 @@ final class PhotostreamControllerTests: XCTestCase, SwiftarrBaseTest {
 		let now = Date(timeIntervalSince1970: 1_725_000_000)
 		XCTAssertFalse(
 			controller.isWithinUploadRateLimit(
-				previousCaptureTime: now.addingTimeInterval(-301),
+				previousUploadTime: now.addingTimeInterval(-301),
 				now: now,
 				rateLimit: 300
 			)
@@ -187,6 +187,107 @@ final class PhotostreamControllerTests: XCTestCase, SwiftarrBaseTest {
 			""".data(using: .utf8)!
 		let data = try JSONDecoder().decode(SettingsUpdateData.self, from: json)
 		XCTAssertEqual(data.photostreamUploadRateLimit, 0)
+	}
+
+	// MARK: - Capture time
+
+	func testCaptureTime_AcceptsRecentPhotos() {
+		let controller = PhotostreamController()
+		let now = Date(timeIntervalSince1970: 1_725_000_000)
+		for offset: TimeInterval in [0, -60 * 60, -2 * 60 * 60, 5 * 60] {
+			XCTAssertNoThrow(try controller.guardCaptureTime(now.addingTimeInterval(offset), now: now, maxAge: 2 * 60 * 60), "\(offset)")
+		}
+	}
+
+	func testCaptureTime_RejectsOldAndFuturePhotos() {
+		let controller = PhotostreamController()
+		let now = Date(timeIntervalSince1970: 1_725_000_000)
+		for offset: TimeInterval in [-2 * 60 * 60 - 1, 5 * 60 + 1] {
+			XCTAssertThrowsError(try controller.guardCaptureTime(now.addingTimeInterval(offset), now: now, maxAge: 2 * 60 * 60), "\(offset)") {
+				XCTAssertEqual(($0 as? Abort)?.status, .badRequest)
+			}
+		}
+	}
+
+	func testCaptureTime_ZeroDisablesTheAgeLimit() {
+		let controller = PhotostreamController()
+		let now = Date(timeIntervalSince1970: 1_725_000_000)
+		XCTAssertNoThrow(try controller.guardCaptureTime(now.addingTimeInterval(-30 * 24 * 60 * 60), now: now, maxAge: 0))
+	}
+
+	func testSettingsExposeAndUpdateMaxCaptureAge() throws {
+		XCTAssertEqual(SettingsAdminData(Settings.shared).photostreamMaxCaptureAge, Settings.shared.photostreamMaxCaptureAge)
+		XCTAssertEqual(ClientSettingsData(installationID: "test").photostreamMaxCaptureAge, Settings.shared.photostreamMaxCaptureAge)
+		let json = Data(#"{"enableFeatures": [], "disableFeatures": [], "photostreamMaxCaptureAge": 60}"#.utf8)
+		XCTAssertEqual(try JSONDecoder().decode(SettingsUpdateData.self, from: json).photostreamMaxCaptureAge, 60)
+	}
+
+	/// The limit runs from when the last photo was uploaded, however long ago that photo was taken.
+	func testUpload_RateLimitUsesUploadTime() async throws {
+		try await withApp { app in
+			let (user, headers) = try await makeVerifiedUser(app)
+			let previous = StreamPhoto()
+			previous.image = "rate-limit-fixture.jpg"
+			previous.captureTime = Date().addingTimeInterval(-60 * 60)
+			previous.moderationStatus = .normal
+			previous.$author.id = try user.requireID()
+			try await previous.save(on: app.db)
+
+			let body = PhotostreamUploadData(image: try makePNG(width: 40, height: 40), createdAt: Date(), eventID: nil, locationName: nil)
+			try await app.test(
+				.POST,
+				"/api/v3/photostream/upload",
+				headers: headers,
+				beforeRequest: { req async throws in try req.content.encode(body) },
+				afterResponse: { res async throws in XCTAssertEqual(res.status, .tooManyRequests) }
+			)
+		}
+	}
+
+	// MARK: - Aspect ratio
+
+	private func makePNG(width: Int, height: Int) throws -> Data {
+		let pixels = [UInt8](repeating: 128, count: width * height * 3)
+		return try SwiftarrImage(width: width, height: height, pixels: pixels).exportAsPNG()
+	}
+
+	func testImageProcessing_RejectsNonSquarePhotos() throws {
+		for (width, height) in [(40, 30), (30, 40), (41, 40)] {
+			let data = try makePNG(width: width, height: height)
+			XCTAssertThrowsError(try processImageData(data, usage: .photostream, logger: Logger(label: "test")), "\(width)x\(height)") {
+				XCTAssertEqual(($0 as? Abort)?.status, .badRequest)
+			}
+		}
+	}
+
+	func testImageProcessing_AcceptsSquarePhotos() throws {
+		let savedRoot = Settings.shared.userImagesRootPath
+		let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+		Settings.shared.userImagesRootPath = root
+		defer {
+			Settings.shared.userImagesRootPath = savedRoot
+			try? FileManager.default.removeItem(at: root)
+		}
+		let data = try makePNG(width: 40, height: 40)
+		XCTAssertNoThrow(try processImageData(data, usage: .photostream, logger: Logger(label: "test")))
+	}
+
+	func testUpload_RejectsNonSquarePhoto() async throws {
+		try await withApp { app in
+			let (_, headers) = try await makeVerifiedUser(app)
+			let body = PhotostreamUploadData(image: try makePNG(width: 40, height: 30), createdAt: Date(), eventID: nil, locationName: nil)
+			try await app.test(
+				.POST,
+				"/api/v3/photostream/upload",
+				headers: headers,
+				beforeRequest: { req async throws in try req.content.encode(body) },
+				afterResponse: { res async throws in
+					XCTAssertEqual(res.status, .badRequest)
+					let reason = try res.content.decode(ErrorResponse.self).reason
+					XCTAssertTrue(reason.contains("square"), reason)
+				}
+			)
+		}
 	}
 
 	// MARK: - Placenames (suggested event list) and upload validation

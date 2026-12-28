@@ -332,6 +332,9 @@ struct AdminController: APIRouteCollection {
 		if let value = data.photostreamUploadRateLimit {
 			Settings.shared.photostreamUploadRateLimit = value
 		}
+		if let value = data.photostreamMaxCaptureAge {
+			Settings.shared.photostreamMaxCaptureAge = value
+		}
 		if let value = data.dailyReportEndHour {
 			Settings.shared.dailyReportEndHour = value
 		}
