@@ -509,6 +509,80 @@ class PreregistrationFezTests: XCTestCase, SwiftarrBaseTest {
 		}
 	}
 
+	// MARK: Private Event visibility
+
+	func testNonMemberCanViewThenJoinUnlistedPrivateEvent() async throws {
+		try await withApp { app in
+			let saved = SavedSettings()
+			defer { saved.restore() }
+			setPreregistration(false)
+			let suffix = UUID().uuidString.prefix(8).lowercased()
+			let owner = try await makeUser(app, username: "owner-\(suffix)")
+			let ownerToken = try await makeToken(app, for: owner)
+			let visitor = try await makeUser(app, username: "visitor-\(suffix)")
+			let visitorToken = try await makeToken(app, for: visitor)
+			try await bootCache(app)
+			let id = try await createFezID(app, token: ownerToken, fezData(type: .privateEvent, title: "Unlisted", visibility: .unlisted))
+
+			let view = try await get(app, "/api/v3/fez/\(id)", token: visitorToken)
+			XCTAssertEqual(view.status, .ok, String(buffer: view.body))
+			let viewed = try view.decode(FezData.self)
+			XCTAssertEqual(viewed.title, "Unlisted")
+			XCTAssertEqual(viewed.info, "Some info about it")
+			XCTAssertEqual(viewed.location, "Pool Deck")
+			XCTAssertNotNil(viewed.startTime)
+			XCTAssertNil(viewed.members, "non-members must not see participants or posts")
+
+			let join = try await send(app, .POST, "/api/v3/fez/\(id)/join", token: visitorToken)
+			XCTAssertEqual(join.status, .created, String(buffer: join.body))
+
+			let memberView = try await get(app, "/api/v3/fez/\(id)", token: visitorToken)
+			XCTAssertEqual(memberView.status, .ok, String(buffer: memberView.body))
+			let members = try XCTUnwrap(try memberView.decode(FezData.self).members)
+			XCTAssertTrue(members.participants.contains { $0.username == visitor.username })
+		}
+	}
+
+	func testNonMemberCannotViewPrivateOrPersonalEvent() async throws {
+		try await withApp { app in
+			let saved = SavedSettings()
+			defer { saved.restore() }
+			setPreregistration(false)
+			let suffix = UUID().uuidString.prefix(8).lowercased()
+			let owner = try await makeUser(app, username: "owner-\(suffix)")
+			let ownerToken = try await makeToken(app, for: owner)
+			let visitor = try await makeUser(app, username: "visitor-\(suffix)")
+			let visitorToken = try await makeToken(app, for: visitor)
+			try await bootCache(app)
+
+			for type in [FezType.privateEvent, .personalEvent] {
+				let id = try await createFezID(app, token: ownerToken, fezData(type: type))
+				let view = try await get(app, "/api/v3/fez/\(id)", token: visitorToken)
+				XCTAssertEqual(view.status, .forbidden, "\(type): \(String(buffer: view.body))")
+			}
+		}
+	}
+
+	func testRestrictedUserCannotViewOrJoinUnlistedEventInPreregistration() async throws {
+		try await withApp { app in
+			let saved = SavedSettings()
+			defer { saved.restore() }
+			let suffix = UUID().uuidString.prefix(8).lowercased()
+			let owner = try await makeUser(app, username: "owner-\(suffix)")
+			let ownerToken = try await makeToken(app, for: owner)
+			let visitor = try await makeUser(app, username: "visitor-\(suffix)")
+			let visitorToken = try await makeToken(app, for: visitor)
+			try await bootCache(app)
+			setPreregistration(true)
+			let id = try await createFezID(app, token: ownerToken, fezData(type: .privateEvent, visibility: .unlisted))
+
+			let view = try await get(app, "/api/v3/fez/\(id)", token: visitorToken)
+			XCTAssertEqual(view.status, .notFound, String(buffer: view.body))
+			let join = try await send(app, .POST, "/api/v3/fez/\(id)/join", token: visitorToken)
+			XCTAssertEqual(join.status, .forbidden, String(buffer: join.body))
+		}
+	}
+
 	// MARK: Bulk user export / import
 
 	private func unzip(_ data: ByteBuffer) throws -> Data {
