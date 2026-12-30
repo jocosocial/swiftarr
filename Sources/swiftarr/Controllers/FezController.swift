@@ -298,7 +298,7 @@ struct FezController: APIRouteCollection {
 	///   in order to not suppress potentially important information.
 	///
 	/// - Parameter fezID: in the URL path.
-	/// - Throws: 404 error if a block between the user and fez owner applies. A 5xx response
+	/// - Throws: 403 error if the fez is private and the user can't access it. 404 error if a block between the user and fez owner applies. A 5xx response
 	///   should be reported as a likely bug, please and thank you.
 	/// - Returns: `FezData` with fez info and all discussion posts.
 	func fezHandler(_ req: Request) async throws -> FezData {
@@ -310,9 +310,6 @@ struct FezController: APIRouteCollection {
 		}
 		// During preregistration restricted users can only view their own fezzes.
 		if cacheUser.preregistrationApplies, fez.$owner.id != cacheUser.userID || !fez.fezType.isPreregistrationType {
-			throw Abort(.notFound, reason: "this \(fez.fezType.lfgLabel) is not available")
-		}
-		if fez.fezType.isPrivateEventType, !userCanViewMemberData(user: cacheUser, fez: fez, on: req) {
 			throw Abort(.notFound, reason: "this \(fez.fezType.lfgLabel) is not available")
 		}
 
