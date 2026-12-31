@@ -500,11 +500,11 @@ async function spinnerButtonAction() {
 					if (tappedButton.checked) {
 						eventLI.querySelector('.event-photographer-icon').classList.remove('d-none');
 						eventLI.querySelector('.event-photographer-avatar').classList.remove('d-none');
-						eventLI.dataset.photographercount += 1;
+						eventLI.dataset.photographercount = Number(eventLI.dataset.photographercount) + 1;
 					} else {
 						eventLI.querySelector('.event-photographer-icon').classList.add('d-none');
 						eventLI.querySelector('.event-photographer-avatar').classList.add('d-none');
-						eventLI.dataset.photographercount -= 1;
+						eventLI.dataset.photographercount = Number(eventLI.dataset.photographercount) - 1;
 					}
 					break;
 				case "reload":
