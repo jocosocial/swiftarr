@@ -25,6 +25,19 @@ public class SwiftarrImage {
 		return vips_image_hasalpha(vipsImage) != 0
 	}
 
+	/// Whether the image was loaded from an animation with more than one frame. Multiple pages alone don't count: a TIFF or
+	/// HEIC can hold several unrelated stills, but only animations carry frame delays.
+	/// libvips doesn't read APNG animation data, so this is false for an APNG; see `isMultiFrameAPNG`.
+	public var isAnimated: Bool {
+		// Not vips_image_get_n_pages(), which reports 1 for images with very high page counts.
+		var pageCount: Int32 = 0
+		guard vips_image_get_typeof(vipsImage, "delay") != 0, vips_image_get_typeof(vipsImage, "n-pages") != 0,
+				vips_image_get_int(vipsImage, "n-pages", &pageCount) == 0 else {
+			return false
+		}
+		return pageCount > 1
+	}
+
 	/// One-time libvips initialization. Call once at app startup (e.g. in configure.swift).
 	public static func initializeVips() {
 		let result = swiftarr_vips_init()
