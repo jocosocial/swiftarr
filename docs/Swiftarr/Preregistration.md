@@ -57,14 +57,9 @@ See below for available actions once you have created an account.
 
 ### iOS
 
-You can use the same steps as Web above or one of the native apps:
+You can use the same steps as Web above or the native iOS app [Tricordarr](https://apps.apple.com/us/app/tricordarr/id6754777522).
 
-* [The Kraken](https://apps.apple.com/us/app/the-kraken-a-twitarr-client/id1496322373)
-* [Tricordarr](https://apps.apple.com/us/app/tricordarr/id6754777522)
-
-The Kraken does not support Pre-Embarkation Registration at this time. Follow the Web and/or Tricordarr (Android) instructions above for those respective tools.
-
-We suggest downloading both apps before sailing and trying both out on-board. Not all features are available in all apps.
+Install Tricordarr from the [App Store](https://apps.apple.com/us/app/tricordarr/id6754777522) and launch it, then follow the Tricordarr steps in the Android section above.
 
 ## Available Actions
 
