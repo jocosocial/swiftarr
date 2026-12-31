@@ -110,46 +110,35 @@ class ShutternautRoleTests: XCTestCase, SwiftarrBaseTest {
 		}
 	}
 
-	func testUserWithoutRoleCanSeeAndRemoveOwnSignUp() async throws {
+	func testRemovingSignUpRequiresShutternautRoleOrAdmin() async throws {
 		try await withApp { app in
 			let event = try await makeEvent(app)
 			let former = try await makeCaller(app)
-			let other = try await makeCaller(app, roles: [.shutternaut])
-			let bystander = try await makeCaller(app)
-			try await signUp(app, userID: former.userID, event: event)
-			try await signUp(app, userID: other.userID, event: event)
+			let allowed = [
+				try await makeCaller(app, roles: [.shutternaut]),
+				try await makeCaller(app, accessLevel: .admin),
+			]
+			for caller in [former] + allowed {
+				try await signUp(app, userID: caller.userID, event: event)
+			}
 			try await bootCache(app)
 			let eventPath = "/api/v3/events/\(try event.requireID())"
 
-			// Sees their own sign-up, so clients can offer to remove it, but nobody else's.
 			var res = try await send(app, .GET, eventPath, as: former)
-			var data = try res.content.decode(EventData.self)
-			XCTAssertEqual(data.shutternautData?.userIsPhotographer, true)
-			XCTAssertEqual(data.shutternautData?.photographers.map { $0.userID }, [former.userID])
-
-			res = try await send(app, .GET, eventPath, as: bystander)
-			data = try res.content.decode(EventData.self)
+			let data = try res.content.decode(EventData.self)
 			XCTAssertNil(data.shutternautData)
-
-			let eventID = try event.requireID()
-			for path in ["/api/v3/events", "/api/v3/events/favorites"] {
-				try await send(app, .POST, "\(eventPath)/favorite", as: former)
-				res = try await send(app, .GET, path, as: former)
-				let listed = try res.content.decode([EventData].self).first { $0.eventID == eventID }
-				XCTAssertEqual(listed?.shutternautData?.photographers.map { $0.userID }, [former.userID])
-			}
-			try await send(app, .DELETE, "\(eventPath)/favorite", as: former)
 
 			res = try await send(app, .DELETE, "\(eventPath)/photographer", as: former)
-			XCTAssertEqual(res.status, .noContent)
+			XCTAssertEqual(res.status, .forbidden)
 			let formerSignedUp = try await isSignedUp(app, userID: former.userID, event: event)
-			XCTAssertFalse(formerSignedUp)
-			let otherSignedUp = try await isSignedUp(app, userID: other.userID, event: event)
-			XCTAssertTrue(otherSignedUp)
+			XCTAssertTrue(formerSignedUp)
 
-			res = try await send(app, .GET, eventPath, as: former)
-			data = try res.content.decode(EventData.self)
-			XCTAssertNil(data.shutternautData)
+			for caller in allowed {
+				res = try await send(app, .DELETE, "\(eventPath)/photographer", as: caller)
+				XCTAssertEqual(res.status, .noContent)
+				let signedUp = try await isSignedUp(app, userID: caller.userID, event: event)
+				XCTAssertFalse(signedUp)
+			}
 		}
 	}
 

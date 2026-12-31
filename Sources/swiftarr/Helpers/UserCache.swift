@@ -111,7 +111,7 @@ public struct UserCacheData: Authenticatable, SessionAuthenticatable, Sendable {
 		canManageRoles || userRoles.contains(.shutternautmanager)
 	}
 
-	/// Users with the Shutternaut role, and admins, may sign up to photograph events. Removing one's own sign-up is not gated.
+	/// Users with the Shutternaut role, and admins, may sign up to photograph events, and remove their sign-up.
 	var canPhotographEvents: Bool {
 		userRoles.contains(.shutternaut) || accessLevel == .admin
 	}

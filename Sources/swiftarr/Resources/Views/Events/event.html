@@ -111,7 +111,7 @@
 					</label>
 				#endif
 			</div>
-			#if(trunk.userCanPhotographEvents || trunk.userCanSetNeedsPhotographer || (event.shutternautData && (event.shutternautData.needsPhotographer || event.shutternautData.userIsPhotographer))):
+			#if(trunk.userCanPhotographEvents || trunk.userCanSetNeedsPhotographer || (event.shutternautData && event.shutternautData.needsPhotographer)):
 				<div class="col col-auto btn-group btn-group-sm mt-1" role="group" aria-label="Shutternaut actions">
 					#if(trunk.userCanSetNeedsPhotographer || (event.shutternautData && event.shutternautData.needsPhotographer)):
 						<input type="checkbox" class="btn-check" autocomplete="off" data-action="needsphotographer"
@@ -127,7 +127,7 @@
 							<span class="visually-hidden">Loading...</span>
 						</label>
 					#endif
-					#if(trunk.userCanPhotographEvents || (event.shutternautData && event.shutternautData.userIsPhotographer)):
+					#if(trunk.userCanPhotographEvents):
 						<input type="checkbox" class="btn-check" autocomplete="off" data-action="imphotographer"
 								data-actionpath="/events/#(event.eventID)/photographer"
 								data-istoggle="true"

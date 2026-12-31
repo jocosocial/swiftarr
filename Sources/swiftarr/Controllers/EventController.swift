@@ -419,12 +419,16 @@ struct EventController: APIRouteCollection {
 	/// `DELETE /api/v3/events/ID/photographer`
 	///
 	/// Remove the specified `Event` from the user's list of events they'll be photographing. 
-	/// Callable by any logged-in user, so that someone who no longer has the `shutternaut` role can still clear their sign-up.
+	/// Only callable by members of the `shutternaut` group, or admins.
 	///
 	/// - Parameter eventID: in URL path
+	/// - Throws: 403 if the caller may not photograph events.
 	/// - Returns: 204 No Content on success; 200 OK if event is already not marked.
 	func photographerRemoveHandler(_ req: Request) async throws -> HTTPStatus {
 		let user = try req.auth.require(UserCacheData.self)
+		guard user.canPhotographEvents else {
+			throw Abort(.forbidden, reason: "Only Shutternauts may remove a photographer sign-up")
+		}
 		guard let eventID = req.parameters.get(eventIDParam.paramString, as: UUID.self) else {
 			throw Abort(.badRequest, reason: "Invalid event ID parameter")
 		}
@@ -476,18 +480,12 @@ struct EventController: APIRouteCollection {
 		return try await Set(query.all().map { $0.$event.id })
 	}
 	
-	/// The photographers signed up for each of the given events. Users who may not view photographer data only get
-	/// their own sign-ups.
 	func getShutternautsForEvents(in req: Request, from events: [Event]) async throws -> [UUID : [UserHeader]] {
-		guard let user = req.auth.get(UserCacheData.self) else {
+		guard let user = req.auth.get(UserCacheData.self), user.canViewShutternautData else {
 			return [:]
 		}
 		let eventIDs = try events.map { try $0.requireID() }
-		let query = EventFavorite.query(on: req.db).filter(\.$event.$id ~~ eventIDs).filter(\.$photographer == true)
-		if !user.canViewShutternautData {
-			query.filter(\.$user.$id == user.userID)
-		}
-		let shutternauts = try await query.all()
+		let shutternauts = try await EventFavorite.query(on: req.db).filter(\.$event.$id ~~ eventIDs).filter(\.$photographer == true).all()
 		let result = try shutternauts.reduce(into: [UUID: [UserHeader]]()) { result, favorite in
 			result[favorite.$event.id, default: []].append(try req.userCache.getHeader(favorite.$user.id))
 		}
@@ -495,19 +493,15 @@ struct EventController: APIRouteCollection {
 	}
 
 	/// The photographer data to return for an event, using the result of `getShutternautsForEvents`. Nil unless the user
-	/// may view photographer data or is signed up to photograph this event.
+	/// may view photographer data.
 	func shutternautData(for event: Event, photographers: [UUID : [UserHeader]], user: UserCacheData?) throws
 			-> EventData.ShutternautEventData? {
-		guard let user else {
+		guard let user, user.canViewShutternautData else {
 			return nil
 		}
 		let eventPhotographers = try photographers[event.requireID()] ?? []
-		let userIsPhotographer = eventPhotographers.contains { $0.userID == user.userID }
-		guard user.canViewShutternautData || userIsPhotographer else {
-			return nil
-		}
 		return .init(needsPhotographer: event.needsPhotographer, photographers: eventPhotographers,
-				userIsPhotographer: userIsPhotographer)
+				userIsPhotographer: eventPhotographers.contains { $0.userID == user.userID })
 	}
 
 	func requirePhotographerReportAccess(_ req: Request) throws {
