@@ -111,12 +111,12 @@ public struct UserCacheData: Authenticatable, SessionAuthenticatable, Sendable {
 		canManageRoles || userRoles.contains(.shutternautmanager)
 	}
 
-	/// Users with the Shutternaut role, and admins, may sign up to photograph events, and remove their sign-up.
+	/// Users with the Shutternaut role, and the `admin` account, may sign up to photograph events, and remove their sign-up.
 	var canPhotographEvents: Bool {
 		userRoles.contains(.shutternaut) || accessLevel == .admin
 	}
 
-	/// Users with the Shutternaut Manager role, and admins, may set and clear an event's "needs photographer" flag.
+	/// Users with the Shutternaut Manager role, and the `admin` account, may set and clear an event's "needs photographer" flag.
 	var canSetNeedsPhotographer: Bool {
 		userRoles.contains(.shutternautmanager) || accessLevel == .admin
 	}

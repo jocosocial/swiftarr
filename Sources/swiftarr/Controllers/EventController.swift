@@ -368,7 +368,7 @@ struct EventController: APIRouteCollection {
 	/// `POST /api/v3/events/:event_ID/needsphotographer/remove`
 	/// `DELETE /api/v3/events/:event_ID/needsphotographer`
 	///
-	/// Sets or clears the `needsPhotographer` flag on the given event. May only be called by members of the `shutternautmanager` group, or admins.
+	/// Sets or clears the `needsPhotographer` flag on the given event. May only be called by members of the `shutternautmanager` group, or the `admin` account.
 	///
 	/// - Parameter eventID: in URL path
 	/// - Returns: 200 OK if flag is set/cleared successfully.
@@ -385,7 +385,7 @@ struct EventController: APIRouteCollection {
 
 	/// `POST /api/v3/events/ID/photographer`
 	///
-	/// Marks the current user as attending the given event as a photographer. Only callable by members of the `shutternaut` group, or admins.
+	/// Marks the current user as attending the given event as a photographer. Only callable by members of the `shutternaut` group, or the `admin` account.
 	/// This method is how shutternauts can self-report that they're going to be covering an event and taking pictures.
 	///
 	/// - Parameter eventID: in URL path
@@ -419,7 +419,7 @@ struct EventController: APIRouteCollection {
 	/// `DELETE /api/v3/events/ID/photographer`
 	///
 	/// Remove the specified `Event` from the user's list of events they'll be photographing. 
-	/// Only callable by members of the `shutternaut` group, or admins.
+	/// Only callable by members of the `shutternaut` group, or the `admin` account.
 	///
 	/// - Parameter eventID: in URL path
 	/// - Throws: 403 if the caller may not photograph events.
