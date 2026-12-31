@@ -295,7 +295,7 @@ struct SiteEventsController: SiteControllerUtils {
 	}
 	
 	// Glue code that calls the API to mark an event as being photographed by the current user. Returns 201/204 on success.
-	// Method only available to users with the Shutternaut user role.
+	// The API restricts sign-up to Shutternauts and admins; removal is open to any logged-in user.
 	func eventsAddRemovePhotographerHandler(_ req: Request) async throws -> HTTPStatus {
 		guard let eventID = req.parameters.get(eventIDParam.paramString)?.percentEncodeFilePathEntry() else {
 			throw Abort(.badRequest, reason: "Missing event ID parameter.")
@@ -305,7 +305,7 @@ struct SiteEventsController: SiteControllerUtils {
 	}
 	
 	// Glue code that calls the API to mark an event as needing a photographer. Returns 201/204 on success.
-	// Method only available to users with the Shutternaut Manager user role.
+	// Method only available to users with the Shutternaut Manager user role, and admins.
 	func eventsAddRemoveNeedsPhotographerHandler(_ req: Request) async throws -> HTTPStatus {
 		guard let eventID = req.parameters.get(eventIDParam.paramString)?.percentEncodeFilePathEntry() else {
 			throw Abort(.badRequest, reason: "Missing event ID parameter.")

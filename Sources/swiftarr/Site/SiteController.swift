@@ -83,6 +83,9 @@ struct TrunkContext: Encodable {
 	var userCanManageRoles: Bool  // TwitarrTeam and above.
 	var userCanManageShutternauts: Bool  // TwitarrTeam and above, or Shutternaut Managers.
 	var userCanAccessCommunitySupport: Bool  // On the Community Support team, or TwitarrTeam and above (so THO and admin too).
+	var userCanPhotographEvents: Bool  // Shutternauts and admin.
+	var userCanSetNeedsPhotographer: Bool  // Shutternaut Managers and admin.
+	var userCanViewShutternautData: Bool  // Shutternauts, Shutternaut Managers, and TwitarrTeam and above.
 	var userRoles: [String]  // Use "contains(trunk.userRoles, "shutternautmanager")" or similar to check
 	var minAccessLevel: String?  // Minimum access required to view Twitarr pages; Value from Settings.
 	var preregistrationMode: Bool  // Mirrors the value in Settings.
@@ -115,6 +118,9 @@ struct TrunkContext: Encodable {
 			userCanManageRoles = user.canManageRoles
 			userCanManageShutternauts = user.canManageShutternauts
 			userCanAccessCommunitySupport = user.canAccessCommunitySupport
+			userCanPhotographEvents = user.canPhotographEvents
+			userCanSetNeedsPhotographer = user.canSetNeedsPhotographer
+			userCanViewShutternautData = user.canViewShutternautData
 			username = user.username
 			userID = user.userID
 			userRoles = user.userRoles.map { $0.rawValue }
@@ -129,6 +135,9 @@ struct TrunkContext: Encodable {
 			userCanManageRoles = false
 			userCanManageShutternauts = false
 			userCanAccessCommunitySupport = false
+			userCanPhotographEvents = false
+			userCanSetNeedsPhotographer = false
+			userCanViewShutternautData = false
 			username = ""
 			userID = UUID()
 			userRoles = []

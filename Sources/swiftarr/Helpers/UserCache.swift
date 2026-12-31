@@ -111,6 +111,21 @@ public struct UserCacheData: Authenticatable, SessionAuthenticatable, Sendable {
 		canManageRoles || userRoles.contains(.shutternautmanager)
 	}
 
+	/// Users with the Shutternaut role, and admins, may sign up to photograph events. Removing one's own sign-up is not gated.
+	var canPhotographEvents: Bool {
+		userRoles.contains(.shutternaut) || accessLevel == .admin
+	}
+
+	/// Users with the Shutternaut Manager role, and admins, may set and clear an event's "needs photographer" flag.
+	var canSetNeedsPhotographer: Bool {
+		userRoles.contains(.shutternautmanager) || accessLevel == .admin
+	}
+
+	/// Shutternauts, Shutternaut Managers, and TwitarrTeam and above may view events' photographer data.
+	var canViewShutternautData: Bool {
+		userRoles.contains(.shutternaut) || userRoles.contains(.shutternautmanager) || accessLevel.hasAccess(.twitarrteam)
+	}
+
 	func guardCanManageRoles() throws {
 		guard canManageRoles else {
 			throw Abort(.forbidden, reason: "Access is restricted to TwitarrTeam or higher.")

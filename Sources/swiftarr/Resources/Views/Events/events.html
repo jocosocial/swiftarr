@@ -111,7 +111,7 @@
 					<button class="btn btn-outline-primary #if(!trunk.userIsLoggedIn):d-none#endif" type="button" data-bs-toggle="button" data-action="eventFiltersChanged" id="eventFollowingFilter">Following</button>
 				</div>
 			</div>				
-			#if(contains(trunk.userRoles, "shutternaut") || contains(trunk.userRoles, "shutternautmanager")):
+			#if(trunk.userCanViewShutternautData):
     			<div class="row mb-1 align-items-center">
 					<div class="col">
 						<b>Shutternauts:</b>

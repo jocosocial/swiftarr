@@ -481,3 +481,9 @@ additive; the existing count fields are unchanged and are now derived from these
 
 - `POST /api/v3/photostream/upload` now returns 400 Bad Request unless the image is square (1:1 aspect ratio).
 - Added `photostreamMaxCaptureAge` (seconds, enforced by clients; `0` disables the age limit) to `SettingsAdminData`, `SettingsUpdateData`, and `ClientSettingsData`.
+
+## Dec 31, 2026
+
+- `POST /api/v3/events/:event_id/photographer` now returns 403 Forbidden unless the caller has the `shutternaut` role or is an admin.
+- Admins may now call the `needsphotographer` endpoints.
+- `EventData.shutternautData` is now also returned to users signed up to photograph the event, listing only themselves if they can't otherwise view photographer data.
