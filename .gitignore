@@ -23,3 +23,6 @@ __pycache__/
 
 # Auto-generated Documentation
 docs/Output
+
+# User Guide tooling
+node_modules/

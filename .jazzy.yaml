@@ -35,6 +35,7 @@ custom_categories:
       - Release Calendar
       - Preregistration
       - Editorial
+      - User Guide
 
   - name: Operations
     children:

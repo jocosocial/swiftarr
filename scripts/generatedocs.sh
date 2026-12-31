@@ -41,4 +41,7 @@ fi
 echo "Generating Jazzy docs to ${OUTPUT_DIR}"
 jazzy --clean --sourcekitten-sourcefile "${SOURCEFILE}" -o "${OUTPUT_DIR}"
 
+# Jazzy renders the Markdown docs but doesn't copy the images they reference.
+cp -R docs/Swiftarr/UserGuide "${OUTPUT_DIR}/"
+
 echo "Done"

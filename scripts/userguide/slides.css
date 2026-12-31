@@ -1,0 +1,20 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: #1c2b33; }
+/* The padding keeps everything inside the 5% edge that some TVs crop. */
+.slide { width: 1920px; height: 1080px; padding: 84px 104px 58px; display: flex; flex-direction: column; background: #f7f5ee; overflow: hidden; }
+h2 { font-size: 76px; line-height: 1; margin: -84px -104px 40px; padding: 72px 104px 36px; background: #063a52; color: #fff; }
+.content { flex: 1; min-height: 0; display: flex; gap: 72px; align-items: flex-start; }
+.text { flex: 1; min-width: 0; height: 100%; line-height: 1.34; }
+.text > :first-child { margin-top: 0; }
+.text > :last-child { margin-bottom: 0; }
+p, ul, ol { margin: 0 0 0.6em; }
+ul, ol { padding-left: 1.3em; }
+li { margin-bottom: 0.35em; }
+/* Nobody can tap a link on a TV. */
+a { color: inherit; text-decoration: none; }
+.content > img { max-width: 620px; max-height: 100%; border: 2px solid #b9c6cd; border-radius: 16px; }
+img.emoji { height: 1.25em; vertical-align: -0.25em; }
+footer { display: flex; justify-content: space-between; padding-top: 20px; font-size: 32px; color: #063a52; }
+.title { background: #063a52; color: #fff; padding: 0 200px; justify-content: center; }
+.title .text { flex: none; height: auto; }
+.title h1 { font-size: 130px; line-height: 1.05; margin: 0 0 48px; }

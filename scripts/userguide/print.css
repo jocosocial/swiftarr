@@ -1,0 +1,12 @@
+@page { size: letter; margin: 0.45in 0.6in; }
+body { font: 10.5pt/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #1c2b33; margin: 0; }
+h1 { font-size: 23pt; line-height: 1.1; margin: 0 0 6pt; color: #063a52; }
+h2 { font-size: 13.5pt; line-height: 1.2; margin: 9pt 0 4pt; padding-top: 5pt; border-top: 1.5pt solid #063a52; color: #063a52; clear: both; break-after: avoid; }
+p, ul, ol { margin: 0 0 5pt; }
+ul, ol { padding-left: 16pt; }
+li { margin-bottom: 2pt; }
+p, li { break-inside: avoid; }
+a { color: #0b5f86; }
+img { box-sizing: border-box; border: 0.75pt solid #b9c6cd; border-radius: 5pt; margin: 2pt 0 6pt 14pt; }
+.page-break { break-before: page; }
+img.emoji { height: 1.25em; width: auto; vertical-align: -0.25em; border: 0; margin: 0; }

@@ -1,0 +1,14 @@
+{
+	"name": "twitarr-userguide",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"screenshots": "node screenshots.mjs",
+		"pdf": "node pdf.mjs",
+		"slides": "node slides.mjs"
+	},
+	"dependencies": {
+		"marked": "^18.0.0",
+		"playwright": "^1.66.0"
+	}
+}

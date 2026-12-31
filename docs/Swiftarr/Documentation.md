@@ -25,3 +25,19 @@ Human Docs
 Any custom documentation outside of the source code can be added to the repo under `docs/Swiftarr` as a Markdown file (`*.md`). These will automatically be rendered by Jazzy.
 
 To add documentation to a category in `.jazzy.yaml` such as Overview, Operations, etc create a corresponding Markdown file under `docs/Swiftarr/Sections`.
+
+User Guide
+----------
+`docs/Swiftarr/User Guide.md` is the guide we hand out to cruise guests. It must fit on two printed pages. The Markdown file is the
+only source: make the PDF and the stateroom TV slides from it when they're needed rather than keeping separate copies.
+
+```
+cd scripts/userguide
+npm install && npx playwright install chromium   # first time only
+npm run pdf                                      # writes docs/Output/User Guide.pdf, fails if it's over two pages
+npm run slides                                   # writes 1920x1080 PNGs to docs/Output/Slides, one per section
+npm run screenshots                              # retakes docs/Swiftarr/UserGuide/*.png
+```
+
+The screenshots need a local dev server with the test users (see [Development](development.html)). The script adds the sample content
+it shows, and expects the server at `http://127.0.0.1:3050`. Pass another URL with `npm run screenshots -- URL`.
