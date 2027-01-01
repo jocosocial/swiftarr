@@ -1,18 +1,14 @@
 # Shutternaut Guide
 
-Shutternauts photograph events during the cruise. Twit-arr lets them claim the events they plan to shoot, see what is
-already covered, and talk to each other. This guide covers the web site.
-
 ## Roles
 
-**Shutternaut**: Lets you sign up to photograph events, and gives you the Shutternauts forum category. Ask a Shutternaut Manager
+**Shutternaut**: Lets you sign up to photograph events, and allows access to the Shutternauts forum category. Ask a Shutternaut Manager
 for this role.
 
-**Shutternaut Manager**: Lets you mark events as needing a photographer, give or remove the Shutternaut role, and view the
-photographer report. Ask TwitarrTeam or THO for this role. A manager is not automatically a Shutternaut, so also get the
-Shutternaut role if you take photos yourself.
+**Shutternaut Manager**: Can mark events as needing a photographer, give or remove the Shutternaut role, and view the
+photographer report. Ask TwitarrTeam or THO for this role. A manager is not automatically a Shutternaut.
 
-## Getting Around
+## Features
 
 Log in and go to **Today**. The **Shutternauts** section has links to:
 
@@ -20,16 +16,15 @@ Log in and go to **Today**. The **Shutternauts** section has links to:
 - **Manage Shutternauts** (managers)
 - **Photographer Schedule Report** (managers)
 
-## Picking Events
+## Event Management
 
 Go to **Schedule** and tap an event to open it.
 
 - **Photographer** signs you up to photograph it. Tap it again to back out.
-- **Needs Photographer** means a manager wants someone to cover the event. Only managers can change it. Shutternauts see it,
-  grayed out, on flagged events.
+- **Needs Photographer** means a manager wants someone to cover the event. Only managers can change it. 
 
 Events you're photographing have a 📸 next to the title. They also appear in your Day Planner, and you get the same
-"starting soon" reminder as for events you follow. Signing up to photograph an event does not follow it.
+"starting soon" reminder as for events you follow. Signing up to photograph an event is not the same as following it. At this time the effects each are similar.
 
 Shutternauts and managers can see who is photographing each event.
 
