@@ -14,6 +14,15 @@ photographers share a photo right away from a paired camera.
 * If the client cannot determine the capture date before upload, it must tell the user the upload is not allowed.
 * Send the capture date as `createdAt` in `PhotostreamUploadData`, corrected for any known difference between the device clock and the server's.
 
+### Image Requirements
+
+* Photos must be square (1:1 aspect ratio). Crop on the client, so the user chooses what gets cut off.
+* Photos must be stills. An animated image (a GIF, WebP, PNG, or other format with more than one frame) is not allowed;
+a single-frame image in one of those formats is fine.
+
 ### Server Enforcement
 
 The server does not check `createdAt`, since a wrong device clock would get recent photos refused. It stores the value as sent.
+
+The server does enforce the image requirements: `POST /api/v3/photostream/upload` returns 400 Bad Request for a photo
+that is not square or is animated.

@@ -131,6 +131,8 @@ struct PhotostreamController: APIRouteCollection {
 	/// - Note: The server does not validate when the photo was taken. Clients must enforce the capture-time rules described in
 	///   "Client Conventions" before uploading.
 	///
+	/// - Throws: 400 error if the photo is not square (1:1 aspect ratio) or is animated.
+	///
 	/// - Parameter `PhotostreamUploadData`: In the request body.
 	/// - Returns: 200 OK with the created `PhotostreamImageData` if upload is successful.
 	func photostreamUploadHandler(_ req: Request) async throws -> Response {

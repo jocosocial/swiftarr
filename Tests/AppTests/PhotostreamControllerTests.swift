@@ -297,6 +297,60 @@ final class PhotostreamControllerTests: XCTestCase, SwiftarrBaseTest {
 		}
 	}
 
+	// MARK: - Animated images
+
+	private func fixture(_ name: String) throws -> Data {
+		let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/\(name)")
+		return try Data(contentsOf: url)
+	}
+
+	func testImageProcessing_RejectsAnimatedPhotos() throws {
+		for name in ["animated.gif", "animated.webp", "animated_apng.png", "animated.jxl", "animated.avif"] {
+			let data = try fixture(name)
+			XCTAssertThrowsError(try processImageData(data, usage: .photostream, logger: Logger(label: "test")), name) {
+				XCTAssertEqual(($0 as? Abort)?.status, .badRequest, name)
+				XCTAssertEqual(($0 as? Abort)?.reason, "Photostream photos cannot be animated.", name)
+			}
+		}
+	}
+
+	func testImageProcessing_AcceptsSingleFramePhotos() throws {
+		let savedRoot = Settings.shared.userImagesRootPath
+		let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+		Settings.shared.userImagesRootPath = root
+		defer {
+			Settings.shared.userImagesRootPath = savedRoot
+			try? FileManager.default.removeItem(at: root)
+		}
+		// A multi-page TIFF is a set of stills rather than an animation; only its first page is stored.
+		for name in ["still.gif", "still.webp", "still_apng.png", "test.heic", "test.avif", "test.jxl", "multipage.tiff"] {
+			let data = try fixture(name)
+			let size = try SwiftarrImage(data: data).size
+			XCTAssertEqual(size.width, size.height, "\(name) must be square for this test")
+			XCTAssertNoThrow(try processImageData(data, usage: .photostream, logger: Logger(label: "test")), name)
+		}
+		// Other image uses still allow animation.
+		XCTAssertNoThrow(try processImageData(try fixture("animated.gif"), usage: .forumPost, logger: Logger(label: "test")))
+	}
+
+	func testUpload_RejectsAnimatedPhoto() async throws {
+		try await withApp { app in
+			let (_, headers) = try await makeVerifiedUser(app)
+			let body = PhotostreamUploadData(image: try fixture("animated.gif"), createdAt: Date(), eventID: nil, locationName: nil)
+			try await app.test(
+				.POST,
+				"/api/v3/photostream/upload",
+				headers: headers,
+				beforeRequest: { req async throws in try req.content.encode(body) },
+				afterResponse: { res async throws in
+					XCTAssertEqual(res.status, .badRequest)
+					let reason = try res.content.decode(ErrorResponse.self).reason
+					XCTAssertTrue(reason.contains("animated"), reason)
+				}
+			)
+		}
+	}
+
 	// MARK: - Placenames (suggested event list) and upload validation
 
 	private func makeVerifiedUser(_ app: Application) async throws -> (User, HTTPHeaders) {

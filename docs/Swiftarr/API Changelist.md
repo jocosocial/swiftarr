@@ -486,3 +486,4 @@ additive; the existing count fields are unchanged and are now derived from these
 
 - Adding and removing a photographer sign-up (`/api/v3/events/:event_id/photographer`) now returns 403 Forbidden unless the caller has the `shutternaut` role or is the `admin` account.
 - The `admin` account may now call the `needsphotographer` endpoints.
+- `POST /api/v3/photostream/upload` now returns 400 Bad Request for animated images (GIF, WebP, etc. with more than one frame). Single-frame images in those formats are still accepted.

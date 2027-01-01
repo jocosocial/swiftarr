@@ -100,6 +100,41 @@ func isAnimatableFormat(_ data: Data) -> Bool {
 	}
 }
 
+/// Returns true when the data is a PNG whose animation control chunk declares more than one frame.
+func isMultiFrameAPNG(_ data: Data) -> Bool {
+	data.withUnsafeBytes { bytes in
+		guard bytes.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) else {
+			return false
+		}
+		func readUInt32(at offset: Int) -> Int {
+			bytes[offset..<(offset + 4)].reduce(0) { $0 << 8 | Int($1) }
+		}
+		// Each chunk is a 4-byte length, a 4-byte type, the contents, and a 4-byte CRC.
+		var offset = 8
+		while offset + 12 <= bytes.count {
+			let type = bytes[(offset + 4)..<(offset + 8)]
+			if type.elementsEqual("acTL".utf8) {
+				return readUInt32(at: offset + 8) > 1
+			}
+			// The animation control chunk is only valid before the image data.
+			if type.elementsEqual("IDAT".utf8) {
+				return false
+			}
+			offset += readUInt32(at: offset) + 12
+		}
+		return false
+	}
+}
+
+/// Returns true when the data is an AVIF or HEIC image sequence, going by the major brand in its file header.
+func isHEIFSequence(_ data: Data) -> Bool {
+	let header = data.prefix(12)
+	guard header.count == 12, header.dropFirst(4).prefix(4).elementsEqual("ftyp".utf8) else {
+		return false
+	}
+	return ["avis", "hevc", "hevx", "msf1"].contains { header.suffix(4).elementsEqual($0.utf8) }
+}
+
 /// Detects the file extension for image data. Returns "jpg" for unrecognized formats.
 func detectExtension(_ data: Data) -> String {
 	FileType.detect(in: data, matching: .image)?.ext ?? "jpg"
@@ -159,7 +194,16 @@ func processImageData(_ data: Data, usage: ImageUsage, logger: Logger) throws ->
 	guard data.count < Settings.shared.maxImageSize else {
 		throw Abort(.badRequest, reason: imageTooLargeReason(maxBytes: Settings.shared.maxImageSize))
 	}
+	// Photostream photos must be stills. libvips can't report animation for image sequences (which it may fail to load at all)
+	// or APNGs, so those are detected from the file's bytes, before loading.
+	let animatedPhotostreamReason = "Photostream photos cannot be animated."
+	if usage == .photostream && (isHEIFSequence(data) || isMultiFrameAPNG(data)) {
+		throw Abort(.badRequest, reason: animatedPhotostreamReason)
+	}
 	var image = try loadImageFromData(data)
+	if usage == .photostream && image.isAnimated {
+		throw Abort(.badRequest, reason: animatedPhotostreamReason)
+	}
 	var imageWasModified = false
 
 	// Disallow images with an aspect ratio > 10:1, as they're too often malicious (even if by 'malicious' it means
