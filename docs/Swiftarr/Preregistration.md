@@ -8,7 +8,7 @@
 
 ## Account Creation
 
-Accounts are new every year. Instructions are provided below for web and native iOS/Android devices. We suggest using the native iOS/Android apps first with web as a secondary option.
+**Accounts are new every year.** Instructions are provided below for web and native iOS/Android devices. We suggest using the native iOS/Android apps first with web as a secondary option.
 
 Uninstall any previous version of the native apps (such as from prior sailing or beta test) before proceeding.
 
@@ -36,22 +36,23 @@ You can use the same steps as Web above or the native Android app [Tricordarr](h
 
 1.  Install Tricordarr from the [Google Play Store](https://play.google.com/store/apps/details?id=com.tricordarr) and launch it.
 
-2.  Press the blue *Pre-Registration* button in the lower left corner of the welcome screen.
+2.  Press the green *Next* button in the lower left corner of the welcome screen.
 
-3.  Ensure the *Server* is set to Start with a URL of [https://start.twitarr.com](https://start.twitarr.com) then press *Next*.
+3.  Select *On Land* on the location screen, then press *Next*.
+4. Ensure the *Server* is set to Start with a URL of [https://start.twitarr.com](https://start.twitarr.com) then press *Next*.
 
-4.  Review the guidelines and codes of conduct then press *I Agree*.
+5.  Review the guidelines and codes of conduct then press *I Agree*.
 
-5.  Select *Create Account* then fill out the form. When done, press *Create*.
+6.  Select *Create Account* then fill out the form. When done, press *Create*.
     * Enter your registration code (spaces and capitalization do not matter)
     * Pick a username
     * Enter your desired password (Do not forget your username and password! You will need them to log in once on board).
 
-6.  The next screen will present you with an account recovery key. **WRITE DOWN OR SCREENSHOT THIS KEY!** It is the only way to recover a lost password, and it will be shown to you only once right now. When you’re done press *Acknowledged*. It will return you to the account screen where you can press *Next*.
+7.  The next screen will present you with an account recovery key. **WRITE DOWN OR SCREENSHOT THIS KEY!** It is the only way to recover a lost password, and it will be shown to you only once right now. When you’re done press *Acknowledged*. It will return you to the account screen where you can press *Next*.
 
-7.  You will be asked to optionally enable notifications and make a battery optimization setting change. After making your choices, press *Next*.
+8.  You will be asked to optionally enable notifications and make a battery optimization setting change. After making your choices, press *Next*.
 
-8.  Press *Finish* to complete the setup wizard after which the app will be available to use.
+9.  Press *Finish* to complete the setup wizard after which the app will be available to use.
 
 See below for available actions once you have created an account.
 
@@ -63,7 +64,7 @@ Install Tricordarr from the [App Store](https://apps.apple.com/us/app/tricordarr
 
 ## Available Actions
 
-These are the features available during Pre-Embarkation Registration.
+These are the features available during the Pre-Embarkation Registration period (roughly one month prior to sailing). All features will be disabled the night before before sailing.
 
 ### User Profile
 
@@ -85,7 +86,7 @@ Create your own Looking For Group (LFG) events and Personal/Private Events ahead
 
 ### Favorite Users
 
-Tricordarr only. Add the usernames of your friends to a quick access list. This also enables them to call you on-board using KrakenTalk™, the Twit-arr voice communication protocol.
+Add the usernames of your friends to a quick access list. This also enables them to call you on-board using KrakenTalk™, the Twit-arr voice communication protocol.
 
 ### Help Manual
 
