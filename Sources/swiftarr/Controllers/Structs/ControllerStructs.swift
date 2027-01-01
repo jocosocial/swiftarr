@@ -334,7 +334,7 @@ public struct ErrorResponse: Codable, Error {
 ///
 /// See `EventController.eventsHandler(_:)`, `EventController.favoritesHandler(_:)`.
 public struct EventData: Content {
-	// Optional sub-struct that only gets filled out for users with the Shutternaut role.
+	// Optional sub-struct that only gets filled out for users who may see photographer data.
 	public struct ShutternautEventData: Content {
 		/// TRUE if a ShutternautManager has marked this event as needing to get photographed by someone.
 		var needsPhotographer: Bool
@@ -375,7 +375,8 @@ public struct EventData: Content {
 	var isFavorite: Bool
 	/// The performers who will be at the event.
 	var performers: [PerformerHeaderData]
-	/// Optional data returned if the requestor is a member of the Shutternauts group. NULL for all other users.
+	/// Photographer data, returned to Shutternauts, Shutternaut Managers, and TwitarrTeam and above.
+	/// NULL for all other users.
 	var shutternautData: ShutternautEventData?
 }
 

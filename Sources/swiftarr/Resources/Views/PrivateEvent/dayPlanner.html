@@ -111,7 +111,7 @@
 					Other Schedule Events are <span class="schedule">blue</span>,<br>
 					LFGs are <span class="lfg">green</span>,<br>
 					Private Events are <span class="personalEvent">purple</span>.<br>
-					#if(contains(trunk.userRoles, "shutternaut") || contains(trunk.userRoles, "shutternautmanager")):
+					#if(trunk.userCanViewShutternautData):
 						Events you're photographing are <span class="photographer">gray</span>.<br>
 					#endif
 				</li>

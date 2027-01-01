@@ -14,7 +14,7 @@ final class EventFavorite: Model, @unchecked Sendable {
 	/// notified when the events are about to start.
 	@Field(key: "favorite") var favorite: Bool
 	
-	/// TRUE if the user has signed up to photograph the event. Only settable by members of the Shutternaut group.
+	/// TRUE if the user has signed up to photograph the event. Only settable by members of the Shutternaut group, or the `admin` account.
 	/// Works similarly to the `favorite` flag, but is independently settable, and other Shutternauts can see events
 	/// a user has signed up to photograph.
 	@Field(key: "photographer") var photographer: Bool

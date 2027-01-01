@@ -74,7 +74,7 @@
 							<div class="ms-4 mb-1">#(trunk.username)</div>
 						</div>
 					#endif
-				#elseif(contains(trunk.userRoles, "shutternaut") || contains(trunk.userRoles, "shutternautmanager")):
+				#elseif(trunk.userCanPhotographEvents):
 					<div class="event-photographer-avatar d-none">
 						<b>Photographers:</b>
 						<div class="ms-4 mb-1">#(trunk.username)</div>
@@ -111,33 +111,35 @@
 					</label>
 				#endif
 			</div>
-			#if(contains(trunk.userRoles, "shutternaut") || contains(trunk.userRoles, "shutternautmanager")):
+			#if(trunk.userCanPhotographEvents || trunk.userCanSetNeedsPhotographer || (event.shutternautData && event.shutternautData.needsPhotographer)):
 				<div class="col col-auto btn-group btn-group-sm mt-1" role="group" aria-label="Shutternaut actions">
-					#if(contains(trunk.userRoles, "shutternautmanager") || (event.shutternautData && event.shutternautData.needsPhotographer)):
+					#if(trunk.userCanSetNeedsPhotographer || (event.shutternautData && event.shutternautData.needsPhotographer)):
 						<input type="checkbox" class="btn-check" autocomplete="off" data-action="needsphotographer"
 								data-actionpath="/events/#(event.eventID)/needsphotographer"
 								data-istoggle="true"
 								data-errordiv="#(event.eventID)_errorDisplay"
 								id="#(event.eventID)_needsphotographer"
 								#if(event.shutternautData && event.shutternautData.needsPhotographer):checked#endif
-								#if(!contains(trunk.userRoles, "shutternautmanager")): disabled data-keepdisabled="true"#endif>
+								#if(!trunk.userCanSetNeedsPhotographer): disabled data-keepdisabled="true"#endif>
 						<label class="btn btn-outline-secondary" for="#(event.eventID)_needsphotographer">
 							Needs Photographer
 							<span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
 							<span class="visually-hidden">Loading...</span>
 						</label>
 					#endif
-					<input type="checkbox" class="btn-check" autocomplete="off" data-action="imphotographer"
-							data-actionpath="/events/#(event.eventID)/photographer"
-							data-istoggle="true"
-							data-errordiv="#(event.eventID)_errorDisplay"
-							id="#(event.eventID)_photographer"
-							#if(event.shutternautData && event.shutternautData.userIsPhotographer):checked#endif>
-					<label class="btn btn-outline-secondary" for="#(event.eventID)_photographer">
-						Photographer
-						<span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
-						<span class="visually-hidden">Loading...</span>
-					</label>
+					#if(trunk.userCanPhotographEvents):
+						<input type="checkbox" class="btn-check" autocomplete="off" data-action="imphotographer"
+								data-actionpath="/events/#(event.eventID)/photographer"
+								data-istoggle="true"
+								data-errordiv="#(event.eventID)_errorDisplay"
+								id="#(event.eventID)_photographer"
+								#if(event.shutternautData && event.shutternautData.userIsPhotographer):checked#endif>
+						<label class="btn btn-outline-secondary" for="#(event.eventID)_photographer">
+							Photographer
+							<span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
+							<span class="visually-hidden">Loading...</span>
+						</label>
+					#endif
 				</div>
 			#endif
 		</div>
