@@ -39,6 +39,7 @@ You can use the same steps as Web above or the native Android app [Tricordarr](h
 2.  Press the green *Next* button in the lower left corner of the welcome screen.
 
 3.  Select *On Land* on the location screen, then press *Next*.
+
 4. Ensure the *Server* is set to Start with a URL of [https://start.twitarr.com](https://start.twitarr.com) then press *Next*.
 
 5.  Review the guidelines and codes of conduct then press *I Agree*.
@@ -64,7 +65,7 @@ Install Tricordarr from the [App Store](https://apps.apple.com/us/app/tricordarr
 
 ## Available Actions
 
-These are the features available during the Pre-Embarkation Registration period (roughly one month prior to sailing). All features will be disabled the night before before sailing.
+These are the features available during the Pre-Embarkation Registration period (roughly one month prior to sailing). All features will be disabled the night before  sailing.
 
 ### User Profile
 
